@@ -854,8 +854,8 @@ const fmt=(iso,o)=>new Date(iso+'T00:00Z').toLocaleDateString('en-US',{timeZone:
 const SETS={
   any:{job:'Goal',step:'Task',crew:'Person',supplier:'Supplier',order:'Delivery',away:'away',back:'is back',extra:'hired help',extraDo:'Hire help for',costs:'extra costs',who:'Contact',subs:['send things','do the tasks','must be done in time']},
   wedding:{job:'Part',step:'Task',crew:'Person',supplier:'Shop',order:'Delivery',away:'away',back:'is back',extra:'hired help',extraDo:'Hire help for',costs:'extra costs',who:'Contact',subs:['send things','do the tasks','must be ready in time']},
-  jobs:{job:'Job',step:'Step',crew:'Crew',supplier:'Supplier',order:'Delivery',away:'away',back:'is back',extra:'stand-in',extraDo:'Hire a stand-in for',costs:'late fees',who:'Customer',subs:['send parts','do the work','go to customers'],model:true},
-  floor:{job:'Job',step:'Step',crew:'Machine',supplier:'Supplier',order:'Delivery',away:'down',back:'runs again',extra:'outside shop',extraDo:'Use an outside shop for',costs:'late fees',who:'Customer',subs:['send parts','do the work','go to customers'],model:true}};
+  jobs:{job:'Job',step:'Step',crew:'Crew',supplier:'Supplier',order:'Delivery',away:'away',back:'is back',extra:'stand-in',extraDo:'Hire a stand-in for',costs:'late fees',who:'Customer',subs:['send parts','do the work','go to customers']},
+  floor:{job:'Job',step:'Step',crew:'Machine',supplier:'Supplier',order:'Delivery',away:'down',back:'runs again',extra:'outside shop',extraDo:'Use an outside shop for',costs:'late fees',who:'Customer',subs:['send parts','do the work','go to customers']}};
 const SETNAMES={any:'Anything: an event, a move, a launch',jobs:'Jobs with crews',floor:'A floor with machines'};
 const wordsOf=w=>({...SETS[w.words]||SETS.any,...Object.fromEntries(Object.entries(w.names||{}).filter(([,v])=>v))});
 const lw=k=>word[k].toLowerCase(),lws=k=>plu(word[k]).toLowerCase(),unit=()=>W.week===7?'day':'workday',an=w=>(/^[aeiou]/i.test(w)?'an ':'a ')+w;
@@ -1069,7 +1069,7 @@ function wrong(){
 // The overview. It opens by itself the first time, and from the question mark after that.
 let tour=null,tourBack=null,first=false,wipe=false;
 function help(){
-  $('dlg').innerHTML=`<form method="dialog" class="help"><p class="eye">${MARK}</p><h2>One thing goes wrong.<br>See everything it touches.</h2><p>The fabric comes late, so the dress is late. The seamstress is busy, so the suits are late too. ${NAME} follows that chain for you and looks for a cheap way out.</p><p>Use it for anything with a date: a wedding, a move, a launch, a building job, a factory.</p><ol class="three"><li><b>Say what went wrong</b><span>Something comes late, someone is away, or a task takes longer.</span></li><li><b>See what it hits</b><span>The map shows everything that will be late.</span></li><li><b>Get a plan</b><span>It tries the possible fixes and shows the best it found.</span></li></ol><p class="key"><span><i class="k0"></i>On time</span><span><i class="k1"></i>Moved, still on time</span><span><i class="k2"></i>Late</span></p><div class="row"><button type="button" class="b go grow mid" data-do="tour">Show me, in 4 steps</button><button class="b">${first?'Skip':'Close'}</button></div><p class="small soft">The schedule follows fixed rules. On building and factory plans, a small model${MODEL&&` named ${MODEL}`} helps read your notes. Both run in your browser, and your own work stays there. The examples are made up.</p></form>`;
+  $('dlg').innerHTML=`<form method="dialog" class="help"><p class="eye">${MARK}</p><h2>One thing goes wrong.<br>See everything it touches.</h2><p>The fabric comes late, so the dress is late. The seamstress is busy, so the suits are late too. ${NAME} follows that chain for you and looks for a cheap way out.</p><p>Use it for anything with a date: a wedding, a move, a launch, a building job, a factory.</p><ol class="three"><li><b>Say what went wrong</b><span>Something comes late, someone is away, or a task takes longer.</span></li><li><b>See what it hits</b><span>The map shows everything that will be late.</span></li><li><b>Get a plan</b><span>It tries the possible fixes and shows the best it found.</span></li></ol><p class="key"><span><i class="k0"></i>On time</span><span><i class="k1"></i>Moved, still on time</span><span><i class="k2"></i>Late</span></p><div class="row"><button type="button" class="b go grow mid" data-do="tour">Show me, in 4 steps</button><button class="b">${first?'Skip':'Close'}</button></div><p class="small soft">The schedule follows fixed rules. A small model${MODEL&&` named ${MODEL}`} helps read your notes. Both run in your browser, and your own work stays there. The examples are made up.</p></form>`;
   $('dlg').showModal();
 }
 const LEGS=[
@@ -1148,11 +1148,11 @@ function loadReader(){
   if(reader||readerJob)return readerJob||Promise.resolve();
   return readerJob=new Promise(ok=>{const s=document.createElement('script'),end=()=>{clearTimeout(late);reader=globalThis.NoteReader||null;if(!reader){readerJob=null;s.remove()}readerLine();ok()},late=setTimeout(end,25000);s.src='model.js';s.onload=s.onerror=end;document.head.append(s)});
 }
-const readerLine=()=>{if($('nreader'))$('nreader').textContent=!word.model?'Fixed rules read your notes. They stay in your browser.':reader?`${MODEL||'The model'} is ready. ${MODEL?'It is a small model that':'It'} helps read loosely worded lines. It runs in your browser, and your notes stay there.`:readerJob?`Loading ${MODEL?MODEL+', ':''}the small model that helps read your notes. About 3 MB, once.`:(MODEL||'The model')+' did not load, so only the fixed rules read your notes. Your notes stay in your browser.'};
+const readerLine=()=>{if($('nreader'))$('nreader').textContent=reader?`${MODEL||'The model'} is ready. ${MODEL?'It is a small model that':'It'} helps read loosely worded lines. It runs in your browser, and your notes stay there.`:readerJob?`Loading ${MODEL?MODEL+', ':''}the small model that helps read your notes. About 3 MB, once.`:(MODEL||'The model')+' did not load, so only the fixed rules read your notes. Your notes stay in your browser.'};
 function notes(before,after){
   nb={before,after,said:[]};const ex=all.cur!=='mine';
   $('dlg').innerHTML=`<form method="dialog" class="notes"><h2>Check my notes</h2><p>Paste notes, messages or emails. The lines that still state the old plan come out below.</p><label>Your notes<textarea id="ntext" maxlength="100000" spellcheck="false" style="white-space:pre-wrap;height:150px"></textarea></label><div class="row"><button type="button" class="b go" data-do="notecheck">Check them</button>${ex?'<button type="button" class="b" data-do="noteex">Fill in example notes</button>':''}<button class="b">Close</button></div><p id="nreader" class="small soft" role="status"></p><div id="nout" role="status"></div><label>Dates like 1/12 are<select id="ndates"><option value="mdy">Month first</option><option value="dmy" ${W.rawDates==='dmy'?'selected':''}>Day first</option></select></label><p class="small soft">It can miss lines, so still read the important ones. A weekday such as Thursday counts as the next one, so check those lines yourself. It does not read “tomorrow” or “next week”. Your notes are not saved.</p></form>`;
-  $('dlg').showModal();if(word.model)loadReader();readerLine();$('ntext').focus();
+  $('dlg').showModal();loadReader();readerLine();$('ntext').focus();
 }
 const noteSays=f=>{const A=nb.after.things,B=nb.before.things,j=B.job.find(x=>x.id===f.job)?.name||'',s=B.step.find(x=>x.id===f.step)?.name,x=j+(s?`, ${s}`:f.order?`, ${lw('order')} ${f.order}`:'');
   if(f.kind==='late')return[x,`promised ${day(f.old)}`,`done ${day(f.now)}`];
@@ -1160,9 +1160,9 @@ const noteSays=f=>{const A=nb.after.things,B=nb.before.things,j=B.job.find(x=>x.
   return[x,f.old,f.now]};
 async function noteCheck(){
   const mine=nb;if(!$('ntext').value.trim()){$('nout').innerHTML='<p class="soft">Paste something first.</p>';return}
-  if(word.model&&!reader&&readerJob){$('nout').innerHTML=`<p class="soft">One moment. ${MODEL||'The model'} is still loading.</p>`;await readerJob;if(nb!==mine||!$('ntext'))return}
+  if(!reader&&readerJob){$('nout').innerHTML=`<p class="soft">One moment. ${MODEL||'The model'} is still loading.</p>`;await readerJob;if(nb!==mine||!$('ntext'))return}
   const t=$('ntext').value;
-  const l=checkNotes(nb.before,nb.after,t,{dates:$('ndates').value,...(word.model&&reader&&{reader})}),group=(h,g,c)=>g.length?`<section><h3>${h}</h3><ul class="found">${g.map(f=>{const[x,o,n]=noteSays(f);return`<li class="${c}"><p>${esc(f.text.length>300?f.text.slice(0,300)+'…':f.text)}</p><span class="small soft">Line ${f.line}. ${esc(x)}${f.by?`. <b class="by">Read by ${MODEL||'the model'}</b>`:''}</span><span><s>${esc(o)}</s> <b>${esc(n)}</b></span></li>`}).join('')}</ul></section>`:'',sure=l.filter(f=>f.sure),ask=l.filter(f=>!f.sure);
+  const l=checkNotes(nb.before,nb.after,t,{dates:$('ndates').value,...(reader&&{reader})}),group=(h,g,c)=>g.length?`<section><h3>${h}</h3><ul class="found">${g.map(f=>{const[x,o,n]=noteSays(f);return`<li class="${c}"><p>${esc(f.text.length>300?f.text.slice(0,300)+'…':f.text)}</p><span class="small soft">Line ${f.line}. ${esc(x)}${f.by?`. <b class="by">Read by ${MODEL||'the model'}</b>`:''}</span><span><s>${esc(o)}</s> <b>${esc(n)}</b></span></li>`}).join('')}</ul></section>`:'',sure=l.filter(f=>f.sure),ask=l.filter(f=>!f.sure);
   nb.said=l.map(f=>{const[x,o,n]=noteSays(f);return`${f.sure?'':'Check: '}"${f.text}"\n  ${x}: ${o} is now ${n}`});
   $('nout').innerHTML=l.length?group(`${pl(sure.length,'line')} out of date`,sure,'late')+group('Check these too',ask,'mv')+'<div><button type="button" class="b" data-do="notecopy">Copy this list</button></div>':'<p class="good">No old dates, machines or suppliers found in these notes.</p>';
   $('nout').scrollIntoView({block:'nearest'});
@@ -1171,7 +1171,8 @@ async function noteCheck(){
 function noteExample(){
   const B=nb.before.things,A=nb.after.things,name=(k,id)=>B[k].find(x=>x.id===id).name,mv=B.step.filter(s=>{const n=A.step.find(x=>x.id===s.id);return n&&n.start!==s.start}),same=B.step.find(s=>s.start>=nb.before.today&&A.step.find(x=>x.id===s.id)?.start===s.start),o=B.order.find(x=>{const n=A.order.find(y=>y.id===x.id);return n&&n.due!==x.due}),l=['Notes, made up'];
   for(const s of mv.filter((s,i)=>mv.findIndex(x=>x.job===s.job)===i).slice(0,3))l.push(`${name('job',s.job)}: ${s.name} starts ${day(s.start)} on ${name('crew',s.crew)}`);
-  const pk=word.model&&mv.find(s=>/^pack/i.test(s.name)&&!l.some(x=>x.includes(name('job',s.job))));if(pk)l.push(`${name('job',pk.job)}: boxes go out ${day(pk.start)}`);
+  const suit=W.words==='wedding'&&mv.find(s=>s.name==='Fit the suits');if(suit)l.push(`Suits: tailor measures the boys ${day(suit.start)}`);
+  const pk=W.words==='floor'&&mv.find(s=>/^pack/i.test(s.name)&&!l.some(x=>x.includes(name('job',s.job))));if(pk)l.push(`${name('job',pk.job)}: boxes go out ${day(pk.start)}`);
   if(o)l.push(`${o.id} lands ${day(o.due)}`);if(same)l.push(`${name('job',same.job)}: ${same.name} starts ${day(same.start)}`);l.push('Buy more tape');
   $('ntext').value=l.join('\n');noteCheck();
 }
@@ -1311,7 +1312,7 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='askwhat'){bad.id=t.value;return}
   if(t.id==='words'){W.words=t.value;W.week=t.value==='any'?7:5;return draw()}
   if(t.id==='week'){W.week=+t.value;return draw()}
-  if(t.dataset.name){W.names={...W.names,[t.dataset.name]:t.value.trim()};return draw()}
+  if(t.dataset.name){folds.own2=true;W.names={...W.names,[t.dataset.name]:t.value.trim()};return draw()}
   if(t.id==='which'){const e=W.ev,m=e.main||e.orders[0];W.ev={orders:t.value==='all'?M.ships[T[m].supplier].slice():[m],main:m,days:e.days};W.fixes=[];doneMsg='';return draw()}
   if(t.id==='files')return files(t.files);if(t.value==='+')return addNamed(t.name==='supplier'?'supplier':'crew',t);
 });
