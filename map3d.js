@@ -6,7 +6,7 @@ function createStage(onPick, onHover) {
   const rgba = (t, a, k = 1) => { const c = TONE[t]; return `rgba(${c.map(v => Math.round(Math.min(255, v * k))).join()},${a})`; };
   let born = -1e9, wave = '', P = { l: 0, r: 0, t: 0, b: 0 }, now = 0;
   // cam is what you see. goal is where it is heading: wheel, keys and buttons move the goal, and the view glides there. A finger or mouse moves both at once.
-  let goal = cam_(), goalFit = null, spin = null, held = false, base = false, pulses = [], shown = new Set();
+  let goal = cam_(), goalFit = null, spin = null, held = false, base = false, pulses = [], tags = [], shown = new Set();
   function cam_() { return { yaw: -.4, pitch: .7, zoom: 1, x: 0, y: 0 }; }
   let S = { nodes: [], links: [], items: [], heads: [] }, at = {}, W = 0, H = 0, g = front, cam = cam_(), set = false, fit = { s: 1, x: 0, y: 0 }, grown = {}, hits = [], hover = '', last = 0, live = false, dirty = true, box = { x: 1, z: 1 };
 
@@ -85,21 +85,23 @@ function createStage(onPick, onHover) {
     const used = [], small = W < 560, info = id => S.nodes.find(n => n.id === id) || S.items.find(n => n.id === id), weight = n => (n.id === hover ? 9 : 0) + (n.id === S.sel ? 8 : 0) + (focus?.has(n.id) ? 6 : 0) + rank[n.tone] * 2 + (n.kind === 'crew' ? 1 : 0);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     const off = (x, y) => x < -30 || x > W + 30 || y < -10 || y > H + 20; // out of sight, so its name is too
-    for (const h of S.heads) { const q = put(h.x, 0, h.z); if (off(q[0], q[1])) continue; g.font = `600 ${small ? 13 : 15}px Oxanium,sans-serif`; const w = wide_(h.text), x = Math.max(w / 2 + 8, Math.min(W - w / 2 - 8, q[0])), y = Math.min(H - 30, q[1]); g.fillStyle = '#fff'; g.fillText(h.text, x, y); g.font = '12px "Inter Variable",sans-serif'; const v = wide_(h.sub), m = Math.max(w, v); g.fillStyle = '#8d96a3'; g.fillText(h.sub, Math.max(v / 2 + 8, Math.min(W - v / 2 - 8, x)), y + 16); used.push([x - m / 2 - 4, y - 10, x + m / 2 + 4, y + 24]); }
+    const hidden = r => (S.cover || []).some(u => r[0] < u[2] && r[2] > u[0] && r[1] < u[3] && r[3] > u[1]);
+    for (const h of S.heads) { const q = put(h.x, 0, h.z); if (off(q[0], q[1]) || hidden([q[0] - 40, q[1] - 8, q[0] + 40, q[1] + 22])) continue; g.font = `600 ${small ? 13 : 15}px Oxanium,sans-serif`; const w = wide_(h.text), x = Math.max(w / 2 + 8, Math.min(W - w / 2 - 8, q[0])), y = Math.min(H - 30, q[1]); g.fillStyle = '#fff'; g.fillText(h.text, x, y); g.font = '12px "Inter Variable",sans-serif'; const v = wide_(h.sub), m = Math.max(w, v); g.fillStyle = '#8d96a3'; g.fillText(h.sub, Math.max(v / 2 + 8, Math.min(W - v / 2 - 8, x)), y + 16); used.push([x - m / 2 - 4, y - 10, x + m / 2 + 4, y + 24]); }
     // While the map turns, the same names stay on. They are chosen again when it stops, so they don't flicker.
     const keep = quick && shown.size ? shown : null, next = new Set();
     let left = keep ? 99 : S.hot ? small ? 4 : 8 : small ? 5 : 16;
     for (const n of [...S.nodes, ...S.items.filter(o => o.id === hover || o.id === S.sel || o.tone === 'bad')].sort((a, b) => weight(b) - weight(a))) {
       if (keep && !keep.has(n.id)) continue; const b = hits.find(h => h.id === n.id); if (!b || off((b.a + b.b) / 2, (b.c + b.d) / 2)) continue; const full = n.id === hover || n.id === S.sel, tn = n.kind ? toneOf(n) : n.tone; if (!full && (left <= 0 || S.hot && tn === 'calm' && !near?.has(n.id))) continue; const short = full ? n.name : n.name.replace(/^[A-Z]{1,4}-?\d+\s+/, '').replace(/ \([A-Z]+-?\d+\)$/, ''), max = small && !full ? 16 : 30, name = short.length > max ? short.slice(0, max - 1).trim() + '…' : short, note = full || n.tone !== 'calm' ? n.note : ''; g.font = '600 12px "Inter Variable",sans-serif'; const w1 = wide_(name); g.font = '12px "Inter Variable",sans-serif'; const w = Math.max(w1, note ? wide_(note) : 0) + 12, h = note ? 33 : 19, x = Math.max(w / 2 + 3, Math.min(W - w / 2 - 3, (b.a + b.b) / 2)), y = Math.max(h / 2 + 3, b.c - h / 2 - 4), r = [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+      if (hidden(r)) { if (keep) next.add(n.id); continue; }
       if (!keep && n.id !== hover && used.some(u => r[0] < u[2] && r[2] > u[0] && r[1] < u[3] && r[3] > u[1])) continue; used.push(r); left--; next.add(n.id);
       const quiet = !full && n.tone === 'calm'; g.fillStyle = `rgba(0,0,0,${quiet ? .5 : .78})`; g.beginPath(); g.roundRect(r[0], r[1], w, h, 3); g.fill(); if (full) { g.strokeStyle = rgba(n.tone, .9); g.lineWidth = 1; g.stroke(); }
       g.font = '600 12px "Inter Variable",sans-serif'; g.fillStyle = quiet ? '#aab2bd' : '#fff'; g.fillText(name, x, note ? y - 7 : y + .5); if (note) { g.font = '12px "Inter Variable",sans-serif'; g.fillStyle = n.tone === 'calm' ? '#aab2bd' : rgba(n.tone, 1, 1.12); g.fillText(note, x, y + 8); }
     }
-    if (!keep) shown = next;
+    if (!keep) shown = next; tags = used;
     return moving || t - born < 3200;
   }
   // Small lights run along the lines. They go on top of a finished picture, so a map at rest is not drawn again each time.
-  function lights(t) { g.fillStyle = '#fff'; for (const [f, at0] of pulses) { const k = (t / 1900 + at0) % 1; for (let j = 0; j < 5; j++) { const q = put(...f(Math.max(0, k - j * .018))); g.globalAlpha = .95 - j * .19; g.beginPath(); g.arc(q[0], q[1], 2.6 - j * .35, 0, 6.3); g.fill(); } } g.globalAlpha = 1; }
+  function lights(t) { g.fillStyle = '#fff'; for (const [f, at0] of pulses) { const k = (t / 1900 + at0) % 1; for (let j = 0; j < 5; j++) { const q = put(...f(Math.max(0, k - j * .018))); if (tags.some(u => q[0] > u[0] && q[0] < u[2] && q[1] > u[1] && q[1] < u[3])) continue; g.globalAlpha = .95 - j * .19; g.beginPath(); g.arc(q[0], q[1], 2.6 - j * .35, 0, 6.3); g.fill(); } } g.globalAlpha = 1; }
   const LOW = .12, HIGH = 1.45, tidy = c => { c.pitch = Math.max(LOW, Math.min(HIGH, c.pitch)); c.zoom = Math.max(.6, Math.min(4, c.zoom)); const a = W * .5 * Math.max(1, c.zoom), b = H * .5 * Math.max(1, c.zoom); c.x = Math.max(-a, Math.min(a, c.x)); c.y = Math.max(-b, Math.min(b, c.y)); };
   // Moves the view a little closer to where it is heading. Says if it is still on the way.
   function glide(dt) {
@@ -127,6 +129,7 @@ function createStage(onPick, onHover) {
       if (g === back) { front.setTransform(1, 0, 0, 1, 0, 0); front.drawImage(back.canvas, 0, 0); g = front; base = true; } else base = false;
       g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); if (!turning) lights(t); last = t; if (more) dirty = true;
     } else if (lit && t - last > 32) { last = t; g = front; g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(back.canvas, 0, 0); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); lights(t); }
+    const h0 = home(); cv.parentElement.classList.toggle('moved', Math.abs(cam.yaw - h0.yaw) + Math.abs(cam.pitch - h0.pitch) + Math.abs(cam.zoom - h0.zoom) > .02 || Math.hypot(cam.x, cam.y) > 3); // Reset shows on a phone only when there is something to reset
     if (dirty || turning || lit || !base) requestAnimationFrame(loop); else live = false;
   }
   const wake = () => { dirty = true; if (!live) { live = true; loop.t = 0; requestAnimationFrame(loop); } };
@@ -169,5 +172,5 @@ function createStage(onPick, onHover) {
   cv.addEventListener('keydown', e => { const m = { ArrowLeft: () => nudge(.16, 0), ArrowRight: () => nudge(-.16, 0), ArrowUp: () => nudge(0, -.12), ArrowDown: () => nudge(0, .12), '+': () => zoom(1.2), '=': () => zoom(1.2), '-': () => zoom(1 / 1.2) }[e.key]; if (m) { e.preventDefault(); m(); } });
   cv.tabIndex = 0; cv.setAttribute('role', 'img');
   let shape = '';
-  return { el: cv, zoom, turn: a => nudge(a, 0), reset: () => { spin = null; goal = home(); goal.yaw += Math.round((cam.yaw - goal.yaw) / 6.2832) * 6.2832; wake(); }, where: id => hits.find(h => h.id === id), give: s => { S = { ...s, heads: S.heads, by: Object.fromEntries(s.nodes.map(n => [n.id, n])), hot: s.links.some(l => l.tone !== 'calm') }; order = {}; for (const k of ['crew', 'job']) s.nodes.filter(n => n.kind === k && n.tone !== 'calm').forEach((n, i) => order[n.id] = i); if (s.wave !== wave) { wave = s.wave; born = wave ? performance.now() : -1e9; } if (JSON.stringify(P) !== JSON.stringify(s.pad)) { const first = !S.nodes.length || !shape; P = s.pad; aim(!first); } const k = JSON.stringify([s.names, s.nodes.map(n => n.id)]); if (k !== shape) { shape = k; grown = {}; lay(); } wake(); } };
+  return { el: cv, zoom, turn: a => nudge(a, 0), reset: () => { spin = null; goal = home(); cam.yaw -= Math.round((cam.yaw - goal.yaw) / (2 * Math.PI)) * 2 * Math.PI; wake(); }, where: id => hits.find(h => h.id === id), give: s => { S = { ...s, heads: S.heads, by: Object.fromEntries(s.nodes.map(n => [n.id, n])), hot: s.links.some(l => l.tone !== 'calm') }; order = {}; for (const k of ['crew', 'job']) s.nodes.filter(n => n.kind === k && n.tone !== 'calm').forEach((n, i) => order[n.id] = i); if (s.wave !== wave) { wave = s.wave; born = wave ? performance.now() : -1e9; } if (JSON.stringify(P) !== JSON.stringify(s.pad)) { const first = !S.nodes.length || !shape; P = s.pad; aim(!first); } const k = JSON.stringify([s.names, s.nodes.map(n => n.id)]); if (k !== shape) { shape = k; grown = {}; lay(); } wake(); } };
 }

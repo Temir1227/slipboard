@@ -140,6 +140,8 @@ function vMap(){
 // What the 3D map shows, from the same numbers as the board.
 // The map draws in the space the words leave free.
 function pads(){const b=$('stage').getBoundingClientRect(),w=$('say').getBoundingClientRect(),a=$('hero').querySelector('.acts').getBoundingClientRect(),c=$('tour').getBoundingClientRect();if(innerWidth>820)return{l:Math.min(380,b.width*.3),r:open?400:10,t:10,b:20};return{l:0,r:0,t:w.bottom-b.top,b:tour!==null?b.bottom-Math.min(b.bottom,c.top||b.bottom):b.bottom-a.top+26}}
+// The words and buttons that lie over the map. Name tags keep clear of them.
+function covers(){const b=$('stage').getBoundingClientRect();return[$('top'),$('say'),$('hero').querySelector('.acts'),$('stage').querySelector('.mapbar'),tour!==null&&$('tour')].filter(Boolean).map(e=>e.getBoundingClientRect()).filter(r=>r.width&&r.height).map(r=>[r.left-b.left,r.top-b.top,r.right-b.left,r.bottom-b.top])}
 function mount(){
   const box=$('stage');if(!box||!M)return;const D=M.data.things,ev=W.ev||{},nodes=[],links=new Map(),items=[];
   for(const s of D.supplier)if(M.ships[s.id]){const l=M.ships[s.id],n=l.filter(o=>ev.orders?.includes(o)&&!W.fixes.some(f=>f.order===o)).length;nodes.push({id:s.id,kind:'supplier',name:s.name,tone:n?'bad':'calm',note:n?`${pl(n,lw('order'))} ${pl(ev.days,'day')} late`:pl(l.length,lw('order')),size:6+Math.min(12,l.length)*1.5})}
@@ -151,7 +153,7 @@ function mount(){
   for(const s of D.step){const mv=moved(s.id),own=mv&&['order','out','slow'].includes(R.because[s.id].kind);add(s.crew,s.job,own?'bad':mv?'warn':'calm');for(const w of s.after||[])if(T[w]&&T[w].job!==s.job)add(T[w].job,s.job,mv&&R.because[s.id].kind==='wait'&&R.because[s.id].id===w?'warn':'calm');
     for(const o of M.needs[s.id]||[]){const x=W.fixes.find(f=>f.order===o),hit=!x&&ev.orders?.includes(o),from=x?x.supplier:T[o].supplier;if(x&&!nodes.some(n=>n.id===from))nodes.push({id:from,kind:'supplier',name:T[from].name,tone:'calm',note:'takes over an order',size:8});add(from,s.crew,hit?'bad':'calm');if(D.order.length<=80)items.push({id:o,from,to:s.crew,tone:hit?'bad':'calm',name:orderName(T[o]),note:hit?`${pl(ev.days,'day')} late`:`due ${d(R.lands[o])}`})}}
   stage.el.setAttribute('aria-label',`3D map: ${nodes.filter(n=>n.kind==='supplier').length} ${lws('supplier')}, ${nodes.filter(n=>n.kind==='crew').length} ${lws('crew')} and ${pl(D.job.length,lw('job'))}, ${R.total.late} late. The Flat view and Lists show the same things as text.`);
-  box.prepend(stage.el);stage.give({wave:W.ev?JSON.stringify([W.ev.orders||W.ev.crew||W.ev.step,tour]):'',quiet:innerWidth<=820,pad:pads(),names:{supplier:[plu(word.supplier),word.subs[0]],crew:[plu(word.crew),word.subs[1]],job:[plu(word.job),word.subs[2]]},nodes,links:[...links.values()],items,sel:T[sel]&&kindOfId(sel)==='step'?T[sel].job:sel,focus:run&&!run.done?run.steps[run.n-1]?.focus:null});
+  box.prepend(stage.el);stage.give({wave:W.ev?JSON.stringify([W.ev.orders||W.ev.crew||W.ev.step,tour]):'',quiet:innerWidth<=820,pad:pads(),cover:covers(),names:{supplier:[plu(word.supplier),word.subs[0]],crew:[plu(word.crew),word.subs[1]],job:[plu(word.job),word.subs[2]]},nodes,links:[...links.values()],items,sel:T[sel]&&kindOfId(sel)==='step'?T[sel].job:sel,focus:run&&!run.done?run.steps[run.n-1]?.focus:null});
 }
 function vGraph(bar){
   const D=M.data.things,P=W.ev||{},node=(id,c,n)=>`<button class="node ${c} ${sel===id?'on':''}" data-sel="${esc(id)}">${esc(T[id].name)}<span>${esc(n)}</span></button>`;
