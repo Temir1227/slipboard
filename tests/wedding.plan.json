@@ -285,7 +285,10 @@
      "crew": "crew:caterer",
      "start": "2027-06-02",
      "days": 2,
-     "row": 9
+     "row": 9,
+     "after": [
+      "job:guest list/2"
+     ]
     },
     {
      "id": "job:music/1",
@@ -365,7 +368,10 @@
      "crew": "crew:planner",
      "start": "2027-05-13",
      "days": 2,
-     "row": 17
+     "row": 17,
+     "after": [
+      "job:guest list/2"
+     ]
     },
     {
      "id": "job:table plan/2",
@@ -894,7 +900,10 @@
      "crew": "crew:caterer",
      "start": "2027-06-02",
      "days": 2,
-     "row": 9
+     "row": 9,
+     "after": [
+      "job:guest list/2"
+     ]
     },
     {
      "id": "job:music/1",
@@ -974,7 +983,10 @@
      "crew": "crew:planner",
      "start": "2027-05-13",
      "days": 2,
-     "row": 17
+     "row": 17,
+     "after": [
+      "job:guest list/2"
+     ]
     },
     {
      "id": "job:table plan/2",

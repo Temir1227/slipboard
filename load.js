@@ -5,7 +5,7 @@
   'use strict';
   const TABLES = {
     jobs: { need: ['Job', 'Promised finish'], can: ['Late fee per day', 'Address', 'Customer'] },
-    steps: { need: ['Job', 'Step no', 'Step', 'Crew', 'Start', 'Workdays'], can: [] },
+    steps: { need: ['Job', 'Step no', 'Step', 'Crew', 'Start', 'Workdays'], can: ['Waits for'] },
     orders: { need: ['Order', 'Supplier', 'Job', 'Step no', 'Due'], can: ['Item', 'Cost'], optional: true },
     suppliers: { need: ['Supplier', 'Sells', 'Lead time', 'Price against usual'], can: [], optional: true },
     crews: { need: ['Crew', 'Stand-in cost per day'], can: [], optional: true },
@@ -199,6 +199,28 @@
       if (stepAt[id]) { bad('steps', r.row, `Step ${no} of this job is already on row ${stepAt[id].row}.`); continue; }
       steps.push(stepAt[id] = { id, no, name, job, crew, start, days, row: r.row });
     }
+    // 'Waits for' names steps of other jobs, with ; between them: 'Load the truck', or 'Moving day / 2' when a name is used twice.
+    // A job's name alone means its last step. Names may hold a ; themselves, so the longest piece that fits is taken.
+    const named1 = raw => {
+      const v = raw.toLowerCase().replace(/\s+/g, ' ').trim(), m = v.match(/^(.*\S)\s*\/\s*(\d+)$/), at = m && stepAt['job:' + m[1] + '/' + +m[2]];
+      if (at) return [at];
+      const by = steps.filter(s => s.name.toLowerCase() === v), mine = steps.filter(s => s.job === 'job:' + v).sort((a, b) => a.no - b.no);
+      return [...new Set([...by, ...mine.slice(-1)])];
+    };
+    const stepsRead = !errors.some(e => e.table === 'steps') && !questions.some(q => q.table === 'steps');
+    for (const r of stepsRead ? read.steps : []) {
+      const s = steps.find(x => x.row === r.row), parts = r['Waits for'].split(';'), after = [];
+      for (let i = 0; s && i < parts.length; i++) {
+        if (!parts[i].trim()) continue;
+        let j = parts.length, fits = [];
+        while (j > i && !(fits = named1(parts.slice(i, j).join(';'))).length) j--;
+        if (!fits.length) { bad('steps', r.row, `Waits for "${parts[i].trim()}" fits no step in this table.`); continue; }
+        if (fits.length > 1) { bad('steps', r.row, `Waits for "${parts.slice(i, j).join(';').trim()}" fits more than one step. Write the job and the step number, such as "${jobs.find(x => x.id === fits[0].job).name} / ${fits[0].no}".`); i = j - 1; continue; }
+        if (!after.includes(fits[0].id)) after.push(fits[0].id);
+        i = j - 1;
+      }
+      if (after.length) s.after = after;
+    }
     const orders = [], lines = {};
     for (const r of read.orders) {
       const k = r.Order.toLowerCase(), first = lines[k];
@@ -218,6 +240,14 @@
     // With no problem entered nothing may move, so a plan that already clashes with itself is listed, not mapped.
     if (!errors.length && !questions.length) {
       const map = root.createMap({ today: input.today, week: input.week, things: { supplier: suppliers, order: orders, step: steps, crew: crews, job: jobs } });
+      // Steps that wait for each other, in the same job or through others, can never start.
+      const T0 = map.thing, prior = id => { const l = map.stepsOf[T0[id].job].slice().sort((a, b) => T0[a].no - T0[b].no), i = l.indexOf(id); return [...(i ? [l[i - 1]] : []), ...(T0[id].after || [])]; };
+      const state = {}, looped = new Set(), visit = (id, path) => {
+        if (state[id] === 2) return;
+        if (state[id] === 1) { const ring = path.slice(path.indexOf(id)); ring.forEach(x => looped.add(x)); bad('steps', T0[id].row, ring.length === 1 ? `${T0[id].name} at ${T0[T0[id].job].name} waits for itself.` : `These wait for each other, so none can start: ${ring.map(x => `${T0[x].name} at ${T0[T0[x].job].name}`).join(', ')}.`); return; }
+        state[id] = 1; for (const w of prior(id)) visit(w, [...path, id]); state[id] = 2;
+      };
+      for (const s of steps) visit(s.id, []);
       const T = map.thing, say = id => `${T[id].name} at ${T[T[id].job].name}`, end = id => map.planned[id] + T[id].days, last = id => map.toDate(end(id) - 1);
       for (const j of jobs) {
         const l = map.stepsOf[j.id];
@@ -230,6 +260,7 @@
         for (let i = 1; i < inOrder.length; i++) if (map.planned[inOrder[i]] < end(inOrder[i - 1])) bad('steps', T[inOrder[i]].row, `${say(inOrder[i])} starts ${T[inOrder[i]].start}, before step ${T[inOrder[i - 1]].no} is done on ${last(inOrder[i - 1])}. Steps of a job run one after another.`);
       }
       for (const l of Object.values(map.lineUp)) for (let i = 1; i < l.length; i++) if (map.planned[l[i]] < end(l[i - 1])) bad('steps', T[l[i]].row, `${T[T[l[i]].crew].name} is booked twice: ${say(l[i])} starts ${T[l[i]].start}, and ${say(l[i - 1])} runs to ${last(l[i - 1])}. If these are two teams, give them two names.`);
+      for (const s of steps) for (const w of s.after || []) if (!looped.has(s.id) && map.planned[s.id] < end(w)) bad('steps', s.row, `${say(s.id)} waits for ${say(w)}, which ends ${last(w)}. It starts ${s.start}, and that is too early.`);
       for (const o of orders) {
         if (map.locked[o.step]) { if (o.due >= input.today) bad('orders', o.row, `${o.id} is due ${o.due}, but its step started ${T[o.step].start}. Correct the start or the due date, or leave the order out if it has arrived.`); continue; }
         if (map.due[o.id] >= map.planned[o.step]) bad('orders', o.row, `${o.id} is due ${o.due}, but its step starts ${T[o.step].start}. It has to land at least a day before.`);
@@ -252,7 +283,8 @@
     const cell = v => { v = v === undefined || v === null ? '' : String(v); return /[",;\t\n]/.test(v) || v !== v.trim() ? '"' + v.replace(/"/g, '""') + '"' : v; };
     const csv = (k, rows) => [[...TABLES[k].need, ...TABLES[k].can], ...rows].map(r => r.map(cell).join(',')).join('\n') + '\n';
     const name = k => Object.fromEntries(things[k].map(x => [x.id, x.name])), job = name('job'), crew = name('crew'), sup = name('supplier'), no = {}, steps = [];
-    for (const j of things.job) things.step.filter(s => s.job === j.id).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)).forEach((s, i) => { no[s.id] = [j.name, i + 1]; steps.push([j.name, i + 1, s.name, crew[s.crew], s.start, s.days]); });
+    for (const j of things.job) things.step.filter(s => s.job === j.id).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)).forEach((s, i) => { no[s.id] = [j.name, i + 1]; steps.push([j.name, i + 1, s.name, crew[s.crew], s.start, s.days, s.after]); });
+    for (const r of steps) r[6] = (r[6] || []).filter(w => no[w]).map(w => no[w].join(' / ')).join('; ');
     return {
       jobs: csv('jobs', things.job.map(j => [j.name, j.promised, j.fee || '', j.address, j.customer])), steps: csv('steps', steps),
       orders: things.order.length ? csv('orders', things.order.map(o => [o.id, sup[o.supplier], ...(no[o.step] || ['', '']), o.due, o.name, o.cost])) : '',

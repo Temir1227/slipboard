@@ -110,12 +110,15 @@
     const finish = (T, j) => T.step.filter(s => s.job === j.id).map(lastDay).sort().pop();
 
     function check(part, dates, job, named, loose) {
-      const out = [], byId = B.order.find(o => words(part).join(' ').match(new RegExp(`\\b${words(o.id).join(' ')}\\b`)));
+      // An order is named by its number, or by what is in it: 'the white fabric gets here May 12'.
+      const flat = ` ${words(part).join(' ')} `, called = B.order.filter(o => { const w = words(o.name || ''); return w.length > 1 && flat.includes(` ${w.join(' ')} `) && !B.job.some(j => words(j.name).join(' ') === w.join(' ')); });
+      const out = [], byId = B.order.find(o => flat.includes(` ${words(o.id).join(' ')} `)) || called.length === 1 && dates.some(d => d === called[0].due) && (!job || id(B.step, called[0].step).job === job.id) && called[0] || undefined;
       if (byId && !job) job = id(B.job, id(B.step, byId.step).job);
       if (!job) return out;
       const mine = byId ? [byId] : B.order.filter(o => id(B.step, o.step).job === job.id);
       const sold = mine.filter(o => saysSupplier(part, id(B.supplier, o.supplier)) || saysSupplier(part, id(A.supplier, id(A.order, o.id)?.supplier) || { name: '-' }));
-      const orders = byId ? [byId] : sold;
+      // 'Table pieces: glue party May 23' is not about the shop Party Barn: a shop only counts when the date or the full name fits it.
+      const orders = byId ? [byId] : sold.filter(o => !dates.length || dates.includes(o.due) || dates.includes(id(A.order, o.id)?.due) || [id(B.supplier, o.supplier), id(A.supplier, id(A.order, o.id)?.supplier)].some(x => x && flat.includes(` ${words(x.name).join(' ')} `)));
       let steps = byId ? [] : stepsIn(part, job), by;
 
       for (const o of orders) {

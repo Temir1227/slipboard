@@ -274,3 +274,59 @@ test('what the page writes to files, it reads back the same', () => {
   const bare = x => JSON.parse(JSON.stringify(x, (k, v) => k === 'row' ? undefined : v));
   for (const k of ['job', 'crew', 'supplier', 'order']) assert.deepEqual(bare(back.data.things[k]), bare(d.things[k]), k);
 });
+
+// Waiting for steps of other jobs. The day-by-day walk in Python knows the rule too, with and without weekends.
+function withWaits(data, seed, week) {
+  let x = seed * 104729 + 7; const rnd = n => (x = (x * 48271) % 2147483647) % n;
+  const d = { ...data, week, things: { ...data.things, step: data.things.step.map(s => ({ ...s })) } }, m = createMap(d);
+  for (const s of d.things.step) for (let k = 0; k < 2; k++) {
+    const can = d.things.step.filter(w => w.job !== s.job && m.planned[w.id] + w.days <= m.planned[s.id] && !s.after?.includes(w.id));
+    if (can.length && rnd(2)) (s.after ??= []).push(can[rnd(can.length)].id);
+  }
+  return d;
+}
+const waiting = [sample().data, ...clean.map(c => c.got.data)].flatMap((d, i) => [withWaits(d, i, 5), withWaits(d, i, 7)]);
+test('with waits between jobs, every date still matches the day-by-day walk', () => {
+  const sets = waiting.map(data => {
+    const map = createMap(data), cases = [{ problem: { days: 0 }, fixes: [] }];
+    for (const p of [...map.open.map(o => ({ orders: [o] })), ...data.things.crew.map(c => ({ crew: c.id })), ...running(data).map(s => ({ step: s.id }))]) {
+      const problem = { ...p, days: 6 }; cases.push({ problem, fixes: [] });
+      for (const o of map.fixes(problem).slice(0, 3)) cases.push({ problem, fixes: [o.fix] });
+    }
+    return { data, cases };
+  });
+  const walked = JSON.parse(execFileSync('python3', [path.join(__dirname, 'oracle.py')], { input: JSON.stringify(sets), maxBuffer: 1 << 28 }));
+  let n = 0, by = 0;
+  sets.forEach(({ data, cases }, k) => { const map = createMap(data); cases.forEach((c, i) => { const r = map.play(c.problem, c.fixes), w = walked[k][i]; n++; for (const id in r.start) { assert.equal(map.toDate(r.start[id]), w.start[id], JSON.stringify([k, data.today, c, id])); by += r.because[id].kind === 'wait'; } assert.deepEqual([r.total.fees, r.total.late], [w.fees, w.late]); }); });
+  console.log(`${n} cases with waits compared, ${by} steps held up by a wait`); assert.ok(by > 200);
+});
+test('waits survive a save, a file and a way back, and every reason still leads to the problem', () => {
+  for (const data of waiting) {
+    const m = createMap(data); assert.deepEqual(m.play().start, m.planned);
+    for (const w of m.weakSpots(6)) { const r = m.play(w.problem); for (const id in r.start) if (r.start[id] > m.planned[id]) assert.equal(m.why(r, id).at(-1).cause, w.id); }
+    const p = { crew: data.things.crew[0].id, days: 4 }, fixes = m.plan(p, 100).fixes, next = m.apply(p, fixes);
+    assert.deepEqual(createMap(next).play().start, m.play(p, fixes).start);
+    const back = settle({ today: data.today, week: data.week, dates: '', tables: toTables(next.things), answers: {} }); assert.deepEqual(back.errors, []);
+    const name = th => { const T = Object.fromEntries([...th.step, ...th.job].map(s => [s.id, s])), full = s => T[s.job].name + ' ' + s.name + ' ' + s.start; return th.step.map(s => full(s) + ' < ' + (s.after || []).map(w => full(T[w])).sort()).sort(); };
+    assert.deepEqual(name(back.data.things), name(next.things));
+  }
+});
+const move = (waits, more = {}) => load({ today: '2027-01-04', week: 7, dates: '', answers: {}, tables: { jobs: 'Job,Promised finish\nPacking,2027-01-06\nTruck,2027-01-08\nOld place; the flat,2027-01-10', steps: `Job,Step no,Step,Crew,Start,Workdays,Waits for\nPacking,1,Pack the boxes,Me,2027-01-04,2,${waits.pack || ''}\nTruck,1,Load the truck,Me,2027-01-07,1,${waits.load || ''}\nOld place; the flat,1,Clean,Dana,${more.clean || '2027-01-08'},1,${waits.clean || ''}\nOld place; the flat,2,Hand in the keys,Dana,2027-01-09,1,${waits.keys || ''}` } });
+test('a house move: cleaning waits for the truck', () => {
+  for (const w of ['Load the truck', 'truck / 1', 'Truck', 'load  the truck ;']) {
+    const { data, errors } = move({ clean: w }); assert.deepEqual(errors, []); const m = createMap({ ...data, week: 7 }), r = m.play({ step: 'job:packing/1', days: 4 });
+    assert.deepEqual(['job:truck/1', 'job:old place; the flat/1'].map(s => m.toDate(r.start[s])), ['2027-01-10', '2027-01-11'], w);
+    assert.deepEqual(m.why(r, 'job:old place; the flat/1').map(c => c.kind), ['wait', 'crew', 'slow']);
+  }
+  assert.deepEqual(move({ pack: '', clean: 'Pack the boxes; Load the truck' }).data.things.step[2].after, ['job:packing/1', 'job:truck/1']);
+});
+test('waits that can not work are refused with the reason', () => {
+  const says = (r, x) => { assert.equal(r.data, null); assert.ok(r.errors.some(e => x.test(e.text)), JSON.stringify(r.errors)); };
+  says(move({ clean: 'Paint the hall' }), /"Paint the hall" fits no step/);
+  says(move({ clean: 'Clean' }), /waits for itself/);
+  says(move({ load: 'Clean', clean: 'Load the truck' }), /wait for each other/);
+  says(move({ load: 'Hand in the keys', clean: 'Load the truck' }), /wait for each other/);
+  says(move({ clean: 'Hand in the keys' }), /wait for each other/);
+  says(move({ clean: 'Load the truck' }, { clean: '2027-01-07' }), /which ends 2027-01-07.*too early/);
+  says(load({ today: '2027-01-04', week: 7, dates: '', answers: {}, tables: { jobs: 'Job,Promised finish\nA,2027-01-06\nB,2027-01-06\nC,2027-01-09', steps: 'Job,Step no,Step,Crew,Start,Workdays,Waits for\nA,1,Paint,X,2027-01-04,1,\nB,1,Paint,Y,2027-01-04,1,\nC,1,Dry,Z,2027-01-07,1,Paint' } }), /more than one step.*A \/ 1/);
+});

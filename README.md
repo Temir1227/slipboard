@@ -33,7 +33,7 @@ For your own plan, pick the closest set, type your own word for any of the five,
 - **More**: compare plans, load and save files, and a history with a way back.
 
 ## How it works
-A step starts when its material has landed, the step before it is done, and the person, crew or machine is free. `engine.js` plays a delay through those three rules. Every fix is played through the whole schedule before it is offered. The plan search tries many combinations. It is not a proof that nothing cheaper exists.
+A step starts when its material has landed, the step before it is done, any other step it waits for is done, and the person, crew or machine is free. `engine.js` plays a delay through those three rules. Every fix is played through the whole schedule before it is offered. The plan search tries many combinations. It is not a proof that nothing cheaper exists.
 
 | File | Job |
 |---|---|
@@ -53,11 +53,11 @@ python3 build.py
 node --test tests/*.test.js
 node tests/page.check.js <path to playwright> <path to chrome>
 ```
-The tests compare 6,397 cases with a second, separate day-by-day program in Python, save 1,502 changed schedules and check that each one holds together, and try 26 broken sets of tables that must be refused. The note checker was scored on 58 out-of-date lines it had not seen, in made-up shop notes: it found 56, with no wrong flags. That is not proof on real notes.
+The tests compare 9,720 cases with a second, separate day-by-day program in Python (3,323 of them have steps that wait for other jobs), save 1,502 changed schedules and check that each one holds together, and try 26 broken sets of tables that must be refused. The note checker was scored on 58 out-of-date lines it had not seen, in made-up shop notes: it found 56, with no wrong flags. That is not proof on real notes.
 
 ## Limits
 - It plans in whole days, with or without weekends. No hours, no shifts, no holidays.
-- A person or machine does one step at a time, and the steps of a job run one after another.
+- A person or machine does one step at a time, and the steps of a job run one after another. A step can also wait for any step of another job.
 - It is not connected to any other system. Up to 100 jobs and 600 steps.
 - It has not been used on a real plan yet.
 - On 74 made-up everyday notes it had not seen, the small model named the right step for 40 of the 55 notes that have one. Of the 42 steps it named, 40 were right. It mixes up steps that are close to each other, such as sewing a dress and altering it.

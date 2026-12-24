@@ -44,6 +44,8 @@ const flows = {
     assert.equal(await p.locator('main img, aside img').count(), 0); assert.match(await t('#say'), /Your job is on time/);
     await go(p, 'board'); await p.click('[data-new=order]'); await p.fill('[name=id]', 'P1'); await p.selectOption('[name=supplier]', '+'); await p.keyboard.type('Bolt Co'); await p.keyboard.press('Enter'); await p.fill('[name=due]', work(3)); await p.click('#ok');
     assert.match(await t('#formerr'), /at least a day before/); await p.fill('[name=due]', work(1)); await p.click('#ok'); assert.equal(await p.locator('#dlg').isVisible(), false, await t('#dlg'));
+    // On a phone the details stay closed after a save, so the menu is free.
+    if (!await p.locator('#side').isVisible()) await p.click('#main [data-sel=P1]');
     await p.click('#body [data-try]'); assert.match(await t('#banner'), /1 job will be late/); await p.click('#foot [data-do=plan]'); await p.click('#foot [data-do=skip]'); await p.click('#foot [data-do=commit]'); assert.match(await t('#body'), /Hello, a delay/);
     await p.reload(); assert.match(await t('#say'), /1 job already planned late/);
     await go(p, 'records'); await p.click('[data-kind=crew]'); await p.click('#rows [data-sel]'); await p.click('#body [data-edit]'); await p.click('[data-do=delete]'); assert.match(await t('#formerr'), /still has steps/); await p.click('[data-do=closedlg]');
@@ -94,7 +96,7 @@ const flows = {
   // The wedding: weekends count, people instead of machines, and a loosely worded note.
   async wedding(p, t) {
     asked.add(p);
-    assert.match(await t('#say'), /7 parts will be late White fabric is 5 days late\.$/); await p.click('#hero [data-do=plan]'); await p.click('#hero [data-do=skip]'); assert.match(await t('#say'), /Every part is on time again 2 changes. Costs \$85/);
+    assert.match(await t('#say'), /7 parts will be late White fabric is 5 days late\.$/); await p.click('#hero [data-do=plan]'); await p.click('#hero [data-do=skip]', { timeout: 2000 }).catch(() => {}); /* or the search is over already */ assert.match(await t('#say'), /Every part is on time again 2 changes. Costs \$85/);
     await p.click('#hero [data-do=commit]'); assert.match(await t('#body'), /Tell Mom: .*starts May 23/); await p.click('#body [data-do=notes]'); await p.waitForFunction(() => /is ready/.test(document.getElementById('nreader').textContent)); await p.click('[data-do=noteex]'); await p.waitForFunction(() => /out of date/.test(document.getElementById('nout').innerText)); assert.match(await t('#nout'), /tailor measures.*Read by Six Eyes/); await p.click('.notes .b:text-is("Close")');
     await go(p, 'data'); assert.match(await t('#main'), /No person is booked twice/); await go(p, 'records'); assert.match(await t('#main'), /Parts 13 Tasks 27 Deliveries 11 Shops 10 People 8/); assert.doesNotMatch(await t('body'), /machine|crew|workday|\bjob|\border/i);
   },
@@ -106,6 +108,22 @@ const flows = {
     await p.fill('[name=name]', 'Kitchen'); await p.fill('[name=promised]', on(9)); await p.fill('[data-f=name]', 'Pack it'); await p.fill('[data-f=start]', on(1)); await p.fill('[data-f=days]', '9'); await p.selectOption('[data-f=crew]', '+'); await p.keyboard.type('Sam'); await p.keyboard.press('Enter'); await p.click('#ok');
     assert.match(await t('#say'), /Your room is on time 1 room, 0 boxes/); if (await p.locator('[data-do=shut]').isVisible()) await p.click('[data-do=shut]'); await wrong(p, 'crew'); assert.match(await t('#say'), /1 room will be late Sam is away for 3 days/);
     await p.reload(); assert.match(await t('#say'), /1 room will be late/); await go(p, 'data'); await p.click('[data-fold=own2] summary'); await p.fill('[data-name=job]', 'Move'); await p.locator('[data-name=job]').blur(); await go(p, 'map'); assert.match(await t('#say'), /1 move will be late/);
+  },
+  // A house move: cleaning waits for the truck, which waits for the boxes.
+  async move(p, t) {
+    await p.selectOption('#space', 'mine'); const add = async (goal, task, who, n, days, wait) => {
+      if (await p.locator('#rail [data-view=records]').isVisible() && await p.locator('.card [data-new=job]').count() === 0) { await go(p, 'records'); await p.click('[data-new=job]'); } else await p.click('[data-new=job]');
+      await p.fill('[name=name]', goal); await p.fill('[data-f=name]', task); const o = await p.locator('[data-f=crew] option').allInnerTexts();
+      if (o.includes(who)) await p.selectOption('[data-f=crew]', { label: who }); else { await p.selectOption('[data-f=crew]', '+'); await p.keyboard.type(who); await p.keyboard.press('Enter'); }
+      await p.fill('[data-f=start]', on(n)); await p.fill('[data-f=days]', String(days)); if (wait) await p.selectOption('[data-after] >> nth=0', { index: wait }); await p.fill('[name=promised]', on(n + days + 1)); if (pics && wait) await p.screenshot({ path: `${pics}/wait-form-${p.viewportSize().width}.jpg`, type: 'jpeg', quality: 80 }); await p.click('#ok');
+    };
+    const today = await p.evaluate(() => new Date().toLocaleDateString('en-CA')), on = n => new Date(Date.parse(today) + n * 864e5).toISOString().slice(0, 10);
+    await add('Packing', 'Pack the boxes', 'Me', 0, 2); if (await p.evaluate(() => innerWidth <= 820)) assert.equal(await p.locator('#side').isVisible(), false);
+    await add('Truck', 'Load the truck', 'Me', 3, 1); await add('Old place', 'Clean', 'Dana', 1, 1, 2);
+    // The start moved to the day after the truck by itself.
+    await go(p, 'records'); await p.click('[data-kind=step]'); assert.match(await t('#rows'), /Clean Old place Dana .* Load the truck/); await p.click('#rows [data-sel] >> text=Load the truck >> nth=0'); assert.match(await t('#body'), /Waiting for it .*Clean/i); if (await p.locator('[data-do=shut]').isVisible()) await p.click('[data-do=shut]');
+    await go(p, 'map'); await wrong(p, 'crew'); assert.match(await t('#say'), /late|time/); await p.click('#hero [data-open=what]'); if (pics) await p.screenshot({ path: `${pics}/wait-map-${p.viewportSize().width}.jpg`, type: 'jpeg', quality: 80 });
+    if (await p.locator('[data-do=shut]').isVisible()) await p.click('[data-do=shut]'); await go(p, 'data'); assert.match(await t('#main'), /Every link holds/);
   },
   // Every order, crew and step, short and long, in every view: no broken text and no sideways scroll.
   async sweep(p) {
@@ -125,7 +143,7 @@ const flows = {
   const run = async (name, width, height, colorScheme) => {
     const p = await (await b.newContext({ viewport: { width, height }, colorScheme, acceptDownloads: true })).newPage(), wrong = [];
     p.setDefaultTimeout(8000); p.on('pageerror', e => wrong.push(e.message)); p.on('console', m => m.type() === 'error' && !/ERR_FAILED/.test(m.text()) && wrong.push(m.text())); p.on('request', r => { const u = r.url(); if (/^(http|ws)/.test(u) && u.split('?')[0] !== url && !(u === url + 'model.js' && asked.has(p))) wrong.push(u); });
-    await p.goto(url); await p.click('.help .b:not(.go)'); if (!['tour', 'wedding', 'own'].includes(name)) await p.selectOption('#space', 'factory'); if (pics) await p.screenshot({ path: `${pics}/app-${name}-${width}.jpg`, type: 'jpeg', quality: 80 });
+    await p.goto(url); await p.click('.help .b:not(.go)'); if (!['tour', 'wedding', 'own', 'move'].includes(name)) await p.selectOption('#space', 'factory'); if (pics) await p.screenshot({ path: `${pics}/app-${name}-${width}.jpg`, type: 'jpeg', quality: 80 });
     try { await flows[name](p, s => p.locator(s).innerText().then(x => x.replace(/\s+/g, ' '))); assert.deepEqual(wrong, []); console.log(name, width, 'fine'); }
     catch (e) { console.log(name, width, 'FAILED', wrong, String(e.stack).slice(0, 900)); if (pics) await p.screenshot({ path: `${pics}/fail-${name}-${width}.jpg`, type: 'jpeg', quality: 80 }); process.exitCode = 1; }
   };

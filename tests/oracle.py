@@ -5,19 +5,22 @@ import datetime, json, sys
 
 iso = datetime.date.fromisoformat
 ONE = datetime.timedelta(days=1)
+EVERY_DAY = False  # set for plans where weekends count
 
 def add_workdays(d, n):
     while n:
         d += ONE
-        n -= d.weekday() < 5
+        n -= EVERY_DAY or d.weekday() < 5
     return d
 
 def on_workday(d):
-    while d.weekday() > 4:
+    while d.weekday() > 4 and not EVERY_DAY:
         d += ONE
     return d
 
 def run(data, problem, fixes):
+    global EVERY_DAY
+    EVERY_DAY = data.get("week") == 7
     T = data["things"]
     today = on_workday(iso(data["today"]))
     steps = {s["id"]: s for s in T["step"]}
@@ -63,6 +66,7 @@ def run(data, problem, fixes):
             if not started:
                 ok = ok and all(day > due[o] for o in needs.get(q[0], [])) and not (c == problem.get("crew") and day < away_until)
                 ok = ok and (prev[q[0]] is None or (prev[q[0]] in done and done[prev[q[0]]] < day))
+                ok = ok and all(w in done and done[w] < day for w in s.get("after", []))
             if ok:
                 k = q.pop(0)
                 left -= 1

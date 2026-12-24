@@ -64,6 +64,7 @@ function because(c){
   const me=stepName(c.step),x=W.fixes.find(f=>f.order===c.cause);
   if(c.kind==='order')return`${me}: waits for ${orderName(T[c.cause])} from ${T[x?x.supplier:T[c.cause].supplier].name}. It lands ${d(R.lands[c.cause])}, not ${d(M.due[c.cause])}.`;
   if(c.kind==='step')return`${me}: waits for ${T[c.cause].name} before it, done ${d(R.end[c.cause]-1)}.`;
+  if(c.kind==='wait')return`${me}: waits for ${stepName(c.cause)}, done ${d(R.end[c.cause]-1)}.`;
   if(c.kind==='crew')return`${me}: ${T[T[c.step].crew].name} is busy with ${stepName(c.cause)} until ${d(R.end[c.cause]-1)}.`;
   if(c.kind==='out')return M.locked[c.step]?`${me}: was under way when ${T[c.cause].name} went ${word.away}. It ends ${d(R.end[c.step]-1)}.`:`${me}: ${T[c.cause].name} is ${word.away} until ${d(M.now+W.ev.days-1)}.`;
   if(c.kind==='slow')return`${me}: takes ${evDays()} longer and ends ${d(R.end[c.step]-1)}.`;
@@ -147,7 +148,7 @@ function mount(){
   const worst=Math.max(1,...D.job.map(j=>R.jobs[j.id].late));
   for(const j of D.job){const r=R.jobs[j.id];nodes.push({id:j.id,kind:'job',name:j.name,tone:r.late?'bad':r.moved?'warn':'calm',note:r.late?`${pl(r.late,'day')} late`:r.slip>0?`${pl(r.slip,'day')} later, on time`:r.moved?'moved, on time':'on time',size:4+(r.late?16+r.late/worst*62:0)})}
   const rank={calm:0,warn:1,bad:2},add=(a,b,t)=>{const k=a+'|'+b,l=links.get(k);if(!l)links.set(k,{from:a,to:b,tone:t});else if(rank[t]>rank[l.tone])l.tone=t};
-  for(const s of D.step){const mv=moved(s.id),own=mv&&['order','out','slow'].includes(R.because[s.id].kind);add(s.crew,s.job,own?'bad':mv?'warn':'calm');
+  for(const s of D.step){const mv=moved(s.id),own=mv&&['order','out','slow'].includes(R.because[s.id].kind);add(s.crew,s.job,own?'bad':mv?'warn':'calm');for(const w of s.after||[])if(T[w]&&T[w].job!==s.job)add(T[w].job,s.job,mv&&R.because[s.id].kind==='wait'&&R.because[s.id].id===w?'warn':'calm');
     for(const o of M.needs[s.id]||[]){const x=W.fixes.find(f=>f.order===o),hit=!x&&ev.orders?.includes(o),from=x?x.supplier:T[o].supplier;if(x&&!nodes.some(n=>n.id===from))nodes.push({id:from,kind:'supplier',name:T[from].name,tone:'calm',note:'takes over an order',size:8});add(from,s.crew,hit?'bad':'calm');if(D.order.length<=80)items.push({id:o,from,to:s.crew,tone:hit?'bad':'calm',name:orderName(T[o]),note:hit?`${pl(ev.days,'day')} late`:`due ${d(R.lands[o])}`})}}
   stage.el.setAttribute('aria-label',`3D map: ${nodes.filter(n=>n.kind==='supplier').length} ${lws('supplier')}, ${nodes.filter(n=>n.kind==='crew').length} ${lws('crew')} and ${pl(D.job.length,lw('job'))}, ${R.total.late} late. The Flat view and Lists show the same things as text.`);
   box.prepend(stage.el);stage.give({wave:W.ev?JSON.stringify([W.ev.orders||W.ev.crew||W.ev.step,tour]):'',quiet:innerWidth<=820,pad:pads(),names:{supplier:[plu(word.supplier),word.subs[0]],crew:[plu(word.crew),word.subs[1]],job:[plu(word.job),word.subs[2]]},nodes,links:[...links.values()],items,sel:T[sel]&&kindOfId(sel)==='step'?T[sel].job:sel,focus:run&&!run.done?run.steps[run.n-1]?.focus:null});
@@ -163,12 +164,12 @@ function lines(){
   const box=$('map');if(!box||!M)return;const b=box.getBoundingClientRect(),at={},E=new Map(),rank={'':0,knock:1,hit:2},P=W.ev||{};
   for(const n of box.querySelectorAll('.node')){const r=n.getBoundingClientRect();at[n.dataset.sel]={l:r.left-b.left,r:r.right-b.left,y:r.top-b.top+r.height/2}}
   const add=(x,y,c)=>{const k=JSON.stringify([x,y]);if(!E.has(k)||rank[c]>rank[E.get(k)])E.set(k,c)};
-  for(const s of M.data.things.step){const mv=moved(s.id),own=mv&&['order','out','slow'].includes(R.because[s.id].kind);add(s.crew,s.job,own?'hit':mv?'knock':'');for(const o of M.needs[s.id]||[]){const x=W.fixes.find(f=>f.order===o);add(x?x.supplier:T[o].supplier,s.crew,!x&&own&&P.orders?.includes(o)?'hit':'')}}
-  box.querySelector('svg').innerHTML=[...E].sort((a,c)=>rank[a[1]]-rank[c[1]]).map(([k,c])=>{const[p,q]=JSON.parse(k);if(!at[p]||!at[q])return'';const x=at[p].r,z=at[q].l,m=(x+z)/2;return`<path class="${c}" d="M${x} ${at[p].y}C${m} ${at[p].y} ${m} ${at[q].y} ${z} ${at[q].y}"/>`}).join('');
+  for(const s of M.data.things.step){const mv=moved(s.id),own=mv&&['order','out','slow'].includes(R.because[s.id].kind);add(s.crew,s.job,own?'hit':mv?'knock':'');for(const w of s.after||[])if(T[w]&&T[w].job!==s.job)add(T[w].job,s.job,mv&&R.because[s.id].id===w?'knock':'');for(const o of M.needs[s.id]||[]){const x=W.fixes.find(f=>f.order===o);add(x?x.supplier:T[o].supplier,s.crew,!x&&own&&P.orders?.includes(o)?'hit':'')}}
+  box.querySelector('svg').innerHTML=[...E].sort((a,c)=>rank[a[1]]-rank[c[1]]).map(([k,c])=>{const[p,q]=JSON.parse(k);if(!at[p]||!at[q])return'';if(Math.abs(at[p].l-at[q].l)<4){const x=at[p].l,m=x-26;return`<path class="${c}" d="M${x} ${at[p].y}C${m} ${at[p].y} ${m} ${at[q].y} ${x} ${at[q].y}"/>`}const x=at[p].r,z=at[q].l,m=(x+z)/2;return`<path class="${c}" d="M${x} ${at[p].y}C${m} ${at[p].y} ${m} ${at[q].y} ${z} ${at[q].y}"/>`}).join('');
 }
 const COLS={
   job:()=>[[word.job,word.who,'Finishes','Promised','Spare','Cost per late day'],j=>{const r=R.jobs[j.id];return[j.name,j.customer,d(r.finish),day(j.promised),r.late?`!${pl(r.late,'day')} late`:pl(r.promised-r.finish,'day'),j.fee?usd(j.fee):'']}],
-  step:()=>[[word.step,word.job,word.crew,'Starts','Ends','Days'],s=>[s.name,T[s.job].name,T[s.crew].name,d(R.start[s.id]),d(R.end[s.id]-1),R.end[s.id]-R.start[s.id]]],
+  step:()=>[[word.step,word.job,word.crew,'Starts','Ends','Days','Waits for'],s=>[s.name,T[s.job].name,T[s.crew].name,d(R.start[s.id]),d(R.end[s.id]-1),R.end[s.id]-R.start[s.id],(s.after||[]).filter(w=>T[w]).map(stepName).join('; ')]],
   order:()=>[[word.order,'What it is',word.supplier,'Needed for','Due','Cost','Status'],o=>[o.id,o.name.startsWith('Order ')?'':o.name,T[o.supplier].name,T[o.step]?stepName(o.step):'',o.arrived?day(o.due):d(R.lands[o.id]),Number.isFinite(o.cost)?usd(o.cost):'',o.arrived?'Arrived':W.ev?.orders?.includes(o.id)?'!Late in this problem':o.due<today()?'!Overdue':o.due===today()?'Due today':'On the way']],
   supplier:()=>[[word.supplier,'Sells','Lead time','Price against usual',plu(word.order)+' on the way'],s=>[s.name,s.sells,Number.isFinite(s.lead)?pl(s.lead,unit()):'',Number.isFinite(s.price)?s.price+'x':'',(M.ships[s.id]||[]).length]],
   crew:()=>[[word.crew,word.step+'s to go',cap(plu(unit()))+' to go',cap(word.extra)+' cost a day'],c=>{const l=(M.lineUp[c.id]||[]).filter(s=>R.end[s]>M.now);return[c.name,l.length,l.reduce((n,s)=>n+R.end[s]-Math.max(R.start[s],M.now),0),Number.isFinite(c.standin)?usd(c.standin):'']}]};
@@ -187,7 +188,7 @@ function vIdeas(){
 function weakList(){const k=JSON.stringify([all.cur,today(),W.things]);if(weak?.k!==k)weak={k,l:M0.weakSpots(5)};return weak.l}
 const heads=k=>[...TABLES[k].need,...TABLES[k].can].join('\t');
 const LABEL={jobs:'job',steps:'step',orders:'order',suppliers:'supplier',crews:'crew'};
-const HINT={jobs:'One row for each promise.',steps:'One row for each, in the order they happen.',orders:'Only what has not arrived. Can be empty.',suppliers:'For buying elsewhere. Can be empty.',crews:'What hired help costs a day. Can be empty.'};
+const HINT={jobs:'One row for each promise.',steps:'One row for each, in the order they happen. Waits for is optional.',orders:'Only what has not arrived. Can be empty.',suppliers:'For buying elsewhere. Can be empty.',crews:'What hired help costs a day. Can be empty.'};
 let result='',asked=[];
 function vData(){
   const notes=M?loadTables({today:today(),week:W.week,dates:'',tables:toTables(active(W.things)),answers:W.ok}):null;
@@ -285,7 +286,7 @@ function sItem(){
   const acts=l=>`<div class="row">${l.filter(Boolean).join('')}<button class="b" data-edit="${esc(sel)}">Edit</button></div>`,tryB=(p,t)=>`<button class="b go" data-try="${esc(JSON.stringify(p))}">${t}</button>`,head=`<section><h2>${esc(k==='order'?orderName(x):x.name)}</h2>`;
   const ords=l=>l.map(o=>[go(o.id,orderName(o)),`${T[o.supplier].name}, ${o.arrived?'arrived':'due '+d(R.lands[o.id])}`]);
   if(k==='step'){const over=R.end[x.id]<=M.now,o=W.things.order.filter(o=>o.step===x.id),l=M.stepsOf[x.job],i=l.indexOf(x.id),q=M.lineUp[x.crew],n=q.indexOf(x.id);
-    return head+acts([!over&&tryB({step:x.id,days:2},'It takes longer')])+`</section>${props([[word.job,go(x.job)],[word.crew,go(x.crew)],['Starts',d(R.start[x.id])],['Ends',d(R.end[x.id]-1)],[cap(plu(unit())),R.end[x.id]-R.start[x.id]],['Before it',l[i-1]&&go(l[i-1])],['After it',l[i+1]&&go(l[i+1])],[`Next on ${esc(T[x.crew].name)}`,q[n+1]&&go(q[n+1],stepName(q[n+1]))]])}${o.length?`<section><h3>Needs these ${lws('order')}</h3>${li(ords(o))}</section>`:''}`}
+    return head+acts([!over&&tryB({step:x.id,days:2},'It takes longer')])+`</section>${props([[word.job,go(x.job)],[word.crew,go(x.crew)],['Starts',d(R.start[x.id])],['Ends',d(R.end[x.id]-1)],[cap(plu(unit())),R.end[x.id]-R.start[x.id]],['Before it',l[i-1]&&go(l[i-1])],['After it',l[i+1]&&go(l[i+1])],['Waits for',(x.after||[]).filter(w=>T[w]).map(w=>go(w,stepName(w))).join('<br>')],['Waiting for it',W.things.step.filter(s=>s.after?.includes(x.id)).map(s=>go(s.id,stepName(s.id))).join('<br>')],[`Next on ${esc(T[x.crew].name)}`,q[n+1]&&go(q[n+1],stepName(q[n+1]))]])}${o.length?`<section><h3>Needs these ${lws('order')}</h3>${li(ords(o))}</section>`:''}`}
   if(k==='order')return head+acts(x.arrived?[`<button class="b" data-got="${esc(x.id)}">Not arrived after all</button>`]:[tryB({orders:[x.id],days:5},'It is late'),`<button class="b" data-got="${esc(x.id)}">Arrived</button>`])+`</section>${props([[word.supplier,go(x.supplier)],['Needed for',T[x.step]&&go(x.step,stepName(x.step))],['Due',x.arrived?day(x.due):d(R.lands[x.id])],[`${word.step} starts`,T[x.step]&&d(R.start[x.step])],['Cost',Number.isFinite(x.cost)?usd(x.cost):''],['Status',x.arrived?'Arrived':'On the way']])}`;
   if(k==='crew'){const l=(M.lineUp[x.id]||[]).filter(s=>R.end[s]>M.now);return head+acts([l.length&&tryB({crew:x.id,days:3},`It is ${word.away} from today`)])+`</section>${props([[cap(word.extra)+' cost a day',Number.isFinite(x.standin)?usd(x.standin):'not set']])}<section><h3>${pl(l.length,lw('step'))} to go</h3>${li(l.map(s=>[go(s,stepName(s)),`${d(R.start[s])} to ${d(R.end[s]-1)}`]))}</section>`}
   if(k==='supplier'){const l=W.things.order.filter(o=>o.supplier===x.id),open=l.filter(o=>!o.arrived);return head+acts([open.length&&tryB({orders:open.map(o=>o.id),days:5},'Everything is late')])+`</section>${props([['Sells',esc(x.sells)],['Lead time',Number.isFinite(x.lead)?pl(x.lead,unit()):'not set'],['Price against usual',Number.isFinite(x.price)?x.price+'x':'not set']])}<section><h3>${pl(open.length,lw('order'))} on the way</h3>${li(ords(open))}</section>`}
@@ -348,7 +349,10 @@ function attempt(p){run=null;const l=p.orders;W.ev={...p,...(l?.length===1?{main
 const issues=th=>{const r=th.job.length?loadTables({today:today(),week:W.week,dates:'',tables:toTables(active(th)),answers:W.ok}):{errors:[],questions:[]};return r};
 let form=null;
 const opt=(l,v,t)=>l.map(x=>`<option value="${esc(x.id)}" ${x.id===v?'selected':''}>${esc(t?t(x):x.name)}</option>`).join(''),inp=(n,l,v,more='')=>`<label>${l}<input name="${n}" value="${esc(v??'')}" ${more}></label>`;
-const opRow=s=>`<div class="op" data-id="${esc(s.id||'')}"><input data-f="name" aria-label="${word.step}" placeholder="${word.step}" value="${esc(s.name||'')}"><select data-f="crew" aria-label="${word.crew}"><option value="">${word.crew}</option>${opt(W.things.crew,s.crew)}<option value="+">New ${lw('crew')}...</option></select><input type="date" data-f="start" aria-label="Start" value="${esc(s.start||'')}"><input type="number" min="1" max="400" data-f="days" aria-label="${cap(plu(unit()))}" value="${esc(s.days||1)}"><button type="button" class="b" data-delop aria-label="Remove this ${lw('step')}">✕</button></div>`;
+// What a task can also wait for: any task of another goal. A new empty choice appears after each one that is filled in.
+const waitSel=(l,v)=>`<select data-after aria-label="Also waits for"><option value="">${v?'Nothing':'Also waits for...'}</option>${l.map(s=>`<option value="${esc(s.id)}" ${s.id===v?'selected':''}>Waits for ${esc(s.name)} (${esc(T[s.job].name)}, ends ${d(M0.planned[s.id]+s.days-1)})</option>`).join('')}</select>`;
+const waitList=()=>W.things.step.filter(s=>s.job!==form.id&&M0).sort((a,b)=>a.start<b.start?-1:a.start>b.start?1:0);
+const opRow=s=>`<div class="op" data-id="${esc(s.id||'')}"><input data-f="name" aria-label="${word.step}" placeholder="${word.step}" value="${esc(s.name||'')}"><select data-f="crew" aria-label="${word.crew}"><option value="">${word.crew}</option>${opt(W.things.crew,s.crew)}<option value="+">New ${lw('crew')}...</option></select><input type="date" data-f="start" aria-label="Start" value="${esc(s.start||'')}"><input type="number" min="1" max="400" data-f="days" aria-label="${cap(plu(unit()))}" value="${esc(s.days||1)}"><button type="button" class="b" data-delop aria-label="Remove this ${lw('step')}">✕</button>${waitList().length?`<div class="waits">${[...(s.after||[]).filter(w=>T[w]),''].map(w=>waitSel(waitList(),w)).join('')}</div>`:''}</div>`;
 function edit(k,id){
   const x=id?W.things[k].find(o=>o.id===id):{},th=W.things;form={k,id,sure:null};let h='';
   if(k==='order'&&(!th.step.length))return toast(`Add a ${lw('job')} first.`);
@@ -371,25 +375,26 @@ function submit(){
   if(k==='order'){const was=id;if(!f.due)bad.push('Due is blank.');if(!f.supplier)bad.push(`Choose ${an(lw('supplier'))}.`);if(!f.step)bad.push(`Choose what it is needed for.`);put({id:f.id,name:f.name||'Order '+f.id,supplier:f.supplier,step:f.step,due:f.due,cost:num(f.cost,'Cost')});if(was&&was!==f.id)sel=f.id}
   if(k==='job'){
     if(!f.promised)bad.push('Promised finish is blank.');const jid=newId(k,f.name,id);put({id:jid,name:f.name,customer:f.customer,address:f.address,promised:f.promised,fee:num(f.fee,'The late fee')||0});
-    const rows=[...document.querySelectorAll('#ops .op[data-id]')].map(r=>({id:r.dataset.id,...Object.fromEntries([...r.querySelectorAll('[data-f]')].map(i=>[i.dataset.f,i.value.trim()]))}));if(!rows.length)bad.push(`It needs at least one step.`);
+    const rows=[...document.querySelectorAll('#ops .op[data-id]')].map(r=>({id:r.dataset.id,...Object.fromEntries([...r.querySelectorAll('[data-f]')].map(i=>[i.dataset.f,i.value.trim()])),after:[...new Set([...r.querySelectorAll('[data-after]')].map(i=>i.value).filter(Boolean))]}));if(!rows.length)bad.push(`It needs at least one step.`);
     let no=Math.max(0,...th.step.filter(s=>s.job===jid).map(s=>+s.id.split('/').pop()||0));const old=th.step.filter(s=>s.job===jid),kept=new Set(rows.map(r=>r.id));
     rows.forEach((r,i)=>{if(!r.name||!r.crew||r.crew==='+'||!r.start||!/^\d+$/.test(r.days)||+r.days<1)bad.push(`Step ${i+1} needs a name, a crew, a start date and whole ${plu(unit())}.`)});
     const lost=th.order.filter(o=>!o.arrived&&old.some(s=>s.id===o.step&&!kept.has(s.id)));if(lost.length)bad.push(`${lost.map(o=>o.id).join(', ')} is needed for a step you removed. Move or delete the order first.`);
     th.order=th.order.filter(o=>!old.some(s=>s.id===o.step&&!kept.has(s.id)));
-    th.step=[...th.step.filter(s=>s.job!==jid),...rows.map(r=>({...(old.find(s=>s.id===r.id)||{id:`${jid}/${++no}`,job:jid}),name:r.name,crew:r.crew,start:r.start,days:+r.days}))];
+    th.step=[...th.step.filter(s=>s.job!==jid),...rows.map(r=>({...(old.find(s=>s.id===r.id)||{id:`${jid}/${++no}`,job:jid}),name:r.name,crew:r.crew,start:r.start,days:+r.days,after:r.after.length?r.after:undefined}))];
+    const cut=th.step.filter(s=>s.after?.some(w=>old.some(o=>o.id===w&&!kept.has(o.id))));if(cut.length)bad.push(`${cut.map(s=>s.name).join(', ')} waits for a step you removed. Change that first.`);
   }
   if(bad.length)return complain(bad);
   const was=new Set(issues(W.things).errors.map(e=>e.text)),r=issues(th),err=r.errors.filter(e=>!was.has(e.text));if(err.length){form.sure=null;return complain([...new Set(err.map(e=>e.text))])}
   const ask=r.questions.filter(q=>/^sure/.test(q.key)&&!issues(W.things).questions.some(o=>o.text===q.text));
   if(ask.length&&form.sure!==JSON.stringify(ask.map(q=>q.text))){form.sure=JSON.stringify(ask.map(q=>q.text));return complain(ask.map(q=>q.text),true)}
   for(const q of ask)W.ok[q.key]='yes';
-  change(`${id?'Changed':'Added'} ${kindWord(k).toLowerCase()} ${nm}`,th);if(k!=='order'||!id)sel=x.id;tab='item';open=true;$('dlg').close();draw();toast('Saved.',true);
+  change(`${id?'Changed':'Added'} ${kindWord(k).toLowerCase()} ${nm}`,th);if(k!=='order'||!id)sel=x.id;tab='item';open=innerWidth>820;$('dlg').close();draw();toast('Saved.',true);
 }
 function remove(){
   const{k,id}=form,th=clone(W.things),n=T[id].name;
   if(k==='crew'&&th.step.some(s=>s.crew===id))return complain([`${n} still has steps. Give them to another crew first.`]);
   if(k==='supplier'&&th.order.some(o=>o.supplier===id))return complain([`${n} still has orders. Change or delete them first.`]);
-  if(k==='job'){const l=new Set(th.step.filter(s=>s.job===id).map(s=>s.id));th.step=th.step.filter(s=>!l.has(s.id));th.order=th.order.filter(o=>!l.has(o.step))}
+  if(k==='job'){const l=new Set(th.step.filter(s=>s.job===id).map(s=>s.id));th.step=th.step.filter(s=>!l.has(s.id)).map(s=>s.after?{...s,after:s.after.filter(w=>!l.has(w))}:s);th.order=th.order.filter(o=>!l.has(o.step))}
   th[k]=th[k].filter(o=>o.id!==id);sel='';tab='what';open=false;change(`Deleted ${kindWord(k).toLowerCase()} ${n}`,th);$('dlg').close();draw();toast('Deleted.',true);
 }
 function addNamed(k,el){
@@ -463,6 +468,12 @@ document.addEventListener('submit',e=>{if(e.target===$('form')){e.preventDefault
 document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='space'){all.cur=t.value;sel='';done=null;doneMsg='';tab='what';result='';if(view==='log')view='map';run=null;open=false;return draw()}
   if(t.id==='askwhat'){bad.id=t.value;return}
+  if('after'in t.dataset){
+    // It can't start before that is done, so an earlier start date moves up by itself.
+    const w=t.value&&W.things.step.find(s=>s.id===t.value),at=t.closest('.op').querySelector('[data-f=start]'),box=t.parentElement;
+    if(w){const free=M0.toDate(M0.planned[w.id]+w.days);if(!at.value||at.value<free){at.value=free;$('formerr').innerHTML=`<p class="small soft" role="status">${esc(T[w.id].name)} ends ${d(M0.planned[w.id]+w.days-1)}, so this now starts ${day(free)}.</p>`}}
+    if([...box.children].every(s=>s.value))box.insertAdjacentHTML('beforeend',waitSel(waitList(),''));return;
+  }
   if(t.id==='words'){W.words=t.value;W.week=t.value==='any'?7:5;return draw()}
   if(t.id==='week'){W.week=+t.value;return draw()}
   if(t.dataset.name){folds.own2=true;W.names={...W.names,[t.dataset.name]:t.value.trim()};return draw()}

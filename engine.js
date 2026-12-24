@@ -5,6 +5,7 @@
   const DAY = 86400000;
   const utc = iso => Date.UTC(+iso.slice(0, 4), iso.slice(5, 7) - 1, +iso.slice(8, 10));
 
+  // A step can also wait for steps of other jobs: step.after is a list of step ids.
   function createMap(data) {
     // Days are counted from the Monday of today's week. Weekends are skipped, unless data.week is 7. Holidays are not modelled.
     const todayUtc = utc(data.today), monday = todayUtc - ((new Date(todayUtc).getUTCDay() + 6) % 7) * DAY;
@@ -64,6 +65,7 @@
           const p = before[id], q = ahead[id];
           if (p) { if (!place(p)) return false; if (end[p] > at) { at = end[p]; why = { kind: 'step', id: p }; } }
           if (q) { if (!place(q)) return false; if (end[q] > at) { at = end[q]; why = { kind: 'crew', id: q }; } }
+          for (const w of thing[id].after || []) if (thing[w]) { if (!place(w)) return false; if (end[w] > at) { at = end[w]; why = { kind: 'wait', id: w }; } }
           busy.delete(id);
         }
         start[id] = at; end[id] = at + s.days;
@@ -103,7 +105,7 @@
         seen.add(id);
         const b = result.because[id];
         chain.push({ step: id, kind: b.kind, cause: b.id });
-        if (b.kind !== 'step' && b.kind !== 'crew') break;
+        if (!['step', 'crew', 'wait'].includes(b.kind)) break;
         id = b.id;
       }
       return chain;
