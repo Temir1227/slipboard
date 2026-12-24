@@ -6,12 +6,13 @@
   const utc = iso => Date.UTC(+iso.slice(0, 4), iso.slice(5, 7) - 1, +iso.slice(8, 10));
 
   function createMap(data) {
-    // Workdays are counted from the Monday of today's week. Weekends are skipped. Holidays are not modelled.
+    // Days are counted from the Monday of today's week. Weekends are skipped, unless data.week is 7. Holidays are not modelled.
     const todayUtc = utc(data.today), monday = todayUtc - ((new Date(todayUtc).getUTCDay() + 6) % 7) * DAY;
     // A Saturday or Sunday counts as the Friday before it: a delivery then is there on Monday.
-    const toDay = iso => { const d = Math.round((utc(iso) - monday) / DAY), w = Math.floor(d / 7); return w * 5 + Math.min(d - w * 7, 4); };
-    const toDate = n => { const w = Math.floor(n / 5); return new Date(monday + (w * 7 + n - w * 5) * DAY).toISOString().slice(0, 10); };
-    const weekend = (todayUtc - monday) / DAY > 4;
+    const all = data.week === 7;
+    const toDay = iso => { const d = Math.round((utc(iso) - monday) / DAY); if (all) return d; const w = Math.floor(d / 7); return w * 5 + Math.min(d - w * 7, 4); };
+    const toDate = n => { if (all) return new Date(monday + n * DAY).toISOString().slice(0, 10); const w = Math.floor(n / 5); return new Date(monday + (w * 7 + n - w * 5) * DAY).toISOString().slice(0, 10); };
+    const weekend = !all && (todayUtc - monday) / DAY > 4;
     const now = weekend ? 5 : toDay(data.today);
 
     const thing = {};

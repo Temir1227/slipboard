@@ -17,9 +17,9 @@
   const stems = s => words(s).filter(w => !SMALL.has(w)).map(w => stem(SHORT[w] || w));
 
   // The last workday of a step.
-  function lastDay(step) {
+  function endOf(step, week) {
     let at = utc(step.start), left = step.days - 1;
-    while (left > 0) { at += DAY; if (new Date(at).getUTCDay() % 6) left--; }
+    while (left > 0) { at += DAY; if (week === 7 || new Date(at).getUTCDay() % 6) left--; }
     return iso(at);
   }
 
@@ -42,14 +42,15 @@
     cut(/\bthe (\d{1,2})(?:st|nd|rd|th)\b/gi, (_, d) => { for (let i = 0; i < 40; i++) { const s = iso(utc(today) + i * DAY); if (+s.slice(8) === +d) { dates.push(s); return true; } } return false; });
     // 'Wednesday' alone is the next one from today. Nobody wrote down which week, so these are never sure.
     let loose = false;
-    if (!dates.length) cut(/(?<!\b(?:last|next|first|every|second|third) )\b(mon|tues|wednes|thurs|fri)day\b/gi, (_, w) => {
-      const n = ['mon', 'tues', 'wednes', 'thurs', 'fri'].indexOf(w.toLowerCase()) + 1, d = new Date(utc(today)).getUTCDay();
+    if (!dates.length) cut(/(?<!\b(?:last|next|first|every|second|third) )\b(sun|mon|tues|wednes|thurs|fri|satur)day\b/gi, (_, w) => {
+      const n = ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur'].indexOf(w.toLowerCase()), d = new Date(utc(today)).getUTCDay();
       dates.push(iso(utc(today) + (n - d + 7) % 7 * DAY)); return loose = true;
     });
     return { dates, text, loose };
   }
 
   function checkNotes(before, after, text, options = {}) {
+    const lastDay = s => endOf(s, before.week);
     const B = before.things, A = after.things, id = (l, x) => l.find(y => y.id === x);
     const stepsOf = j => B.step.filter(s => s.job === j.id);
     const count = {}, bump = l => { for (const w of new Set(l)) count[w] = (count[w] || 0) + 1; };

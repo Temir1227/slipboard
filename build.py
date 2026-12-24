@@ -10,15 +10,16 @@ def read(n):
 def face(name, file, weight):
     with open(os.path.join(HERE, file), "rb") as h:
         return '@font-face{font-family:"%s";font-weight:%s;font-display:swap;src:url(data:font/woff2;base64,%s) format("woff2")}' % (name, weight, base64.b64encode(h.read()).decode())
-def sample(name, event):
+def sample(name, event, words, today, week=5):
     answers = json.loads(read("sample/%s/answers.json" % name)) if name == "remodeler" else {}
-    return {"tables": {k: read("sample/%s/%s.csv" % (name, k)) for k in ("jobs", "steps", "orders", "suppliers", "crews")}, "answers": answers, "ev": event}
+    return {"tables": {k: read("sample/%s/%s.csv" % (name, k)) for k in ("jobs", "steps", "orders", "suppliers", "crews")}, "answers": answers, "ev": event, "words": words, "today": today, "week": week}
+late = lambda order: {"orders": [order], "main": order, "days": 5}
 # Each example opens in the middle of a real question.
-samples = {"factory": sample("factory", {"orders": ["PO-7104"], "main": "PO-7104", "days": 5}), "remodeler": sample("remodeler", {"orders": ["PO-2202"], "main": "PO-2202", "days": 5})}
+samples = {"wedding": sample("wedding", late("D-1"), "wedding", "2027-05-10", 7), "remodeler": sample("remodeler", late("PO-2202"), "jobs", "2027-01-11"), "factory": sample("factory", late("PO-7104"), "floor", "2027-01-11")}
 # To rename the tool, change this one line.
 NAME = "Argus"
 # The name of the small model that reads notes. Empty means the page just says "a small model".
-MODEL = ""
+MODEL = "Six Eyes"
 page = read("page.template.html").replace("{{NAME}}", NAME).replace("{{MODEL}}", MODEL)
 for mark, text in (("/*ENGINE*/", read("engine.js")), ("/*LOAD*/", read("load.js")), ("/*CSS*/", read("app.css")), ("/*APP*/", read("app.js")), ("/*STAGE*/", read("map3d.js")), ("/*NOTES*/", read("notes.js")), ("/*SAMPLE*/", json.dumps(samples, ensure_ascii=False).replace("</", "<\\/")),
                    ("/*FONT*/", face("Inter Variable", "font.woff2", "100 900") + face("Oxanium", "font2.woff2", "200 800"))):

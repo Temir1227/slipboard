@@ -1,0 +1,28 @@
+Job,Step no,Step,Crew,Start,Workdays
+Dress,1,Sew the dress,Seamstress,2027-05-13,5
+Dress,2,Try it on,Mom,2027-05-18,1
+Dress,3,Last changes,Seamstress,2027-05-22,2
+Guest list,1,Call the last guests,Mom,2027-05-10,2
+Guest list,2,Fix the final count,Planner,2027-05-12,1
+Food,1,Choose the menu,Planner,2027-05-10,1
+Food,2,Cook a trial meal,Caterer,2027-05-13,2
+Food,3,Prepare the food,Caterer,2027-06-02,2
+Music,1,Pick the songs,Best friend,2027-05-10,2
+Music,2,Test the sound,Best friend,2027-05-29,1
+Rings,1,Resize the rings,Jeweler,2027-05-11,4
+Rings,2,Pick up the rings,Best friend,2027-05-15,1
+Cake,1,Taste and choose,Mom,2027-05-12,1
+Cake,2,Bake the layers,Baker,2027-05-30,2
+Cake,3,Decorate the cake,Baker,2027-06-03,1
+Table plan,1,Draw the table plan,Planner,2027-05-13,2
+Table plan,2,Print the name cards,Best friend,2027-05-17,1
+Table plan,3,Write the names,Mom,2027-05-19,2
+Bridesmaid dresses,1,Sew the dresses,Seamstress,2027-05-18,4
+Bridesmaid dresses,2,Try them on,Mom,2027-05-22,1
+Suits,1,Fit the suits,Seamstress,2027-05-24,2
+Suits,2,Pick up the suits,Best friend,2027-05-27,1
+Table pieces,1,Make the table pieces,Mom,2027-05-23,3
+Lights,1,Hang the lights,Best friend,2027-05-25,2
+Gift bags,1,Fill the gift bags,Mom,2027-05-26,2
+Flowers,1,Choose the flowers,Mom,2027-05-28,1
+Flowers,2,Tie the bouquets,Florist,2027-06-01,2

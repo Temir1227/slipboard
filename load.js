@@ -193,7 +193,7 @@
       const job = match('steps', r, 'Job', jobList, 'step ' + r['Step no'] + ' ' + r.Step), no = number('steps', r, 'Step no', { whole: true });
       const crew = match('steps', r, 'Crew', named(crews), r.Job + ' ' + r['Step no']), start = date('steps', r, 'Start');
       const name = text('steps', r, 'Step'), days = number('steps', r, 'Workdays', { whole: true, min: 1, max: 400 });
-      if (start && isWeekend(start)) { bad('steps', r.row, `Start ${start} is on a weekend. This page plans Monday to Friday.`); continue; }
+      if (start && input.week !== 7 && isWeekend(start)) { bad('steps', r.row, `Start ${start} is on a weekend. This page plans Monday to Friday.`); continue; }
       if (!job || no === null || !crew || !start || !name || !days) continue;
       const id = job + '/' + no;
       if (stepAt[id]) { bad('steps', r.row, `Step ${no} of this job is already on row ${stepAt[id].row}.`); continue; }
@@ -217,7 +217,7 @@
 
     // With no problem entered nothing may move, so a plan that already clashes with itself is listed, not mapped.
     if (!errors.length && !questions.length) {
-      const map = root.createMap({ today: input.today, things: { supplier: suppliers, order: orders, step: steps, crew: crews, job: jobs } });
+      const map = root.createMap({ today: input.today, week: input.week, things: { supplier: suppliers, order: orders, step: steps, crew: crews, job: jobs } });
       const T = map.thing, say = id => `${T[id].name} at ${T[T[id].job].name}`, end = id => map.planned[id] + T[id].days, last = id => map.toDate(end(id) - 1);
       for (const j of jobs) {
         const l = map.stepsOf[j.id];

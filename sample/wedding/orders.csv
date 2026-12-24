@@ -1,0 +1,12 @@
+Order,Supplier,Job,Step no,Due,Item,Cost
+D-1,Silk House,Dress,1,2027-05-12,White fabric,340
+D-2,Silk House,Bridesmaid dresses,1,2027-05-15,Blue fabric,260
+D-3,Paper Lane,Table plan,2,2027-05-15,Card paper,45
+D-4,Fine & Dapper,Suits,1,2027-05-22,Suits,780
+D-5,Party Barn,Table pieces,1,2027-05-21,Candles and ribbon,120
+D-6,Party Barn,Lights,1,2027-05-24,String lights,160
+D-7,Party Barn,Gift bags,1,2027-05-23,Sweets and bags,95
+D-8,Loud & Clear,Music,2,2027-05-28,Speakers,210
+D-9,Corner Market,Cake,2,2027-05-29,"Flour, eggs, butter",60
+D-10,Green Gate,Flowers,2,2027-05-31,Roses,290
+D-11,Corner Market,Food,3,2027-06-01,Vegetables and fish,900
