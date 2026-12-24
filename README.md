@@ -7,11 +7,12 @@ It runs in the browser. There is no server and no AI in it: the dates come from 
 Both examples, a furniture factory and a kitchen remodeler, are made up.
 
 ## What is in it
+- **Map**: suppliers, machines and jobs in 3D, with the lines between them. Red is late, gold has moved, and a taller job is later. There is a flat version too.
+- **Find a way to catch up**: the page shows its search one step at a time, with the real numbers from each step.
 - **Schedule**: every step on a board, by job or by machine, with deliveries and promised dates.
-- **Graph**: suppliers, machines and jobs, and the lines between them.
 - **Records**: tables of jobs, steps, orders, suppliers and machines. Add, edit and delete. A change that breaks the schedule is refused with the reason.
 - **What-ifs**: keep several plans and compare lateness and cost.
-- **Data**: load CSV files or pasted cells, see problems by row, take your data out again.
+- **Files**: load CSV files or pasted cells, see problems by row, take your data out again.
 - **History**: every saved change, with a way back.
 
 ## How it works
@@ -21,6 +22,7 @@ A step starts when its material has landed, the step before it is done, and its 
 |---|---|
 | `engine.js` | dates, reasons, fixes, saving a new schedule |
 | `load.js` | reads and checks tables, and writes them |
+| `map3d.js` | draws the 3D map on a plain canvas, with no library |
 | `app.js`, `app.css`, `page.template.html` | the page |
 | `build.py` | puts it all in one file, `docs/index.html` |
 
@@ -39,4 +41,4 @@ The tests compare 6,397 cases with a second, separate day-by-day program in Pyth
 - It has not been used on a real floor or a real contractor's schedule yet.
 - The rule behind it was tested on 337,886 real flights that followed a late plane. It found 74% of the late ones, and 90% of its warnings were right. It beat a simpler model by 3.5 points. The mark set in advance was 10, so that test was missed.
 
-The font is Inter, under the SIL Open Font License (`FONT_LICENSE.txt`).
+The fonts are Inter and Oxanium, under the SIL Open Font License (`FONT_LICENSE.txt`).

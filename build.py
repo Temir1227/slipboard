@@ -6,16 +6,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def read(n):
     with open(os.path.join(HERE, n), encoding="utf-8") as h:
         return h.read()
-with open(os.path.join(HERE, "font.woff2"), "rb") as h:
-    font = base64.b64encode(h.read()).decode()
+def face(name, file, weight):
+    with open(os.path.join(HERE, file), "rb") as h:
+        return '@font-face{font-family:"%s";font-weight:%s;font-display:swap;src:url(data:font/woff2;base64,%s) format("woff2")}' % (name, weight, base64.b64encode(h.read()).decode())
 def sample(name, event):
     answers = json.loads(read("sample/%s/answers.json" % name)) if name == "remodeler" else {}
     return {"tables": {k: read("sample/%s/%s.csv" % (name, k)) for k in ("jobs", "steps", "orders", "suppliers", "crews")}, "answers": answers, "ev": event}
 # Each example opens in the middle of a real question.
 samples = {"factory": sample("factory", {"orders": ["PO-7104"], "main": "PO-7104", "days": 5}), "remodeler": sample("remodeler", {"orders": ["PO-2202"], "main": "PO-2202", "days": 5})}
 page = read("page.template.html")
-for mark, text in (("/*ENGINE*/", read("engine.js")), ("/*LOAD*/", read("load.js")), ("/*CSS*/", read("app.css")), ("/*APP*/", read("app.js")), ("/*SAMPLE*/", json.dumps(samples, ensure_ascii=False).replace("</", "<\\/")),
-                   ("/*FONT*/", '@font-face{font-family:"Inter Variable";font-weight:100 900;font-display:swap;src:url(data:font/woff2;base64,%s) format("woff2")}' % font)):
+for mark, text in (("/*ENGINE*/", read("engine.js")), ("/*LOAD*/", read("load.js")), ("/*CSS*/", read("app.css")), ("/*APP*/", read("app.js")), ("/*STAGE*/", read("map3d.js")), ("/*SAMPLE*/", json.dumps(samples, ensure_ascii=False).replace("</", "<\\/")),
+                   ("/*FONT*/", face("Inter Variable", "font.woff2", "100 900") + face("Oxanium", "font2.woff2", "200 800"))):
     assert page.count(mark) == 1, mark
     page = page.replace(mark, text)
 rule = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; font-src data:; img-src data:; form-action \'none\'; base-uri \'none\'">\n'

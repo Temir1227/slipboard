@@ -13,7 +13,7 @@ let all={cur:'factory',spaces:{}};
 try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.spaces&&NAMES[v.cur])all=v}catch{}
 // When the browser runs out of room, the oldest ways back go first. The work itself always stays.
 const save=()=>{for(;;)try{localStorage.setItem(KEY,JSON.stringify(all));return keep=true}catch{const l=Object.values(all.spaces).map(s=>s.log.filter(x=>x.was)).sort((a,b)=>b.length-a.length)[0];if(!l?.length)return keep=false;delete l.pop().was}};
-let W,word,view='board',sel='',tab='what',M,M0,R,base,T,by='job',zoom=innerWidth<820?34:30,kind='job',filter='',weak=null,done=null,offers=[],doneMsg='',chain=new Set();
+let W,word,view='map',flat=false,ask='',run=null,sel='',tab='what',M,M0,R,base,T,by='job',zoom=innerWidth<820?34:30,kind='job',filter='',weak=null,done=null,offers=[],doneMsg='',chain=new Set();
 
 const today=()=>W.today||localDay();
 const term=s=>word===WORDS.jobs?s:s.replace(/\bcrew(s?)\b/g,'machine$1').replace(/\bCrew(s?)\b/g,'Machine$1').replace(/\bjob(s?)\b/g,'work order$1').replace(/\bJob(s?)\b/g,'Work order$1').replace(/\bstep(s?)\b/g,'operation$1').replace(/\bStep(s?)\b/g,'Operation$1');
@@ -61,18 +61,19 @@ const fixText=f=>f.kind==='swap'?`Buy ${orderName(T[f.order])} from ${T[f.suppli
 const effect=(a,b)=>{const p=[],f=a.total.lateDays-b.total.lateDays,m=a.total.fees-b.total.fees;if(f)p.push(`${pl(f,'late day')} fewer`);if(a.total.late>b.total.late)p.push(pl(a.total.late-b.total.late,'promise')+' kept');if(m>0)p.push(usd(m)+' less in fees');if(!p.length)p.push(pl(a.total.slip-b.total.slip,'day')+' less slipping');return p.join(', ')};
 const money=n=>n?(n<0?'Saves '+usd(-n):'Costs '+usd(n)):'Free';
 
-const ICON={board:'M3 5h9M7 10h10M4 15h8',graph:'M3 3h4v4H3zM3 13h4v4H3zM13 8h4v4h-4zM7 5l6 4M7 15l6-4',records:'M3 4h14v12H3zM3 8h14M8 8v8',ideas:'M10 3v4M10 7l-5 4v5M10 7l5 4v5',data:'M10 3v9M6 8l4 4 4-4M4 16h12',log:'M10 5v5l3 2M10 3a7 7 0 1 0 .1 0'};
-const VIEWS={board:'Schedule',graph:'Graph',records:'Records',ideas:'What-ifs',data:'Data',log:'History'};
+const ICON={map:'M10 2l7 4v8l-7 4-7-4V6zM3 6l7 4 7-4M10 10v8',board:'M3 5h9M7 10h10M4 15h8',more:'M4 10h.1M10 10h.1M16 10h.1',records:'M3 4h14v12H3zM3 8h14M8 8v8',ideas:'M10 3v4M10 7l-5 4v5M10 7l5 4v5',data:'M10 3v9M6 8l4 4 4-4M4 16h12',log:'M10 5v5l3 2M10 3a7 7 0 1 0 .1 0'};
+const VIEWS={map:'Map',board:'Schedule',records:'Records',ideas:'What-ifs',data:'Files',log:'History',more:'More'};
+const INMORE=['ideas','data','log'];
 function dueNow(){if(!M)return[];return active(W.things).order.filter(o=>o.due<=today()).sort((a,b)=>a.due<b.due?-1:1)}
 function draw(){
   prep();save();
   const n=dueNow().length;
-  $('rail').innerHTML='<div id="brand"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="#8abbff" d="M1 3h9v4H1z"/><path fill="#fbd065" d="M6 8.5h9v4H6z"/><path fill="#e5575b" d="M10 14h9v4h-9z"/></svg><span>Slipboard</span></div>'+Object.entries(VIEWS).map(([k,v])=>`<button data-view="${k}" ${k===view?'aria-current="page"':''} aria-label="${v}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ICON[k]}" stroke-linecap="round"/></svg><span>${v}</span>${k==='board'&&n?`<i title="Deliveries to check">${n}</i>`:''}</button>`).join('')+`<p>${keep?'Saved in this browser. Nothing is sent anywhere.':'This browser does not let the page save. Download your files before you close it.'}</p>`;
+  $('rail').innerHTML='<div id="brand"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="#4cc3ff" d="M1 3h9v4H1z"/><path fill="#f2c14e" d="M6 8.5h9v4H6z"/><path fill="#ff3d54" d="M10 14h9v4h-9z"/></svg><span>Slipboard</span></div>'+Object.entries(VIEWS).map(([k,v])=>`<button data-view="${k}" class="${INMORE.includes(k)?'big':k==='more'?'phone':''}" ${k===view||k==='more'&&innerWidth<=820&&INMORE.includes(view)?'aria-current="page"':''} aria-label="${v}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ICON[k]}" stroke-linecap="round"/></svg><span>${v}</span>${k==='map'&&n?`<i title="Deliveries to check">${n}</i>`:''}</button>`).join('')+`<p>${keep?'Saved in this browser. Nothing is sent anywhere.':'This browser does not let the page save. Download your files before you close it.'}</p>`;
   $('space').innerHTML=Object.entries(NAMES).map(([k,v])=>`<option value="${k}" ${k===all.cur?'selected':''}>${v}</option>`).join('');
   $('today').textContent=(W.today?'As if today were ':'')+wday(today());$('undo').disabled=!W.log.some(l=>l.was);
   const box=$('board'),x=box?.scrollLeft,y=box?.scrollTop;
-  $('main').innerHTML=!M&&view!=='data'&&view!=='log'?empty():({board:vBoard,graph:vGraph,records:vRecords,ideas:vIdeas,data:vData,log:vLog})[view]();
-  if($('board')&&x!==undefined){$('board').scrollLeft=x;$('board').scrollTop=y}if(view==='graph')lines();
+  $('main').innerHTML=!M&&!['data','log','more'].includes(view)?empty():({map:vMap,board:vBoard,more:vMore,records:vRecords,ideas:vIdeas,data:vData,log:vLog})[view]();
+  if($('board')&&x!==undefined){$('board').scrollLeft=x;$('board').scrollTop=y}if(view==='map')flat?lines():mount();
   drawSide();
 }
 const empty=()=>`<div class="card pad" style="display:grid;gap:14px;max-width:620px"><h1>Put in your own work</h1><p>You need to know three things: what you promised and when, the ${word.step.toLowerCase()}s to get there, and the ${word.crew.toLowerCase()} for each one.</p><label>What do you run?<select id="words"><option value="floor" ${W.words==='floor'?'selected':''}>A floor: work orders, operations, machines</option><option value="jobs" ${W.words==='jobs'?'selected':''}>Jobs: jobs, steps, crews</option></select></label><div class="row"><button class="b go" data-new="job">Add a ${word.job.toLowerCase()}</button><button class="b" data-view="data">Load files</button></div></div>`;
@@ -100,12 +101,40 @@ function vBoard(){
   <div id="board" class="card" style="--dw:${zoom}px;--lab:${lab}px"><div class="grid"><div class="line head"><b></b><div class="lane" style="width:calc(var(--dw)*${w})">${zoom<24?head.replace(/<i.*?<\/i>/g,''):head}</div></div>${D.order.length?`<div class="line"><b>Deliveries<br><span class="soft small" style="font-weight:400">by supplier</span></b><div class="lane" style="width:calc(var(--dw)*${w});min-height:${high*23+6}px">${now}${drops}</div></div>`:''}${rows}</div></div>
   <p class="key"><span><i style="background:var(--step)"></i>On plan</span><span><i style="background:var(--warn)"></i>Moved, still on time</span><span><i style="background:var(--bad)"></i>Moved, misses its date</span><span><i style="border:1px dashed var(--soft)"></i>Where it was</span>${by==='job'?'<span>Flag: promised date</span>':''}</p>`;
 }
-function vGraph(){
+function vMore(){return`<div class="card pad more">${INMORE.map(k=>`<button data-view="${k}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ICON[k]}" stroke-linecap="round"/></svg><span><b>${VIEWS[k]}</b><br><span class="soft">${{ideas:'Keep several plans and compare them',data:'Load your files, or take your data out',log:'See every change and go back'}[k]}</span></span></button>`).join('')}</div>`}
+const stage=createStage(id=>{sel=id;tab='item';draw();showSide()});
+function vMap(){
+  const bar=`<div class="mapbar">${seg('flat',{false:'3D',true:'Flat'},flat)}${flat?'':'<button class="b" data-cam="in" aria-label="Closer">+</button><button class="b" data-cam="out" aria-label="Farther">−</button><button class="b" data-cam="reset">Reset view</button>'}</div>`;
+  return flat?vGraph(bar):banner()+`<div id="stage" class="win">${bar}<p class="key hint">${innerWidth>820?'Drag to turn it. ':'Swipe sideways to turn it. '}Tap anything for details.</p>${caption()}</div><p class="key"><span><i style="background:var(--blue)"></i>On plan</span><span><i style="background:var(--warn)"></i>Moved, still on time</span><span><i style="background:var(--bad)"></i>Late</span><span>Diamond: an order. Taller ${word.job.toLowerCase()}: later.</span></p>`;
+}
+// On a phone the panel is below the map, so the map carries the main button and the running step itself.
+function caption(){
+  if(innerWidth>820)return'';
+  if(!W.ev)return'<div class="cap"><button class="b go mid" data-tab="what" data-down>Something went wrong?</button></div>';
+  if(run&&!run.done){const s=run.steps[Math.max(0,run.n-1)];return`<div class="cap"><b>${esc(s.t)}</b><span class="small">${esc(s.more)}</span></div>`}
+  if(W.fixes.length)return`<div class="cap">${run?.line?`<b class="${run.good?'good':''}">${esc(run.line)}</b>`:''}<div class="row"><button class="b go grow mid" data-do="commit">Save this plan</button><button class="b" data-tab="what" data-down>See it</button></div></div>`;
+  return`<div class="cap">${run?.done?`<b>${esc(run.line)}</b>`:''}${R.total.lateDays>base.total.lateDays&&!run?.done?'<button class="b go mid" data-do="plan">Find a way to catch up</button>':'<button class="b mid" data-tab="what" data-down>See what moved</button>'}</div>`;
+}
+// What the 3D map shows, from the same numbers as the board.
+function mount(){
+  const box=$('stage');if(!box||!M)return;const D=M.data.things,ev=W.ev||{},nodes=[],links=new Map(),items=[];
+  for(const s of D.supplier)if(M.ships[s.id]){const l=M.ships[s.id],n=l.filter(o=>ev.orders?.includes(o)&&!W.fixes.some(f=>f.order===o)).length;nodes.push({id:s.id,kind:'supplier',name:s.name,tone:n?'bad':'calm',note:n?`${pl(n,'order')} ${pl(ev.days,'day')} late`:pl(l.length,'order'),size:6+Math.min(12,l.length)*1.5})}
+  const load=D.crew.map(c=>(M.lineUp[c.id]||[]).reduce((n,s)=>n+T[s].days,0)),most=Math.max(1,...load);
+  D.crew.forEach((c,i)=>{if(!M.lineUp[c.id])return;const n=M.lineUp[c.id].filter(moved).length,out=ev.crew===c.id;nodes.push({id:c.id,kind:'crew',name:c.name,tone:out?'bad':n?'warn':'calm',note:out?`${word.away} ${pl(ev.days,'day')}`:n?`${pl(n,word.step.toLowerCase())} moved`:`${pl(load[i],'workday')} of work`,size:8+load[i]/most*34})});
+  const worst=Math.max(1,...D.job.map(j=>R.jobs[j.id].late));
+  for(const j of D.job){const r=R.jobs[j.id];nodes.push({id:j.id,kind:'job',name:j.name,tone:r.late?'bad':r.moved?'warn':'calm',note:r.late?`${pl(r.late,'day')} late`:r.slip>0?`${pl(r.slip,'day')} later, on time`:r.moved?'moved, on time':'on time',size:4+(r.late?16+r.late/worst*62:0)})}
+  const rank={calm:0,warn:1,bad:2},add=(a,b,t)=>{const k=a+'|'+b,l=links.get(k);if(!l)links.set(k,{from:a,to:b,tone:t});else if(rank[t]>rank[l.tone])l.tone=t};
+  for(const s of D.step){const mv=moved(s.id),own=mv&&['order','out','slow'].includes(R.because[s.id].kind);add(s.crew,s.job,own?'bad':mv?'warn':'calm');
+    for(const o of M.needs[s.id]||[]){const x=W.fixes.find(f=>f.order===o),hit=!x&&ev.orders?.includes(o),from=x?x.supplier:T[o].supplier;if(x&&!nodes.some(n=>n.id===from))nodes.push({id:from,kind:'supplier',name:T[from].name,tone:'calm',note:'takes over an order',size:8});add(from,s.crew,hit?'bad':'calm');if(D.order.length<=80)items.push({id:o,from,to:s.crew,tone:hit?'bad':'calm',name:orderName(T[o]),note:hit?`${pl(ev.days,'day')} late`:`due ${d(R.lands[o])}`})}}
+  stage.el.setAttribute('aria-label',`3D map: ${nodes.filter(n=>n.kind==='supplier').length} suppliers, ${nodes.filter(n=>n.kind==='crew').length} ${word.crew.toLowerCase()}s and ${pl(D.job.length,word.job.toLowerCase())}, ${R.total.late} late. The Flat view and Records show the same things as text.`);
+  box.prepend(stage.el);stage.give({names:{supplier:'Suppliers',crew:word.crew+'s',job:word.job+'s'},nodes,links:[...links.values()],items,sel:T[sel]&&kindOfId(sel)==='step'?T[sel].job:sel,focus:run&&!run.done?run.steps[run.n-1]?.focus:null});
+}
+function vGraph(bar){
   const D=M.data.things,P=W.ev||{},node=(id,c,n)=>`<button class="node ${c} ${sel===id?'on':''}" data-sel="${esc(id)}">${esc(T[id].name)}<span>${esc(n)}</span></button>`;
   const sup=D.supplier.filter(s=>M.ships[s.id]).map(s=>{const l=M.ships[s.id].filter(o=>P.orders?.includes(o)).length;return node(s.id,l?'late':'',l?`${pl(l,'order')} ${pl(P.days,'day')} late`:pl(M.ships[s.id].length,'order')+' on the way')}).join('');
   const crew=D.crew.filter(c=>M.lineUp[c.id]).map(c=>{const n=M.lineUp[c.id].filter(moved).length,o=c.id===P.crew;return node(c.id,o?'late':n?'mv':'',o?`${word.away} ${pl(P.days,'day')}`:n?`${pl(n,word.step.toLowerCase())} moved`:'on plan')}).join('');
   const job=D.job.map(j=>{const r=R.jobs[j.id];return node(j.id,r.late?'late':r.moved?'mv':'',r.late?pl(r.late,'day')+' past promise':r.slip>0?pl(r.slip,'day')+' later, on time':'on plan')}).join('');
-  return banner()+`<div class="card" style="flex:none"><div id="map"><svg aria-hidden="true"></svg>${[['Suppliers',sup],[word.crew+'s',crew],[word.job+'s',job]].map(([t,h])=>`<div class="col"><h3>${t}</h3><div>${h}</div></div>`).join('')}</div></div><p class="key">Lines show what depends on what. Red: hit directly. Dashed: hit because a ${word.crew.toLowerCase()} was held up elsewhere. Tap a box for its details.</p>`;
+  return banner()+`<div>${bar}</div><div class="card"><div id="map"><svg aria-hidden="true"></svg>${[['Suppliers',sup],[word.crew+'s',crew],[word.job+'s',job]].map(([t,h])=>`<div class="col"><h3>${t}</h3><div>${h}</div></div>`).join('')}</div></div><p class="key">Lines show what depends on what. Red: hit directly. Dashed: hit because a ${word.crew.toLowerCase()} was held up elsewhere. Tap a box for its details.</p>`;
 }
 function lines(){
   const box=$('map');if(!box||!M)return;const b=box.getBoundingClientRect(),at={},E=new Map(),rank={'':0,knock:1,hit:2},P=W.ev||{};
@@ -154,26 +183,51 @@ function drawSide(){
   if(!M){$('tabs').innerHTML='';$('body').innerHTML='<p class="soft">Details show here once there is something on the board.</p>';$('foot').hidden=true;return}
   const names={what:W.ev?'What-if':done?'To do':'Today',item:sel?kindWord(kindOfId(sel)):'Details'};
   $('tabs').innerHTML=Object.entries(names).map(([k,v])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${v}</button>`).join('');
+  if(run&&(!W.ev||run.of!==W.ev))run=null;
   const w=tab==='item'?sItem():W.ev?sWhat():done?sDone():sToday();$('body').innerHTML=w;
-  $('foot').hidden=!(tab==='what'&&W.ev);$('foot').innerHTML='<div class="row"><button class="b go grow" style="text-align:center" data-do="commit">Save to schedule</button><button class="b" data-do="keep">Keep</button><button class="b" data-do="drop">Close</button></div>';
+  const busy=run&&!run.done,ready=W.fixes.length||!(R.total.lateDays-base.total.lateDays);
+  $('foot').hidden=!(tab==='what'&&W.ev);$('foot').innerHTML=busy?'<div class="row"><button class="b grow mid" data-do="skip">Skip to the answer</button></div>':`<div class="row">${ready||run?.done?`<button class="b go grow mid" data-do="commit">${W.fixes.length?'Save this plan':'Save it as it is'}</button>`:'<button class="b go grow mid" data-do="plan">Find a way to catch up</button><button class="b" data-do="commit">Save as it is</button>'}<button class="b" data-do="drop">Close</button></div>`;
 }
 function sToday(){
   const due=dueNow(),next=M.data.things.step.filter(s=>M.planned[s.id]>=M.now&&M.planned[s.id]<M.now+2).sort((a,b)=>M.planned[a.id]-M.planned[b.id]);
-  return`${due.length?`<section><h2>Did these arrive?</h2><ul class="list">${due.map(o=>`<li><div><button class="lnk" data-sel="${esc(o.id)}">${esc(orderName(o))}</button><br><span class="small soft">${esc(T[o.supplier].name)}, due ${day(o.due)}</span></div><button class="b tiny" data-got="${esc(o.id)}">Arrived</button><button class="b tiny" data-try="${esc(JSON.stringify({orders:[o.id],days:3}))}">Not yet</button></li>`).join('')}</ul></section>`:''}
+  const pickFrom={order:()=>M.data.things.order.filter(o=>!M.locked[o.step]).map(o=>[o.id,`${orderName(o)}, ${T[o.supplier].name}`]),crew:()=>M.data.things.crew.filter(c=>(M.lineUp[c.id]||[]).some(s=>R.end[s]>M.now)).map(c=>[c.id,c.name]),step:()=>M.data.things.step.filter(s=>R.end[s.id]>M.now).sort((a,b)=>M.planned[a.id]-M.planned[b.id]).map(s=>[s.id,stepName(s.id)])},A=[['order','A delivery is late','M2 6h10v8H2zM12 9h4l2 3v2h-6M5 14v2M15 14v2'],['crew',`A ${word.crew.toLowerCase()} is ${word.away}`,'M10 3l8 14H2zM10 8v4M10 14.5v.1'],['step',`${/^[AEIO]/.test(word.step)?'An':'A'} ${word.step.toLowerCase()} runs long`,'M10 5v5l3 2M10 3a7 7 0 1 0 .1 0']];
+  return`<section class="win pad"><h2>What went wrong?</h2><div class="asks">${A.map(([k,t,i])=>`<button data-ask="${k}" aria-pressed="${ask===k}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="${i}" stroke-linecap="round" stroke-linejoin="round"/></svg>${t}</button>`).join('')}</div>${ask?`<label>Which one?<select id="askwhat">${pickFrom[ask]().map(([id,n])=>`<option value="${esc(id)}">${esc(n)}</option>`).join('')||'<option value="">Nothing to choose</option>'}</select></label><button class="b go mid" data-do="ask">Show what happens</button>`:''}</section>
+  ${due.length?`<section><h2>Did these arrive?</h2><ul class="list">${due.map(o=>`<li><div><button class="lnk" data-sel="${esc(o.id)}">${esc(orderName(o))}</button><br><span class="small soft">${esc(T[o.supplier].name)}, due ${day(o.due)}</span></div><button class="b tiny" data-got="${esc(o.id)}">Arrived</button><button class="b tiny" data-try="${esc(JSON.stringify({orders:[o.id],days:3}))}">Not yet</button></li>`).join('')}</ul></section>`:''}
   <section><h2>Calls worth making</h2><p class="small soft">These would do the most damage if they were five workdays late. Tap one to see it.</p><ul class="list">${weakList().filter(w=>w.problem.orders).slice(0,5).map(w=>`<li><div><button class="lnk" data-try="${esc(JSON.stringify(w.problem))}">${esc(T[T[w.id].supplier].name)}: ${esc(orderName(T[w.id]))}</button><br><span class="small soft">due ${day(T[w.id].due)}, would add ${pl(w.added.lateDays,'late day')}</span></div></li>`).join('')||'<li class="soft">No open orders.</li>'}</ul></section>
   <section><h2>Starting now</h2><ul class="list">${next.map(s=>`<li><div><button class="lnk" data-sel="${esc(s.id)}">${esc(stepName(s.id))}</button><br><span class="small soft">${esc(T[s.crew].name)}, ${d(M.planned[s.id])}</span></div></li>`).join('')||'<li class="soft">Nothing starts in the next two workdays.</li>'}</ul></section>
-  <p class="small soft">Something went wrong? Tap an order, a ${word.crew.toLowerCase()} or a block on the board and say what happened.</p>`;
+`;
 }
 function until(){const e=W.ev;if(e.crew)return`${T[e.crew].name} ${word.back} ${wday(iso(M.now+e.days))}`;if(e.step)return`Now ends ${wday(iso(R.end[e.step]-1))}`;const l=e.orders.map(o=>Math.max(M.due[o],M.now)+e.days);return e.orders.length>1?`They land from ${day(iso(Math.min(...l)))} to ${day(iso(Math.max(...l)))}`:`Lands ${wday(iso(l[0]))}`}
 function sWhat(){
   const e=W.ev,t=R.total,js=M.data.things.job.filter(j=>R.jobs[j.id].moved).sort((a,b)=>R.jobs[b.id].late-R.jobs[a.id].late||R.jobs[b.id].slip-R.jobs[a.id].slip);
   offers=M.fixes(e,W.fixes,R).slice(0,5);const same=e.orders&&(M.ships[T[e.orders[0]].supplier]||[]);
   return`<section><h2>${esc(evText())}</h2><label>How long: ${evDays()}<input type="range" id="days" min="1" max="30" value="${e.days}"></label><p>${esc(until())}</p>${same?.length>1?`<label>Which orders<select id="which"><option value="one">Only ${esc(orderName(T[e.main||e.orders[0]]))}</option><option value="all" ${e.orders.length>1?'selected':''}>All ${same.length} open orders from this supplier</option></select></label>`:''}</section>
-  <section><h3>Ways to catch up</h3><div class="row"><button class="b go" data-do="plan" ${t.lateDays||W.fixes.length?'':'disabled'}>Find a good plan</button>${W.fixes.length?'<button class="b" data-do="nofix">Remove all</button>':''}</div>${doneMsg?`<p role="status">${esc(doneMsg)}</p>`:''}
-  ${W.fixes.length?`<ul class="list">${W.fixes.map((f,i)=>`<li><div>${esc(fixText(f))}<br><span class="small soft">${money(M.fixCost(f))}</span></div><button class="b tiny" data-unfix="${i}">Remove</button></li>`).join('')}</ul>`:''}
-  ${offers.length?`<p class="small soft">${W.fixes.length?'You could add':'Best single moves'}</p><ul class="list">${offers.map((o,i)=>`<li><div>${esc(fixText(o.fix))}<br><span class="small soft">${effect(R,o.result)}. ${money(M.fixCost(o.fix))}</span></div><button class="b tiny" data-fix="${i}">Use</button></li>`).join('')}</ul>`:`<p class="soft">${t.moved?'No single move helps from here.':'Nothing moves, so there is nothing to fix.'}</p>`}</section>
-  <section><h3>${js.length?`${pl(js.length,word.job.toLowerCase())} moved, and why`:`No ${word.job.toLowerCase()} moves`}</h3><div>${js.map(j=>{const r=R.jobs[j.id];return`<details data-job="${esc(j.id)}" ${sel===j.id?'open':''}><summary>${esc(j.name)}: ${d(r.finish)}, ${r.late?`<span class="bad">${pl(r.late,'day')} late</span>`:'<span class="good">on time</span>'}</summary><ol>${whyOf(j.id).map(c=>`<li>${esc(because(c))}</li>`).join('')}</ol></details>`}).join('')}</div></section>`;
+  ${run?sRun():''}${doneMsg?`<p role="status">${esc(doneMsg)}</p>`:''}
+  ${run&&!run.done?'':`${W.fixes.length?`<section><h3>The plan</h3><ul class="list">${W.fixes.map((f,i)=>`<li><div>${esc(fixText(f))}<br><span class="small soft">${money(M.fixCost(f))}</span></div><button class="b tiny" data-unfix="${i}">Remove</button></li>`).join('')}</ul><div class="row"><button class="b tiny" data-do="nofix">Remove all</button><button class="b tiny" data-do="plan">Search again</button><button class="b tiny" data-do="keep">Keep to compare</button></div></section>`:''}
+  <details data-fold="own" ${folds.own?'open':''}><summary>Pick a fix yourself${offers.length?` (${offers.length})`:''}</summary>${W.fixes.length?'':'<div class="row" style="padding-bottom:8px"><button class="b tiny" data-do="keep">Keep to compare</button></div>'}${offers.length?`<ul class="list">${offers.map((o,i)=>`<li><div>${esc(fixText(o.fix))}<br><span class="small soft">${effect(R,o.result)}. ${money(M.fixCost(o.fix))}</span></div><button class="b tiny" data-fix="${i}">Use</button></li>`).join('')}</ul>`:`<p class="soft">${t.moved?'No single move helps from here.':'Nothing moves, so there is nothing to fix.'}</p>`}</details>
+  <details data-fold="why" ${folds.why||js.some(j=>j.id===sel)?'open':''}><summary>${js.length?`${pl(js.length,word.job.toLowerCase())} moved, and why`:`No ${word.job.toLowerCase()} moves`}</summary><div class="in">${js.map(j=>{const r=R.jobs[j.id];return`<details data-job="${esc(j.id)}" ${sel===j.id?'open':''}><summary>${esc(j.name)}: ${d(r.finish)}, ${r.late?`<span class="bad">${pl(r.late,'day')} late</span>`:'<span class="good">on time</span>'}</summary><ol>${whyOf(j.id).map(c=>`<li>${esc(because(c))}</li>`).join('')}</ol></details>`}).join('')}</div></details>`}`;
 }
+const folds={own:false,why:false};
+// The search, shown one step at a time. Every line is something the engine really did, with its own numbers.
+function sRun(){
+  return`<section class="win pad run" aria-live="polite"><h3>${run.done?'How it got there':'Working through it'}</h3><ol>${run.steps.slice(0,run.n).map((s,i)=>`<li class="${!run.done&&i===run.n-1?'at':'ok'}"><b>${esc(s.t)}</b><span class="small soft">${esc(s.more)}</span></li>`).join('')}</ol>${run.done?`<p class="win-line ${run.good?'':'meh'}">${esc(run.line)}</p><p class="small soft">Fixed rules, no AI. The same problem always gets the same answer.</p>`:''}</section>`;
+}
+function solve(){
+  W.fixes=[];doneMsg='';prep();const e=W.ev,b=R,D=M.data.things,mv=D.step.filter(s=>moved(s.id)),J=word.job.toLowerCase(),first=M.fixes(e,[],b),p=M.plan(e,1500),t=p.result.total;
+  const src=new Set(e.crew?[e.crew]:e.step?[T[e.step].crew,T[e.step].job]:e.orders.flatMap(o=>[T[o].supplier,T[T[o].step].crew])),count={};for(const s of mv)count[s.crew]=(count[s.crew]||0)+1;
+  const hub=Object.entries(count).sort((x,y)=>y[1]-x[1])[0],hit=new Set(mv.flatMap(s=>[s.crew,s.job])),was=issues(W.things).errors.length,next=p.fixes.length?issues(M.apply(e,p.fixes,word.extra).things).errors.length:0;
+  const steps=[{t:'Read the problem',more:`${cap(evText())}. ${until()}.`,focus:src},
+    {t:'Followed the links',more:`${mv.length} of ${D.step.length} ${word.step.toLowerCase()}s move, in ${pl(b.total.moved,J)}. ${b.total.late} would be late.`,focus:hit}];
+  if(hub)steps.push({t:'Found where it piles up',more:`${T[hub[0]].name}: ${pl(hub[1],word.step.toLowerCase())} move there.`,focus:new Set([hub[0],...mv.filter(s=>s.crew===hub[0]).map(s=>s.job)])});
+  steps.push({t:'Tried one move at a time',more:first.length?`${pl(first.length,'move')} would help. The best one: ${fixText(first[0].fix)}.`:'No single move helps.',focus:hit},
+    {t:'Tried moves together',more:`${p.tried.toLocaleString('en-US')} combinations tried${p.stopped?', until time was up':''}.`,focus:hit});
+  if(p.fixes.length)steps.push({t:'Checked the plan',more:next<=was?`No ${word.crew.toLowerCase()} is booked twice, and every order lands before it is needed.`:'The plan has a problem. See Files, health of this schedule.',focus:new Set(D.job.map(j=>j.id))});
+  const cost=p.result.cost>0?`for ${usd(p.result.cost)}`:p.result.cost<0?`and it saves ${usd(-p.result.cost)}`:'at no cost';
+  run={of:e,steps,n:0,fixes:p.fixes,done:false,good:!!p.fixes.length,line:!p.fixes.length?(b.total.lateDays?'Nothing it tried helps. Call the customers early.':'Nothing is late, so there is nothing to fix.'):!t.lateDays?`Every promise is kept, ${cost}.`:b.total.lateDays>t.lateDays?`${b.total.lateDays} late days down to ${t.lateDays}, ${cost}.`:`Less slipping, ${cost}.`};
+  tab='what';tick(run);
+}
+function tick(r){if(run!==r||r.done||W.ev!==r.of)return;if(r.n>=r.steps.length||matchMedia('(prefers-reduced-motion:reduce)').matches)return finish();r.n++;draw();if(innerWidth>820)$('body').querySelector('.run li:last-child')?.scrollIntoView({block:'nearest'});setTimeout(()=>tick(r),850)}
+function finish(){if(!run||run.done)return;run.n=run.steps.length;run.done=true;W.fixes=run.fixes;draw()}
 function sItem(){
   if(!sel)return'<p class="soft">Tap anything on the board, the graph or a table.</p>';
   const x=T[sel],k=kindOfId(sel),go=(id,t)=>`<button class="lnk" data-sel="${esc(id)}">${esc(t??T[id].name)}</button>`,props=l=>`<dl>${l.filter(p=>p[1]!==''&&p[1]!==undefined&&p[1]!==null).map(p=>`<dt>${p[0]}</dt><dd>${p[1]}</dd>`).join('')}</dl>`,li=l=>`<ul class="list">${l.map(([a,b])=>`<li><div>${a}<br><span class="small soft">${esc(b)}</span></div></li>`).join('')}</ul>`;
@@ -201,7 +255,7 @@ function change(text,things,more){W.log.unshift({at:stamp(),text,more,was:W.thin
 function back(i){W.things=W.log[i].was;const n=i+1;W.log.splice(0,n);W.ev=null;W.fixes=[];done=null;draw();toast(`Took back ${pl(n,'change')}.`)}
 let tt;function toast(m,undo){$('toast').innerHTML=`<span>${esc(m)}</span>${undo?'<button data-do="undo">Undo</button>':''}`;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,6000)}
 const copy=async t=>{try{await navigator.clipboard.writeText(t);toast('Copied.')}catch{toast('This browser did not allow copying. Select the text instead.')}};
-function attempt(p){const l=p.orders;W.ev={...p,...(l?.length===1?{main:l[0]}:{})};W.fixes=[];doneMsg='';done=null;tab='what';draw();showSide()}
+function attempt(p){run=null;ask='';const l=p.orders;W.ev={...p,...(l?.length===1?{main:l[0]}:{})};W.fixes=[];doneMsg='';done=null;tab='what';draw();showSide()}
 const showSide=()=>{if(innerWidth<=820)$('side').scrollIntoView({block:'start'})};
 
 // Editing. Each change is checked against the whole schedule before it is kept, and only new problems stop it.
@@ -265,7 +319,7 @@ function doLoad(){
   if(r.data){all.cur='mine';W=m;m.words=words;m.ev=null;m.fixes=[];for(const l of Object.values(r.data.things))for(const x of l)delete x.row;
     // Questions already answered about dates stay answered, though the tables are now numbered by the page.
     change('Loaded files',r.data.things,r.notes);for(const q of loadTables({today:localDay(),dates:'',tables:toTables(m.things),answers:{}}).questions)m.ok[q.key]='yes';
-    m.raw={};m.answers={};result='';view='board';sel='';tab='what';done=null;draw();toast(`Loaded ${pl(r.data.things.job.length,WORDS[words].job.toLowerCase())}.${r.notes.length?' See the notes in History.':''}`,true);return}
+    m.raw={};m.answers={};result='';view='map';sel='';tab='what';done=null;draw();toast(`Loaded ${pl(r.data.things.job.length,WORDS[words].job.toLowerCase())}.${r.notes.length?' See the notes in History.':''}`,true);return}
   asked=r.questions;const n=r.errors.length;
   result=(n?`<div class="err"><b>${pl(n,'thing')} to fix. Nothing is loaded until the tables hold together.</b><ul>${r.errors.slice(0,40).map(e=>`<li><b>${cap(e.table)}${e.row?', row '+e.row:''}:</b> ${esc(e.text)}</li>`).join('')}</ul>${n>40?`<p>And ${n-40} more.</p>`:''}</div>`:'')+(asked.length?`<div class="err" style="border-color:var(--warn);margin-top:10px"><b>${pl(asked.length,'question')} for you</b>${asked.map((q,i)=>`<label>${cap(q.table)}, row ${q.row}: ${esc(q.text)}<select id="a${i}"><option value="">Choose</option>${q.fits.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select></label>`).join('')}<div class="row"><button class="b go" data-do="answer">Continue</button><button class="b" data-do="reask">Ask me everything again</button></div></div>`:Object.keys(m.answers).length?'<div class="row" style="margin-top:8px"><button class="b" data-do="reask">Ask me the questions again</button></div>':'');
   $('result').innerHTML=result;save();$('result').scrollIntoView({block:'start'});
@@ -281,11 +335,12 @@ async function out(k){const t=toTables(active(W.things))[k];if(!t)return toast('
   const u=URL.createObjectURL(new Blob(['\uFEFF'+t],{type:'text/csv'})),a=document.createElement('a');a.href=u;a.download=k+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast(`${k}.csv is on its way to your downloads.`)}
 const DO={
   undo:()=>{const i=W.log.findIndex(l=>l.was);if(i>=0)back(i)},
-  plan:()=>{const b=M.play(W.ev),p=M.plan(W.ev,1500),t=p.result.total,s=b.total.fees-t.fees;W.fixes=p.fixes;doneMsg=!p.fixes.length?'No combination it tried helps.':`${t.lateDays?`The best plan found still leaves ${pl(t.late,word.job.toLowerCase())} late, by ${pl(t.lateDays,'day')} in all.`:'The best plan found keeps every promise.'} ${p.result.cost>0?'It costs '+usd(p.result.cost):p.result.cost<0?'It saves '+usd(-p.result.cost):'It costs nothing'}${s>0?` and avoids ${usd(s)} in fees`:''}. ${p.tried.toLocaleString('en-US')} combinations tried.`;draw()},
+  plan:()=>solve(),skip:()=>finish(),
+  ask:()=>{const v=$('askwhat').value;if(v)attempt(ask==='order'?{orders:[v],days:5}:ask==='crew'?{crew:v,days:3}:{step:v,days:2})},
   nofix:()=>{W.fixes=[];doneMsg='';draw()},
-  drop:()=>{W.ev=null;W.fixes=[];doneMsg='';draw()},
+  drop:()=>{run=null;W.ev=null;W.fixes=[];doneMsg='';draw()},
   keep:()=>{W.ideas.push({name:cap(evText())+(W.fixes.length?`, with ${W.fixes.length===1?'1 fix':W.fixes.length+' fixes'}`:', no fixes'),ev:W.ev,fixes:W.fixes});draw();toast('Kept. Compare it under What-ifs.')},
-  commit:()=>{const text=evText(),t=todo(),next=M.apply(W.ev,W.fixes,word.extra).things,more=[...W.fixes.map(fixText),`${pl(R.total.moved,word.job.toLowerCase())} moved, ${R.total.late} late`],shut=W.things.order.filter(o=>o.arrived);for(const s of next.step)delete s.held;next.order.push(...shut);change(text,next,more);W.ev=null;W.fixes=[];doneMsg='';done=t;tab='what';draw();toast('The schedule is updated.',true);showSide()},
+  commit:()=>{run=null;const text=evText(),t=todo(),next=M.apply(W.ev,W.fixes,word.extra).things,more=[...W.fixes.map(fixText),`${pl(R.total.moved,word.job.toLowerCase())} moved, ${R.total.late} late`],shut=W.things.order.filter(o=>o.arrived);for(const s of next.step)delete s.held;next.order.push(...shut);change(text,next,more);W.ev=null;W.fixes=[];doneMsg='';done=t;tab='what';draw();toast('The schedule is updated.',true);showSide()},
   finished:()=>{done=null;draw()},
   addop:()=>{const l=[...document.querySelectorAll('#ops .op[data-id]')],p=l[l.length-1];let start=today();if(p){const s=p.querySelector('[data-f=start]').value,n=+p.querySelector('[data-f=days]').value||1;if(s){const c=createMap({today:s,things:none()});start=c.toDate(c.toDay(s)+n)}}$('ops').insertAdjacentHTML('beforeend',opRow({start}));$('ops').lastElementChild.firstElementChild.focus()},
   copyout:()=>copy($('outtext').value),closedlg:()=>$('dlg').close(),delete:()=>remove(),load:doLoad,
@@ -297,18 +352,19 @@ const DO={
 };
 document.addEventListener('click',e=>{
   if(!e.target.closest('#find'))$('found').hidden=true;
-  const b=e.target.closest('[data-do],[data-view],[data-tab],[data-by],[data-zoom],[data-kind],[data-try],[data-got],[data-fix],[data-unfix],[data-edit],[data-new],[data-say],[data-idea],[data-noidea],[data-back],[data-out],[data-delop],[data-sel]');if(!b||b.disabled)return;const D=b.dataset;
+  const b=e.target.closest('[data-do],[data-view],[data-flat],[data-cam],[data-ask],[data-tab],[data-by],[data-zoom],[data-kind],[data-try],[data-got],[data-fix],[data-unfix],[data-edit],[data-new],[data-say],[data-idea],[data-noidea],[data-back],[data-out],[data-delop],[data-sel]');if(!b||b.disabled)return;const D=b.dataset;
   if(D.do)return DO[D.do]();
   if(D.view){view=D.view;if(innerWidth<=820)scrollTo(0,0);return draw()}
-  if(D.tab){tab=D.tab;return draw()}if(D.by){by=D.by;return draw()}if(D.zoom){zoom=+D.zoom;return draw()}if(D.kind){kind=D.kind;filter='';return draw()}
+  if(D.flat){flat=D.flat==='true';return draw()}if(D.cam)return D.cam==='reset'?stage.reset():stage.zoom(D.cam==='in'?1.2:.83);if(D.ask){ask=ask===D.ask?'':D.ask;return draw()}
+  if(D.tab){tab=D.tab;draw();return'down'in D?showSide():0}if(D.by){by=D.by;return draw()}if(D.zoom){zoom=+D.zoom;return draw()}if(D.kind){kind=D.kind;filter='';return draw()}
   if(D.try)return attempt(JSON.parse(D.try));
   if(D.got){const th=clone(W.things),o=th.order.find(x=>x.id===D.got);o.arrived=!o.arrived;change(`${o.id} ${o.arrived?'arrived':'has not arrived after all'}`,th);draw();return toast(o.arrived?`${o.id} is ticked off.`:'Back on the list.',true)}
-  if(D.fix){W.fixes.push(offers[D.fix].fix);doneMsg='';return draw()}
-  if(D.unfix){const l=W.fixes.filter((_,i)=>i!=D.unfix);if(M.play(W.ev,l)){W.fixes=l;doneMsg=''}else doneMsg='That fix has to stay while a later one depends on it.';return draw()}
+  if(D.fix){W.fixes.push(offers[D.fix].fix);doneMsg='';run=null;return draw()}
+  if(D.unfix){const l=W.fixes.filter((_,i)=>i!=D.unfix);if(M.play(W.ev,l)){W.fixes=l;doneMsg='';run=null}else doneMsg='That fix has to stay while a later one depends on it.';return draw()}
   if(D.edit)return edit(kindOfId(D.edit)==='step'?'job':kindOfId(D.edit),kindOfId(D.edit)==='step'?T[D.edit].job:D.edit);
   if(D.new)return edit(D.new);
   if(D.say)return copy(done.say[D.say][1]);
-  if(D.idea){const i=W.ideas[D.idea];W.ev=clone(i.ev);W.fixes=clone(i.fixes);tab='what';view='board';done=null;return draw()}
+  if(D.idea){const i=W.ideas[D.idea];W.ev=clone(i.ev);W.fixes=clone(i.fixes);tab='what';view='map';done=null;return draw()}
   if(D.noidea){W.ideas.splice(D.noidea,1);return draw()}
   if(D.back)return back(+D.back);if(D.out)return out(D.out);
   if('delop'in D)return b.closest('.op').remove();
@@ -316,19 +372,19 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('submit',e=>{if(e.target===$('form')){e.preventDefault();submit()}});
 document.addEventListener('change',e=>{const t=e.target;
-  if(t.id==='space'){all.cur=t.value;sel='';done=null;doneMsg='';tab='what';result='';if(view==='log')view='board';return draw()}
+  if(t.id==='space'){all.cur=t.value;sel='';done=null;doneMsg='';tab='what';result='';if(view==='log')view='map';run=null;ask='';return draw()}
   if(t.id==='words'){W.words=t.value;return draw()}
   if(t.id==='which'){const e=W.ev,m=e.main||e.orders[0];W.ev={orders:t.value==='all'?M.ships[T[m].supplier].slice():[m],main:m,days:e.days};W.fixes=[];doneMsg='';return draw()}
   if(t.id==='files')return files(t.files);if(t.value==='+')return addNamed(t.name==='supplier'?'supplier':'crew',t);
 });
 let raf;document.addEventListener('input',e=>{const t=e.target;
-  if(t.id==='days'){W.ev.days=+t.value;W.fixes=[];doneMsg='';cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{draw();$('days')?.focus()})}
+  if(t.id==='days'){W.ev.days=+t.value;W.fixes=[];run=null;doneMsg='';cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{draw();$('days')?.focus()})}
   if(t.id==='filter'){filter=t.value;$('rows').innerHTML=tbody(rowsOf(kind)[1])}
   if(t.id==='q'){const q=t.value.trim().toLowerCase(),l=[];if(q)for(const k in KIND)for(const x of W.things[k]){const s=k==='order'?orderName(x)+' '+T[x.supplier].name:k==='step'?stepName(x.id):x.name+' '+(x.customer||'');if(s.toLowerCase().includes(q))l.push([x.id,k,k==='order'?orderName(x):k==='step'?stepName(x.id):x.name])}
     $('found').hidden=!q;$('found').innerHTML=l.slice(0,12).map(([id,k,n])=>`<button data-sel="${esc(id)}"><span class="grow">${esc(n)}</span><span class="soft small">${kindWord(k)}</span></button>`).join('')||'<p class="pad soft">Nothing found.</p>'}
 });
 document.addEventListener('keydown',e=>{if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&!$('dlg').open){e.preventDefault();$('q').focus()}if(e.key==='Escape')$('found').hidden=true;if(e.key==='Enter'&&e.target.id==='q')$('found').querySelector('button')?.click()});
-document.addEventListener('toggle',e=>{const j=e.target.dataset?.job;if(j&&e.target.open&&sel!==j){sel=j;draw()}},true);
+document.addEventListener('toggle',e=>{const f=e.target.dataset?.fold;if(f)folds[f]=e.target.open;const j=e.target.dataset?.job;if(j&&e.target.open&&sel!==j){sel=j;draw()}},true);
 const ro=new ResizeObserver(lines);ro.observe($('main'));let wide=innerWidth>820;addEventListener('resize',()=>{if(wide!==innerWidth>820){wide=!wide;draw()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!W.today&&!$('dlg').open&&view!=='data')draw()});
 draw();document.fonts?.ready.then(lines);
