@@ -190,7 +190,7 @@ function vData(){
   <div class="row"><button class="b go" data-do="load">Check and load</button><button class="b" data-do="heads">Put in the headings</button><button class="b" data-do="clearraw">Clear these boxes</button></div><div id="result" role="status">${result}</div></div>
   <div class="card pad"><h3>Start over</h3><p class="small soft" style="margin-bottom:8px">${all.cur==='mine'?'Removes your work and its history from this browser. This cannot be undone.':'Puts this example back the way it was.'}</p><button class="b" data-do="reset">${all.cur==='mine'?'Delete my work':'Reset this example'}</button></div>`;
 }
-function vLog(){return`<div class="card pad"><h3>What changed in this schedule</h3><ul class="list">${W.log.map((l,i)=>`<li><div><b>${esc(l.text)}</b><br><span class="small soft">${esc(l.at)}</span>${l.more?.length?`<ul class="small" style="margin-top:4px">${l.more.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`:''}</div>${l.was?`<button class="b tiny" data-back="${i}">Go back to before this</button>`:''}</li>`).join('')||'<li><span class="soft">Nothing yet. Every change you save is listed here, and you can go back.</span></li>'}</ul></div><p class="small soft">Up to the last 20 changes can be undone.</p>`}
+function vLog(){return`<div class="card pad"><h3>What changed in this schedule</h3><ul class="list">${W.log.map((l,i)=>`<li><div><b>${esc(l.text)}</b><br><span class="small soft">${esc(l.at)}</span>${l.more?.length?`<ul class="small" style="margin-top:4px">${l.more.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`:''}</div>${l.was?`<div class="row">${l.plan?`<button class="b tiny" data-notes="${i}">Check my notes</button>`:''}<button class="b tiny" data-back="${i}">Go back to before this</button></div>`:''}</li>`).join('')||'<li><span class="soft">Nothing yet. Every change you save is listed here, and you can go back.</span></li>'}</ul></div><p class="small soft">Up to the last 20 changes can be undone.</p>`}
 
 function drawSide(){
   if(!M){$('side').hidden=true;document.body.classList.remove('open');return}
@@ -281,7 +281,32 @@ function sItem(){
   const r=R.jobs[x.id],l=M.stepsOf[x.id],o=W.things.order.filter(o=>T[o.step]?.job===x.id),c=W.ev&&r.moved?whyOf(x.id):[];
   return head+acts([])+`</section>${props([['Customer',esc(x.customer)],['Address',esc(x.address)],['Promised',long(x.promised)],['Finishes',`${d(r.finish)}${r.late?`, <span class="bad">${pl(r.late,'day')} late</span>`:''}`],['Late fee a day',x.fee?usd(x.fee):'']])}${c.length?`<section><h3>Why it moved</h3><ol style="list-style:decimal;padding-left:20px;display:grid;gap:4px">${c.map(c=>`<li>${esc(because(c))}</li>`).join('')}</ol></section>`:''}<section><h3>${word.step}s</h3>${li(l.map(s=>[go(s),`${T[T[s].crew].name}, ${d(R.start[s])} to ${d(R.end[s]-1)}`]))}</section>${o.length?`<section><h3>Orders</h3>${li(ords(o))}</section>`:''}`;
 }
-function sDone(){return`<section><h2>Saved. Now do these</h2><ul class="list">${done.todo.map(x=>`<li><span>${esc(x)}</span></li>`).join('')||'<li class="soft">Nothing else to do.</li>'}</ul></section>${done.say.length?`<section><h3>Messages you can send</h3>${done.say.map(([w,m],i)=>`<div class="card pad" style="display:grid;gap:8px"><b>${esc(w)}</b><p>${esc(m)}</p><div><button class="b tiny" data-say="${i}">Copy</button></div></div>`).join('')}</section>`:''}<div><button class="b" data-do="finished">Done</button></div>`}
+function sDone(){return`<section><h2>Saved. Now do these</h2><ul class="list">${done.todo.map(x=>`<li><span>${esc(x)}</span></li>`).join('')||'<li class="soft">Nothing else to do.</li>'}</ul></section>${done.say.length?`<section><h3>Messages you can send</h3>${done.say.map(([w,m],i)=>`<div class="card pad" style="display:grid;gap:8px"><b>${esc(w)}</b><p>${esc(m)}</p><div><button class="b tiny" data-say="${i}">Copy</button></div></div>`).join('')}</section>`:''}<section><h3>Do your notes still say the old plan?</h3><p class="small soft">Paste shift notes, emails or work instructions. ${NAME} marks the lines this change made wrong.</p><div><button class="b" data-do="notes">Check my notes</button></div></section><div><button class="b" data-do="finished">Done</button></div>`}
+// Lines in someone's own notes that still state the old plan. It opens after a save, and from History.
+let nb=null;
+function notes(before,after){
+  nb={before,after,said:[]};const ex=all.cur!=='mine';
+  $('dlg').innerHTML=`<form method="dialog" class="notes"><h2>Check my notes</h2><p>Paste shift notes, emails or work instructions. The lines that still state the old plan come out below.</p><label>Your notes<textarea id="ntext" maxlength="100000" spellcheck="false" style="white-space:pre-wrap;height:150px"></textarea></label><div class="row"><button type="button" class="b go" data-do="notecheck">Check them</button>${ex?'<button type="button" class="b" data-do="noteex">Fill in example notes</button>':''}<button class="b">Close</button></div><div id="nout" role="status"></div><label>Dates like 1/12 are<select id="ndates"><option value="mdy">Month first</option><option value="dmy" ${W.rawDates==='dmy'?'selected':''}>Day first</option></select></label><p class="small soft">It can miss lines, so still read the important ones. It reads dates, not words like Wednesday or tomorrow. Your notes stay on this page and are not saved.</p></form>`;
+  $('dlg').showModal();$('ntext').focus();
+}
+const noteSays=f=>{const A=nb.after.things,B=nb.before.things,j=B.job.find(x=>x.id===f.job)?.name||'',s=B.step.find(x=>x.id===f.step)?.name,x=j+(s?`, ${s}`:f.order?`, order ${f.order}`:'');
+  if(f.kind==='late')return[x,`promised ${day(f.old)}`,`done ${day(f.now)}`];
+  if(f.kind==='date')return[x,`${{start:'starts',end:'ends',due:'lands'}[f.what]} ${day(f.old)}`,day(f.now)];
+  return[x,f.old,f.now]};
+function noteCheck(){
+  const t=$('ntext').value;if(!t.trim()){$('nout').innerHTML='<p class="soft">Paste something first.</p>';return}
+  const l=checkNotes(nb.before,nb.after,t,{dates:$('ndates').value}),group=(h,g,c)=>g.length?`<section><h3>${h}</h3><ul class="found">${g.map(f=>{const[x,o,n]=noteSays(f);return`<li class="${c}"><p>${esc(f.text.length>300?f.text.slice(0,300)+'…':f.text)}</p><span class="small soft">Line ${f.line}. ${esc(x)}</span><span><s>${esc(o)}</s> <b>${esc(n)}</b></span></li>`}).join('')}</ul></section>`:'',sure=l.filter(f=>f.sure),ask=l.filter(f=>!f.sure);
+  nb.said=l.map(f=>{const[x,o,n]=noteSays(f);return`${f.sure?'':'Check: '}"${f.text}"\n  ${x}: ${o} is now ${n}`});
+  $('nout').innerHTML=l.length?group(`${pl(sure.length,'line')} out of date`,sure,'late')+group('Check these too',ask,'mv')+'<div><button type="button" class="b" data-do="notecopy">Copy this list</button></div>':'<p class="good">No old dates, machines or suppliers found in these notes.</p>';
+  $('nout').scrollIntoView({block:'nearest'});
+}
+// Made-up notes for the examples: a few that the change made wrong, one that is still right.
+function noteExample(){
+  const B=nb.before.things,A=nb.after.things,name=(k,id)=>B[k].find(x=>x.id===id).name,mv=B.step.filter(s=>{const n=A.step.find(x=>x.id===s.id);return n&&n.start!==s.start}),same=B.step.find(s=>s.start>=nb.before.today&&A.step.find(x=>x.id===s.id)?.start===s.start),o=B.order.find(x=>{const n=A.order.find(y=>y.id===x.id);return n&&n.due!==x.due}),l=['Shift notes, made up'];
+  for(const s of mv.filter((s,i)=>mv.findIndex(x=>x.job===s.job)===i).slice(0,3))l.push(`${name('job',s.job)}: ${s.name} starts ${day(s.start)} on ${name('crew',s.crew)}`);
+  if(o)l.push(`${o.id} lands ${day(o.due)}`);if(same)l.push(`${name('job',same.job)}: ${same.name} starts ${day(same.start)}`);l.push('Order more gloves');
+  $('ntext').value=l.join('\n');noteCheck();
+}
 
 function todo(){
   const w=[],say=[];
@@ -380,8 +405,9 @@ const DO={
   nofix:()=>{W.fixes=[];doneMsg='';draw()},
   drop:()=>{open=false;sel='';run=null;W.ev=null;W.fixes=[];doneMsg='';draw()},
   keep:()=>{W.ideas.push({name:cap(evText())+(W.fixes.length?`, with ${W.fixes.length===1?'1 fix':W.fixes.length+' fixes'}`:', no fixes'),ev:W.ev,fixes:W.fixes});draw();toast('Kept. Compare it under More, Compare plans.')},
-  commit:()=>{run=null;const text=evText(),t=todo(),next=M.apply(W.ev,W.fixes,word.extra).things,more=[...W.fixes.map(fixText),`${pl(R.total.moved,word.job.toLowerCase())} moved, ${R.total.late} late`],shut=W.things.order.filter(o=>o.arrived);for(const s of next.step)delete s.held;next.order.push(...shut);change(text,next,more);W.ev=null;W.fixes=[];doneMsg='';done=t;tab='what';draw();open=true;draw();toast('The schedule is updated.',true)},
+  commit:()=>{run=null;const text=evText(),t=todo(),next=M.apply(W.ev,W.fixes,word.extra).things,more=[...W.fixes.map(fixText),`${pl(R.total.moved,word.job.toLowerCase())} moved, ${R.total.late} late`],shut=W.things.order.filter(o=>o.arrived);for(const s of next.step)delete s.held;next.order.push(...shut);t.before={today:today(),things:W.things};t.after={things:next};change(text,next,more);W.log[0].plan=true;W.ev=null;W.fixes=[];doneMsg='';done=t;tab='what';draw();open=true;draw();toast('The schedule is updated.',true)},
   finished:()=>{done=null;open=false;draw()},
+  notes:()=>notes(done.before,done.after),notecheck:noteCheck,noteex:noteExample,notecopy:()=>copy(nb.said.join('\n')),
   addop:()=>{const l=[...document.querySelectorAll('#ops .op[data-id]')],p=l[l.length-1];let start=today();if(p){const s=p.querySelector('[data-f=start]').value,n=+p.querySelector('[data-f=days]').value||1;if(s){const c=createMap({today:s,things:none()});start=c.toDate(c.toDay(s)+n)}}$('ops').insertAdjacentHTML('beforeend',opRow({start}));$('ops').lastElementChild.firstElementChild.focus()},
   copyout:()=>copy($('outtext').value),closedlg:()=>$('dlg').close(),delete:()=>remove(),load:doLoad,
   heads:()=>{for(const k in TABLES)if(!$('t-'+k).value.trim())$('t-'+k).value=heads(k)+'\n'},
@@ -392,7 +418,7 @@ const DO={
 };
 document.addEventListener('click',e=>{
   if(!e.target.closest('#find'))$('found').hidden=true;
-  const b=e.target.closest('[data-do],[data-view],[data-flat],[data-cam],[data-ask],[data-days],[data-leg],[data-open],[data-by],[data-zoom],[data-kind],[data-try],[data-got],[data-fix],[data-unfix],[data-edit],[data-new],[data-say],[data-idea],[data-noidea],[data-back],[data-out],[data-delop],[data-sel]');if(!b||b.disabled)return;const D=b.dataset;
+  const b=e.target.closest('[data-do],[data-view],[data-flat],[data-cam],[data-ask],[data-days],[data-leg],[data-open],[data-by],[data-zoom],[data-kind],[data-try],[data-got],[data-fix],[data-unfix],[data-edit],[data-new],[data-say],[data-idea],[data-noidea],[data-back],[data-notes],[data-out],[data-delop],[data-sel]');if(!b||b.disabled)return;const D=b.dataset;
   if(D.do)return DO[D.do]();
   if(D.view){view=D.view;open=false;if(tour!==null)return;if(innerWidth<=820)scrollTo(0,0);return draw()}
   if(D.flat){flat=D.flat==='true';return draw()}if(D.cam)return D.cam==='reset'?stage.reset():stage.zoom(D.cam==='in'?1.2:.83);if(D.ask){bad={k:D.ask,id:'',days:{order:5,crew:3,step:2}[D.ask]};wrong();return $('askwhat')?.focus()}if(D.days){bad.days=+D.days;wrong();return $('dlg').querySelector(`[data-days="${D.days}"]`).focus()}
@@ -407,7 +433,7 @@ document.addEventListener('click',e=>{
   if(D.say)return copy(done.say[D.say][1]);
   if(D.idea){const i=W.ideas[D.idea];W.ev=clone(i.ev);W.fixes=clone(i.fixes);tab='what';view='map';open=false;done=null;return draw()}
   if(D.noidea){W.ideas.splice(D.noidea,1);return draw()}
-  if(D.back)return back(+D.back);if(D.out)return out(D.out);
+  if(D.back)return back(+D.back);if(D.notes){const i=+D.notes;return notes({today:today(),things:W.log[i].was},{things:i?W.log.slice(0,i).reverse().find(l=>l.was)?.was||W.things:W.things})}if(D.out)return out(D.out);
   if('delop'in D)return b.closest('.op').remove();
   if(D.sel){sel=D.sel;tab='item';open=true;$('found').hidden=true;draw();[...$('main').querySelectorAll('[data-sel]')].find(n=>n.dataset.sel===sel)?.focus({preventScroll:true})}
 });

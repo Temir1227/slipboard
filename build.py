@@ -17,7 +17,7 @@ samples = {"factory": sample("factory", {"orders": ["PO-7104"], "main": "PO-7104
 # To rename the tool, change this one line.
 NAME = "Argus"
 page = read("page.template.html").replace("{{NAME}}", NAME)
-for mark, text in (("/*ENGINE*/", read("engine.js")), ("/*LOAD*/", read("load.js")), ("/*CSS*/", read("app.css")), ("/*APP*/", read("app.js")), ("/*STAGE*/", read("map3d.js")), ("/*SAMPLE*/", json.dumps(samples, ensure_ascii=False).replace("</", "<\\/")),
+for mark, text in (("/*ENGINE*/", read("engine.js")), ("/*LOAD*/", read("load.js")), ("/*CSS*/", read("app.css")), ("/*APP*/", read("app.js")), ("/*STAGE*/", read("map3d.js")), ("/*NOTES*/", read("notes.js")), ("/*SAMPLE*/", json.dumps(samples, ensure_ascii=False).replace("</", "<\\/")),
                    ("/*FONT*/", face("Inter Variable", "font.woff2", "100 900") + face("Oxanium", "font2.woff2", "200 800"))):
     assert page.count(mark) == 1, mark
     page = page.replace(mark, text)
