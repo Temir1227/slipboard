@@ -25,7 +25,7 @@ For your own plan, pick the closest set, type your own word for any of the five,
 
 ## What is in it
 - **How it works**: a tour in four steps. It opens the first time, and it uses a copy of the example, so it never changes your work.
-- **Map**: shops, people and parts in 3D. A problem spreads over it from where it starts. Red is late, gold has moved. There is a flat version too.
+- **Map**: shops, people and parts in 3D. A problem spreads over it from where it starts. Red is late, gold has moved. Drag to turn it. Use two fingers, or the wheel and Shift with a drag, to zoom and move it. There is a flat version too.
 - **Find a way to catch up**: the page shows its search one step at a time, with the real numbers from each step.
 - **Check my notes**: after a save, paste notes, messages or emails. It marks the lines that still state the old date, person or shop. When a line does not name the step in its own words ("boxes go out Feb 1"), the small model works out which step it is, and its answer counts only if that step really had that date. It can miss lines. A weekday alone is read as the next one and is never called certain.
 - **Schedule**: every task on a board, by part or by person, with deliveries and promised dates.

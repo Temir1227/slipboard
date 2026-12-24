@@ -76,6 +76,11 @@ const flows = {
     assert.ok(found.size >= 6, [...found].join());
     if (await p.locator('#side').isVisible()) await p.click('[data-do=shut]');
     if (await p.locator('[data-cam=in]').isVisible()) { await p.click('[data-cam=in]'); await p.click('[data-cam=reset]'); } await c.focus(); await p.keyboard.press('ArrowLeft');
+    // A finger can turn the map in every direction, and two fingers zoom. The browser must not take the drag for a page scroll.
+    const cdp = await p.context().newCDPSession(p), pic = () => c.evaluate(e => e.toDataURL().length + e.toDataURL().slice(-4000)), touch = (type, l) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: l.map(([x, y], id) => ({ x, y, id })) });
+    await c.evaluate(e => { window.lost = 0; e.addEventListener('pointercancel', () => lost++); }); const X = b.x + b.width * .55, Y = b.y + b.height * .5;
+    for (const f of [k => [[X, Y + k * 90]], k => [[X + k * 90, Y + k * 90]], k => [[X - 20 - k * 50, Y], [X + 20 + k * 50, Y]]]) { const was = await pic(); await touch('touchStart', f(0)); for (let i = 1; i < 11; i++) await touch('touchMove', f(i / 10)); await touch('touchEnd', []); await p.waitForTimeout(500); assert.notEqual(await pic(), was); }
+    assert.equal(await p.evaluate(() => lost), 0); await p.click('[data-cam=reset]'); await p.waitForTimeout(700);
     await p.click('[data-flat=true]'); assert.ok(await p.locator('.node').count() > 20); await p.click('[data-flat=false]');
     await p.click('#hero [data-do=plan]'); await p.waitForFunction(() => /1 job late, not 10/.test(document.getElementById('say').innerText)); await p.waitForTimeout(900); assert.ok(await lit() < before);
     await p.click('#hero [data-do=drop]');
