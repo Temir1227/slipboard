@@ -1,0 +1,23 @@
+Order,Supplier,Item,Job,Step no,Due,Cost
+PO-2201,Harrow Cabinet Works,"Shaker cabinets, 14 boxes",Linden 4A,2,2027-01-12,13900
+PO-2202,NORTHGATE TILE,"Zellige backsplash, 42 sq ft",Okafor kitchen,2,2027-01-12,1890
+PO-2203,Northgate Tile & Stone,"Porcelain floor and shower wall, 210 sq ft",M Reyes,1,2027-01-15,3640
+PO-2204,Pell Plumbing,Pot filler and sink rough-in,Raman kitchen,2,2027-01-18,760
+PO-2205,Corbin Lumber,"Studs, board, header",64 Quarry,1,2027-01-19,1650
+PO-2206,Stonebridge,"Quartz tops, 46 sq ft",Linden 4A,3,2027-01-19,4350
+PO-2207,Wattline,"Panel, can lights, under-cabinet strip",Raman kitchen,3,2027-01-19,2210
+PO-2208,Terra Row Tile,"Penny tile floor, wall tile, 120 sq ft",Whitcomb bath,2,2027-01-19,1480
+PO-2209,Pell Supply,"Vanity, toilet, shower trim",418 Juniper,2,2027-01-21,2980
+PO-2210,Wattline Elec.,"Cans, range circuit",Mateo Reyes,2,2027-01-22,1320
+PO-2211,HARROW CABINET,"Inset cabinets, 19 boxes",Raman kitchen,4,2027-01-22,21800
+PO-2212,CORBIN LUMBER CO,"Board, blocking, pocket door",Halloran,1,2027-01-26,940
+PO-2213,Pell Plumbing Supply,"Drain, valves, laundry box",Halloran,2,2027-01-27,1130
+PO-2214,Northgate,"Hex floor and wall tile, 130 sq ft",Linden 2B,3,2027-01-28,1720
+PO-2215,Pell Supply,"Pedestal sink, toilet",Whitcomb,3,2027-01-29,990
+PO-2216,Terra Row,"Subway tile, 38 sq ft",Linden 4A,4,2027-02-01,610
+PO-2217,Stonebridge Slab Co,"Soapstone tops, 58 sq ft",Raman,5,2027-02-01,7900
+PO-2218,PELL PLUMBING SUPPLY,"Vanity, toilet, tub trim",Linden 2B,4,2027-02-02,1840
+PO-2219,Terra Row Tile,"Checker floor, wall tile, 165 sq ft",Halloran laundry,3,2027-02-03,2240
+PO-2220,Harrow Cabinets,"Slab-front cabinets, 16 boxes",M. Reyes,3,2027-02-03,17600
+PO-2221,Stonebridge Slab,"Quartz tops, 51 sq ft",Mateo Reyes,4,2027-02-09,5100
+PO-2222,Pell,"Vanity, washer hookup, trim",Halloran,4,2027-02-11,2050

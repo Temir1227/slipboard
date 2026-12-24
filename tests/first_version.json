@@ -1,0 +1,3671 @@
+{
+ "today": "2027-01-11",
+ "schema": {
+  "things": {
+   "supplier": "Supplier",
+   "order": "Order",
+   "step": "Step",
+   "crew": "Crew",
+   "job": "Job",
+   "customer": "Customer",
+   "quote": "Quote",
+   "invoice": "Invoice"
+  },
+  "links": [
+   [
+    "ships",
+    "supplier",
+    "order",
+    "orders it ships",
+    "supplier"
+   ],
+   [
+    "needed_by",
+    "order",
+    "step",
+    "step that needs it",
+    "orders it needs"
+   ],
+   [
+    "done_by",
+    "step",
+    "crew",
+    "crew that does it",
+    "steps it does"
+   ],
+   [
+    "comes_after",
+    "step",
+    "step",
+    "step before it",
+    "step after it"
+   ],
+   [
+    "part_of",
+    "step",
+    "job",
+    "job it belongs to",
+    "steps in it"
+   ],
+   [
+    "ordered_for",
+    "job",
+    "customer",
+    "customer",
+    "jobs"
+   ],
+   [
+    "quoted_to",
+    "quote",
+    "customer",
+    "customer",
+    "open quotes"
+   ],
+   [
+    "buys_from",
+    "quote",
+    "supplier",
+    "supplier it counts on",
+    "open quotes that count on it"
+   ],
+   [
+    "billed_after",
+    "invoice",
+    "step",
+    "step that releases it",
+    "invoice it releases"
+   ]
+  ]
+ },
+ "things": {
+  "supplier": {
+   "S-northgate": {
+    "id": "S-northgate",
+    "type": "supplier",
+    "name": "Northgate Tile & Stone",
+    "from": [
+     [
+      "suppliers.csv",
+      "Northgate Tile & Stone"
+     ]
+    ],
+    "sells": "tile",
+    "lead": 8,
+    "price": 1.0
+   },
+   "S-terra": {
+    "id": "S-terra",
+    "type": "supplier",
+    "name": "Terra Row Tile",
+    "from": [
+     [
+      "suppliers.csv",
+      "Terra Row Tile"
+     ]
+    ],
+    "sells": "tile",
+    "lead": 4,
+    "price": 1.18
+   },
+   "S-harrow": {
+    "id": "S-harrow",
+    "type": "supplier",
+    "name": "Harrow Cabinet Works",
+    "from": [
+     [
+      "suppliers.csv",
+      "Harrow Cabinet Works"
+     ]
+    ],
+    "sells": "cabinets",
+    "lead": 20,
+    "price": 1.0
+   },
+   "S-meridian": {
+    "id": "S-meridian",
+    "type": "supplier",
+    "name": "Meridian Cabinet Supply",
+    "from": [
+     [
+      "suppliers.csv",
+      "Meridian Cabinet Supply"
+     ]
+    ],
+    "sells": "cabinets",
+    "lead": 12,
+    "price": 1.22
+   },
+   "S-stonebridge": {
+    "id": "S-stonebridge",
+    "type": "supplier",
+    "name": "Stonebridge Slab Co.",
+    "from": [
+     [
+      "suppliers.csv",
+      "Stonebridge Slab Co."
+     ]
+    ],
+    "sells": "counters",
+    "lead": 9,
+    "price": 1.0
+   },
+   "S-fenwick": {
+    "id": "S-fenwick",
+    "type": "supplier",
+    "name": "Fenwick Stone",
+    "from": [
+     [
+      "suppliers.csv",
+      "Fenwick Stone"
+     ]
+    ],
+    "sells": "counters",
+    "lead": 6,
+    "price": 1.15
+   },
+   "S-pell": {
+    "id": "S-pell",
+    "type": "supplier",
+    "name": "Pell Plumbing Supply",
+    "from": [
+     [
+      "suppliers.csv",
+      "Pell Plumbing Supply"
+     ]
+    ],
+    "sells": "plumbing",
+    "lead": 4,
+    "price": 1.0
+   },
+   "S-wattline": {
+    "id": "S-wattline",
+    "type": "supplier",
+    "name": "Wattline Electric",
+    "from": [
+     [
+      "suppliers.csv",
+      "Wattline Electric"
+     ]
+    ],
+    "sells": "electrical",
+    "lead": 4,
+    "price": 1.0
+   },
+   "S-corbin": {
+    "id": "S-corbin",
+    "type": "supplier",
+    "name": "Corbin Lumber Co.",
+    "from": [
+     [
+      "suppliers.csv",
+      "Corbin Lumber Co."
+     ]
+    ],
+    "sells": "lumber",
+    "lead": 2,
+    "price": 1.0
+   }
+  },
+  "order": {
+   "PO-2201": {
+    "id": "PO-2201",
+    "type": "order",
+    "name": "Shaker cabinets, 14 boxes",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2201"
+     ]
+    ],
+    "due": "2027-01-12",
+    "cost": 13900
+   },
+   "PO-2202": {
+    "id": "PO-2202",
+    "type": "order",
+    "name": "Zellige backsplash, 42 sq ft",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2202"
+     ]
+    ],
+    "due": "2027-01-12",
+    "cost": 1890
+   },
+   "PO-2203": {
+    "id": "PO-2203",
+    "type": "order",
+    "name": "Porcelain floor and shower wall, 210 sq ft",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2203"
+     ]
+    ],
+    "due": "2027-01-15",
+    "cost": 3640
+   },
+   "PO-2204": {
+    "id": "PO-2204",
+    "type": "order",
+    "name": "Pot filler and sink rough-in",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2204"
+     ]
+    ],
+    "due": "2027-01-18",
+    "cost": 760
+   },
+   "PO-2205": {
+    "id": "PO-2205",
+    "type": "order",
+    "name": "Studs, board, header",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2205"
+     ]
+    ],
+    "due": "2027-01-19",
+    "cost": 1650
+   },
+   "PO-2206": {
+    "id": "PO-2206",
+    "type": "order",
+    "name": "Quartz tops, 46 sq ft",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2206"
+     ]
+    ],
+    "due": "2027-01-19",
+    "cost": 4350
+   },
+   "PO-2207": {
+    "id": "PO-2207",
+    "type": "order",
+    "name": "Panel, can lights, under-cabinet strip",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2207"
+     ]
+    ],
+    "due": "2027-01-19",
+    "cost": 2210
+   },
+   "PO-2208": {
+    "id": "PO-2208",
+    "type": "order",
+    "name": "Penny tile floor, wall tile, 120 sq ft",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2208"
+     ]
+    ],
+    "due": "2027-01-19",
+    "cost": 1480
+   },
+   "PO-2209": {
+    "id": "PO-2209",
+    "type": "order",
+    "name": "Vanity, toilet, shower trim",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2209"
+     ]
+    ],
+    "due": "2027-01-21",
+    "cost": 2980
+   },
+   "PO-2210": {
+    "id": "PO-2210",
+    "type": "order",
+    "name": "Cans, range circuit",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2210"
+     ]
+    ],
+    "due": "2027-01-22",
+    "cost": 1320
+   },
+   "PO-2211": {
+    "id": "PO-2211",
+    "type": "order",
+    "name": "Inset cabinets, 19 boxes",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2211"
+     ]
+    ],
+    "due": "2027-01-22",
+    "cost": 21800
+   },
+   "PO-2212": {
+    "id": "PO-2212",
+    "type": "order",
+    "name": "Board, blocking, pocket door",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2212"
+     ]
+    ],
+    "due": "2027-01-26",
+    "cost": 940
+   },
+   "PO-2213": {
+    "id": "PO-2213",
+    "type": "order",
+    "name": "Drain, valves, laundry box",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2213"
+     ]
+    ],
+    "due": "2027-01-27",
+    "cost": 1130
+   },
+   "PO-2214": {
+    "id": "PO-2214",
+    "type": "order",
+    "name": "Hex floor and wall tile, 130 sq ft",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2214"
+     ]
+    ],
+    "due": "2027-01-28",
+    "cost": 1720
+   },
+   "PO-2215": {
+    "id": "PO-2215",
+    "type": "order",
+    "name": "Pedestal sink, toilet",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2215"
+     ]
+    ],
+    "due": "2027-01-29",
+    "cost": 990
+   },
+   "PO-2216": {
+    "id": "PO-2216",
+    "type": "order",
+    "name": "Subway tile, 38 sq ft",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2216"
+     ]
+    ],
+    "due": "2027-02-01",
+    "cost": 610
+   },
+   "PO-2217": {
+    "id": "PO-2217",
+    "type": "order",
+    "name": "Soapstone tops, 58 sq ft",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2217"
+     ]
+    ],
+    "due": "2027-02-01",
+    "cost": 7900
+   },
+   "PO-2218": {
+    "id": "PO-2218",
+    "type": "order",
+    "name": "Vanity, toilet, tub trim",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2218"
+     ]
+    ],
+    "due": "2027-02-02",
+    "cost": 1840
+   },
+   "PO-2219": {
+    "id": "PO-2219",
+    "type": "order",
+    "name": "Checker floor, wall tile, 165 sq ft",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2219"
+     ]
+    ],
+    "due": "2027-02-03",
+    "cost": 2240
+   },
+   "PO-2220": {
+    "id": "PO-2220",
+    "type": "order",
+    "name": "Slab-front cabinets, 16 boxes",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2220"
+     ]
+    ],
+    "due": "2027-02-03",
+    "cost": 17600
+   },
+   "PO-2221": {
+    "id": "PO-2221",
+    "type": "order",
+    "name": "Quartz tops, 51 sq ft",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2221"
+     ]
+    ],
+    "due": "2027-02-09",
+    "cost": 5100
+   },
+   "PO-2222": {
+    "id": "PO-2222",
+    "type": "order",
+    "name": "Vanity, washer hookup, trim",
+    "from": [
+     [
+      "purchase_orders.csv",
+      "PO-2222"
+     ]
+    ],
+    "due": "2027-02-11",
+    "cost": 2050
+   }
+  },
+  "step": {
+   "J-101/1": {
+    "id": "J-101/1",
+    "type": "step",
+    "name": "Counters",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Okafor kitchen, step 1"
+     ]
+    ],
+    "start": "2027-01-11",
+    "days": 2
+   },
+   "J-101/2": {
+    "id": "J-101/2",
+    "type": "step",
+    "name": "Backsplash tile",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Okafor kitchen, step 2"
+     ]
+    ],
+    "start": "2027-01-13",
+    "days": 3
+   },
+   "J-101/3": {
+    "id": "J-101/3",
+    "type": "step",
+    "name": "Paint and punch list",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Okafor kitchen, step 3"
+     ]
+    ],
+    "start": "2027-01-18",
+    "days": 3
+   },
+   "J-102/1": {
+    "id": "J-102/1",
+    "type": "step",
+    "name": "Shower and floor tile",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Marisol R. bath, step 1"
+     ]
+    ],
+    "start": "2027-01-18",
+    "days": 6
+   },
+   "J-102/2": {
+    "id": "J-102/2",
+    "type": "step",
+    "name": "Set fixtures",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Marisol R. bath, step 2"
+     ]
+    ],
+    "start": "2027-01-26",
+    "days": 2
+   },
+   "J-102/3": {
+    "id": "J-102/3",
+    "type": "step",
+    "name": "Paint and punch list",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Marisol R. bath, step 3"
+     ]
+    ],
+    "start": "2027-01-28",
+    "days": 2
+   },
+   "J-103/1": {
+    "id": "J-103/1",
+    "type": "step",
+    "name": "Rough electrical",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Linden 4A, step 1"
+     ]
+    ],
+    "start": "2027-01-11",
+    "days": 2
+   },
+   "J-103/2": {
+    "id": "J-103/2",
+    "type": "step",
+    "name": "Set cabinets",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Linden 4A, step 2"
+     ]
+    ],
+    "start": "2027-01-14",
+    "days": 4
+   },
+   "J-103/3": {
+    "id": "J-103/3",
+    "type": "step",
+    "name": "Counters",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Linden 4A, step 3"
+     ]
+    ],
+    "start": "2027-01-20",
+    "days": 2
+   },
+   "J-103/4": {
+    "id": "J-103/4",
+    "type": "step",
+    "name": "Backsplash tile",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Linden 4A, step 4"
+     ]
+    ],
+    "start": "2027-02-05",
+    "days": 2
+   },
+   "J-103/5": {
+    "id": "J-103/5",
+    "type": "step",
+    "name": "Paint and punch list",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Linden 4A, step 5"
+     ]
+    ],
+    "start": "2027-02-09",
+    "days": 2
+   },
+   "J-104/1": {
+    "id": "J-104/1",
+    "type": "step",
+    "name": "Framing and board",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Linden 2B, step 1"
+     ]
+    ],
+    "start": "2027-01-11",
+    "days": 3
+   },
+   "J-104/2": {
+    "id": "J-104/2",
+    "type": "step",
+    "name": "Rough plumbing",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Linden 2B, step 2"
+     ]
+    ],
+    "start": "2027-01-14",
+    "days": 2
+   },
+   "J-104/3": {
+    "id": "J-104/3",
+    "type": "step",
+    "name": "Shower and floor tile",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Linden 2B, step 3"
+     ]
+    ],
+    "start": "2027-02-01",
+    "days": 4
+   },
+   "J-104/4": {
+    "id": "J-104/4",
+    "type": "step",
+    "name": "Set fixtures",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Linden 2B, step 4"
+     ]
+    ],
+    "start": "2027-02-05",
+    "days": 1
+   },
+   "J-104/5": {
+    "id": "J-104/5",
+    "type": "step",
+    "name": "Paint and punch list",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Linden 2B, step 5"
+     ]
+    ],
+    "start": "2027-02-11",
+    "days": 2
+   },
+   "J-105/1": {
+    "id": "J-105/1",
+    "type": "step",
+    "name": "Framing and board",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Raman kitchen, step 1"
+     ]
+    ],
+    "start": "2027-01-14",
+    "days": 4
+   },
+   "J-105/2": {
+    "id": "J-105/2",
+    "type": "step",
+    "name": "Rough plumbing",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Raman kitchen, step 2"
+     ]
+    ],
+    "start": "2027-01-20",
+    "days": 2
+   },
+   "J-105/3": {
+    "id": "J-105/3",
+    "type": "step",
+    "name": "Rough electrical",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Raman kitchen, step 3"
+     ]
+    ],
+    "start": "2027-01-22",
+    "days": 3
+   },
+   "J-105/4": {
+    "id": "J-105/4",
+    "type": "step",
+    "name": "Set cabinets",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Raman kitchen, step 4"
+     ]
+    ],
+    "start": "2027-01-27",
+    "days": 5
+   },
+   "J-105/5": {
+    "id": "J-105/5",
+    "type": "step",
+    "name": "Counters",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Raman kitchen, step 5"
+     ]
+    ],
+    "start": "2027-02-03",
+    "days": 2
+   },
+   "J-105/6": {
+    "id": "J-105/6",
+    "type": "step",
+    "name": "Paint and punch list",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Raman kitchen, step 6"
+     ]
+    ],
+    "start": "2027-02-15",
+    "days": 3
+   },
+   "J-106/1": {
+    "id": "J-106/1",
+    "type": "step",
+    "name": "Rough plumbing",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Whitcomb bath, step 1"
+     ]
+    ],
+    "start": "2027-01-11",
+    "days": 2
+   },
+   "J-106/2": {
+    "id": "J-106/2",
+    "type": "step",
+    "name": "Shower and floor tile",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Whitcomb bath, step 2"
+     ]
+    ],
+    "start": "2027-01-26",
+    "days": 4
+   },
+   "J-106/3": {
+    "id": "J-106/3",
+    "type": "step",
+    "name": "Set fixtures",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Whitcomb bath, step 3"
+     ]
+    ],
+    "start": "2027-02-04",
+    "days": 1
+   },
+   "J-106/4": {
+    "id": "J-106/4",
+    "type": "step",
+    "name": "Paint and punch list",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Whitcomb bath, step 4"
+     ]
+    ],
+    "start": "2027-02-05",
+    "days": 2
+   },
+   "J-107/1": {
+    "id": "J-107/1",
+    "type": "step",
+    "name": "Framing and board",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Mateo R. kitchen, step 1"
+     ]
+    ],
+    "start": "2027-01-20",
+    "days": 5
+   },
+   "J-107/2": {
+    "id": "J-107/2",
+    "type": "step",
+    "name": "Rough electrical",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Mateo R. kitchen, step 2"
+     ]
+    ],
+    "start": "2027-01-27",
+    "days": 2
+   },
+   "J-107/3": {
+    "id": "J-107/3",
+    "type": "step",
+    "name": "Set cabinets",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Mateo R. kitchen, step 3"
+     ]
+    ],
+    "start": "2027-02-05",
+    "days": 4
+   },
+   "J-107/4": {
+    "id": "J-107/4",
+    "type": "step",
+    "name": "Counters",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Mateo R. kitchen, step 4"
+     ]
+    ],
+    "start": "2027-02-11",
+    "days": 2
+   },
+   "J-107/5": {
+    "id": "J-107/5",
+    "type": "step",
+    "name": "Paint and punch list",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Mateo R. kitchen, step 5"
+     ]
+    ],
+    "start": "2027-02-18",
+    "days": 3
+   },
+   "J-108/1": {
+    "id": "J-108/1",
+    "type": "step",
+    "name": "Framing and board",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Halloran laundry, step 1"
+     ]
+    ],
+    "start": "2027-01-27",
+    "days": 3
+   },
+   "J-108/2": {
+    "id": "J-108/2",
+    "type": "step",
+    "name": "Rough plumbing",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Halloran laundry, step 2"
+     ]
+    ],
+    "start": "2027-02-01",
+    "days": 3
+   },
+   "J-108/3": {
+    "id": "J-108/3",
+    "type": "step",
+    "name": "Shower and floor tile",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Halloran laundry, step 3"
+     ]
+    ],
+    "start": "2027-02-09",
+    "days": 5
+   },
+   "J-108/4": {
+    "id": "J-108/4",
+    "type": "step",
+    "name": "Set fixtures",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Halloran laundry, step 4"
+     ]
+    ],
+    "start": "2027-02-16",
+    "days": 2
+   },
+   "J-108/5": {
+    "id": "J-108/5",
+    "type": "step",
+    "name": "Paint and punch list",
+    "from": [
+     [
+      "crew_calendar.csv",
+      "Halloran laundry, step 5"
+     ]
+    ],
+    "start": "2027-02-23",
+    "days": 2
+   }
+  },
+  "crew": {
+   "W-framing": {
+    "id": "W-framing",
+    "type": "crew",
+    "name": "Framing crew",
+    "from": [
+     [
+      "crews.csv",
+      "Framing crew"
+     ]
+    ],
+    "standin": 780
+   },
+   "W-plumber": {
+    "id": "W-plumber",
+    "type": "crew",
+    "name": "Plumber",
+    "from": [
+     [
+      "crews.csv",
+      "Plumber"
+     ]
+    ],
+    "standin": 690
+   },
+   "W-electrician": {
+    "id": "W-electrician",
+    "type": "crew",
+    "name": "Electrician",
+    "from": [
+     [
+      "crews.csv",
+      "Electrician"
+     ]
+    ],
+    "standin": 720
+   },
+   "W-cabinet": {
+    "id": "W-cabinet",
+    "type": "crew",
+    "name": "Cabinet crew",
+    "from": [
+     [
+      "crews.csv",
+      "Cabinet crew"
+     ]
+    ],
+    "standin": 840
+   },
+   "W-tile": {
+    "id": "W-tile",
+    "type": "crew",
+    "name": "Tile crew",
+    "from": [
+     [
+      "crews.csv",
+      "Tile crew"
+     ]
+    ],
+    "standin": 760
+   },
+   "W-painter": {
+    "id": "W-painter",
+    "type": "crew",
+    "name": "Painter",
+    "from": [
+     [
+      "crews.csv",
+      "Painter"
+     ]
+    ],
+    "standin": 520
+   }
+  },
+  "job": {
+   "J-101": {
+    "id": "J-101",
+    "type": "job",
+    "name": "Dana Okafor, kitchen",
+    "from": [
+     [
+      "job_board.csv",
+      "J-101"
+     ],
+     [
+      "quotes.csv",
+      "Q-301"
+     ]
+    ],
+    "work": "Kitchen",
+    "address": "212 Alder Ct",
+    "promised": "2027-01-25",
+    "fee": 0,
+    "short": "Okafor kitchen",
+    "contract": 68400
+   },
+   "J-102": {
+    "id": "J-102",
+    "type": "job",
+    "name": "Marisol Reyes, primary bath",
+    "from": [
+     [
+      "job_board.csv",
+      "J-102"
+     ],
+     [
+      "quotes.csv",
+      "Q-302"
+     ]
+    ],
+    "work": "Primary bath",
+    "address": "418 Juniper St",
+    "promised": "2027-02-04",
+    "fee": 0,
+    "short": "Marisol R. bath",
+    "contract": 41250
+   },
+   "J-103": {
+    "id": "J-103",
+    "type": "job",
+    "name": "Linden Property Group, Unit 4A kitchen",
+    "from": [
+     [
+      "job_board.csv",
+      "J-103"
+     ],
+     [
+      "quotes.csv",
+      "Q-303"
+     ]
+    ],
+    "work": "Unit 4A kitchen",
+    "address": "77 Foundry Row 4A",
+    "promised": "2027-02-12",
+    "fee": 150,
+    "short": "Linden 4A",
+    "contract": 52800
+   },
+   "J-104": {
+    "id": "J-104",
+    "type": "job",
+    "name": "Linden Property Group, Unit 2B bath",
+    "from": [
+     [
+      "job_board.csv",
+      "J-104"
+     ],
+     [
+      "quotes.csv",
+      "Q-304"
+     ]
+    ],
+    "work": "Unit 2B bath",
+    "address": "77 Foundry Row 2B",
+    "promised": "2027-02-16",
+    "fee": 150,
+    "short": "Linden 2B",
+    "contract": 27900
+   },
+   "J-105": {
+    "id": "J-105",
+    "type": "job",
+    "name": "Priya Raman, kitchen",
+    "from": [
+     [
+      "job_board.csv",
+      "J-105"
+     ],
+     [
+      "quotes.csv",
+      "Q-305"
+     ]
+    ],
+    "work": "Kitchen",
+    "address": "9 Harbor View Ln",
+    "promised": "2027-02-23",
+    "fee": 0,
+    "short": "Raman kitchen",
+    "contract": 74900
+   },
+   "J-106": {
+    "id": "J-106",
+    "type": "job",
+    "name": "Tom Whitcomb, hall bath",
+    "from": [
+     [
+      "job_board.csv",
+      "J-106"
+     ],
+     [
+      "quotes.csv",
+      "Q-306"
+     ]
+    ],
+    "work": "Hall bath",
+    "address": "1530 Birchwood Ave",
+    "promised": "2027-02-15",
+    "fee": 0,
+    "short": "Whitcomb bath",
+    "contract": 23600
+   },
+   "J-107": {
+    "id": "J-107",
+    "type": "job",
+    "name": "Mateo Reyes, kitchen",
+    "from": [
+     [
+      "job_board.csv",
+      "J-107"
+     ],
+     [
+      "quotes.csv",
+      "Q-307"
+     ]
+    ],
+    "work": "Kitchen",
+    "address": "64 Quarry Rd",
+    "promised": "2027-02-25",
+    "fee": 0,
+    "short": "Mateo R. kitchen",
+    "contract": 61300
+   },
+   "J-108": {
+    "id": "J-108",
+    "type": "job",
+    "name": "June Halloran, laundry and bath",
+    "from": [
+     [
+      "job_board.csv",
+      "J-108"
+     ],
+     [
+      "quotes.csv",
+      "Q-308"
+     ]
+    ],
+    "work": "Laundry and bath",
+    "address": "305 Sorrel Way",
+    "promised": "2027-03-02",
+    "fee": 0,
+    "short": "Halloran laundry",
+    "contract": 36700
+   }
+  },
+  "customer": {
+   "C-dana-okafor": {
+    "id": "C-dana-okafor",
+    "type": "customer",
+    "name": "Dana Okafor",
+    "from": [
+     [
+      "job_board.csv",
+      "J-101"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 2"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 3"
+     ],
+     [
+      "quotes.csv",
+      "Q-301"
+     ],
+     [
+      "quotes.csv",
+      "Q-312"
+     ]
+    ]
+   },
+   "C-marisol-reyes": {
+    "id": "C-marisol-reyes",
+    "type": "customer",
+    "name": "Marisol Reyes",
+    "from": [
+     [
+      "job_board.csv",
+      "J-102"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 4"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 5"
+     ],
+     [
+      "quotes.csv",
+      "Q-302"
+     ]
+    ]
+   },
+   "C-linden-property": {
+    "id": "C-linden-property",
+    "type": "customer",
+    "name": "Linden Property Group",
+    "from": [
+     [
+      "job_board.csv",
+      "J-103"
+     ],
+     [
+      "job_board.csv",
+      "J-104"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 6"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 7"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 8"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 9"
+     ],
+     [
+      "quotes.csv",
+      "Q-303"
+     ],
+     [
+      "quotes.csv",
+      "Q-304"
+     ],
+     [
+      "quotes.csv",
+      "Q-310"
+     ]
+    ]
+   },
+   "C-priya-raman": {
+    "id": "C-priya-raman",
+    "type": "customer",
+    "name": "Priya Raman",
+    "from": [
+     [
+      "job_board.csv",
+      "J-105"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 10"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 11"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 12"
+     ],
+     [
+      "quotes.csv",
+      "Q-305"
+     ]
+    ]
+   },
+   "C-tom-whitcomb": {
+    "id": "C-tom-whitcomb",
+    "type": "customer",
+    "name": "Tom Whitcomb",
+    "from": [
+     [
+      "job_board.csv",
+      "J-106"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 13"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 14"
+     ],
+     [
+      "quotes.csv",
+      "Q-306"
+     ]
+    ]
+   },
+   "C-mateo-reyes": {
+    "id": "C-mateo-reyes",
+    "type": "customer",
+    "name": "Mateo Reyes",
+    "from": [
+     [
+      "job_board.csv",
+      "J-107"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 15"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 16"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 17"
+     ],
+     [
+      "quotes.csv",
+      "Q-307"
+     ]
+    ]
+   },
+   "C-june-halloran": {
+    "id": "C-june-halloran",
+    "type": "customer",
+    "name": "June Halloran",
+    "from": [
+     [
+      "job_board.csv",
+      "J-108"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 18"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 19"
+     ],
+     [
+      "invoices_to_send.csv",
+      "line 20"
+     ],
+     [
+      "quotes.csv",
+      "Q-308"
+     ]
+    ]
+   },
+   "C-ines-castellano": {
+    "id": "C-ines-castellano",
+    "type": "customer",
+    "name": "Ines Castellano",
+    "from": [
+     [
+      "quotes.csv",
+      "Q-309"
+     ]
+    ]
+   },
+   "C-ben-achterberg": {
+    "id": "C-ben-achterberg",
+    "type": "customer",
+    "name": "Ben Achterberg",
+    "from": [
+     [
+      "quotes.csv",
+      "Q-311"
+     ]
+    ]
+   }
+  },
+  "quote": {
+   "Q-309": {
+    "id": "Q-309",
+    "type": "quote",
+    "name": "Ines Castellano, kitchen",
+    "from": [
+     [
+      "quotes.csv",
+      "Q-309"
+     ]
+    ],
+    "total": 71800,
+    "decide": "2027-01-15",
+    "start": "2027-02-03",
+    "needs": "2027-02-18",
+    "first_crew": "W-framing"
+   },
+   "Q-310": {
+    "id": "Q-310",
+    "type": "quote",
+    "name": "Linden Property, Unit 5C bath",
+    "from": [
+     [
+      "quotes.csv",
+      "Q-310"
+     ]
+    ],
+    "total": 28700,
+    "decide": "2027-01-14",
+    "start": "2027-02-05",
+    "needs": "2027-02-01",
+    "first_crew": "W-framing"
+   },
+   "Q-311": {
+    "id": "Q-311",
+    "type": "quote",
+    "name": "Ben Achterberg, attic bath",
+    "from": [
+     [
+      "quotes.csv",
+      "Q-311"
+     ]
+    ],
+    "total": 39900,
+    "decide": "2027-01-21",
+    "start": "2027-02-10",
+    "needs": "2027-02-12",
+    "first_crew": "W-framing"
+   },
+   "Q-312": {
+    "id": "Q-312",
+    "type": "quote",
+    "name": "Dana Okafor, powder room",
+    "from": [
+     [
+      "quotes.csv",
+      "Q-312"
+     ]
+    ],
+    "total": 14600,
+    "decide": "2027-01-19",
+    "start": "2027-02-12",
+    "needs": "2027-02-09",
+    "first_crew": "W-framing"
+   }
+  },
+  "invoice": {
+   "I-01": {
+    "id": "I-01",
+    "type": "invoice",
+    "name": "Invoice after counters",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 2"
+     ]
+    ],
+    "amount": 20520
+   },
+   "I-02": {
+    "id": "I-02",
+    "type": "invoice",
+    "name": "Invoice after paint and punch list",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 3"
+     ]
+    ],
+    "amount": 6840
+   },
+   "I-03": {
+    "id": "I-03",
+    "type": "invoice",
+    "name": "Invoice after shower and floor tile",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 4"
+     ]
+    ],
+    "amount": 14437
+   },
+   "I-04": {
+    "id": "I-04",
+    "type": "invoice",
+    "name": "Invoice after paint and punch list",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 5"
+     ]
+    ],
+    "amount": 6188
+   },
+   "I-05": {
+    "id": "I-05",
+    "type": "invoice",
+    "name": "Invoice after set cabinets",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 6"
+     ]
+    ],
+    "amount": 18480
+   },
+   "I-06": {
+    "id": "I-06",
+    "type": "invoice",
+    "name": "Invoice after paint and punch list",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 7"
+     ]
+    ],
+    "amount": 10560
+   },
+   "I-07": {
+    "id": "I-07",
+    "type": "invoice",
+    "name": "Invoice after rough plumbing",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 8"
+     ]
+    ],
+    "amount": 6975
+   },
+   "I-08": {
+    "id": "I-08",
+    "type": "invoice",
+    "name": "Invoice after paint and punch list",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 9"
+     ]
+    ],
+    "amount": 6975
+   },
+   "I-09": {
+    "id": "I-09",
+    "type": "invoice",
+    "name": "Invoice after rough electrical",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 10"
+     ]
+    ],
+    "amount": 14980
+   },
+   "I-10": {
+    "id": "I-10",
+    "type": "invoice",
+    "name": "Invoice after set cabinets",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 11"
+     ]
+    ],
+    "amount": 22470
+   },
+   "I-11": {
+    "id": "I-11",
+    "type": "invoice",
+    "name": "Invoice after paint and punch list",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 12"
+     ]
+    ],
+    "amount": 11235
+   },
+   "I-12": {
+    "id": "I-12",
+    "type": "invoice",
+    "name": "Invoice after shower and floor tile",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 13"
+     ]
+    ],
+    "amount": 8260
+   },
+   "I-13": {
+    "id": "I-13",
+    "type": "invoice",
+    "name": "Invoice after paint and punch list",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 14"
+     ]
+    ],
+    "amount": 4720
+   },
+   "I-14": {
+    "id": "I-14",
+    "type": "invoice",
+    "name": "Invoice after rough electrical",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 15"
+     ]
+    ],
+    "amount": 15325
+   },
+   "I-15": {
+    "id": "I-15",
+    "type": "invoice",
+    "name": "Invoice after set cabinets",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 16"
+     ]
+    ],
+    "amount": 18390
+   },
+   "I-16": {
+    "id": "I-16",
+    "type": "invoice",
+    "name": "Invoice after paint and punch list",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 17"
+     ]
+    ],
+    "amount": 9195
+   },
+   "I-17": {
+    "id": "I-17",
+    "type": "invoice",
+    "name": "Invoice after rough plumbing",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 18"
+     ]
+    ],
+    "amount": 9175
+   },
+   "I-18": {
+    "id": "I-18",
+    "type": "invoice",
+    "name": "Invoice after shower and floor tile",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 19"
+     ]
+    ],
+    "amount": 11010
+   },
+   "I-19": {
+    "id": "I-19",
+    "type": "invoice",
+    "name": "Invoice after paint and punch list",
+    "from": [
+     [
+      "invoices_to_send.csv",
+      "line 20"
+     ]
+    ],
+    "amount": 5505
+   }
+  }
+ },
+ "links": [
+  [
+   "ordered_for",
+   "J-101",
+   "C-dana-okafor"
+  ],
+  [
+   "ordered_for",
+   "J-102",
+   "C-marisol-reyes"
+  ],
+  [
+   "ordered_for",
+   "J-103",
+   "C-linden-property"
+  ],
+  [
+   "ordered_for",
+   "J-104",
+   "C-linden-property"
+  ],
+  [
+   "ordered_for",
+   "J-105",
+   "C-priya-raman"
+  ],
+  [
+   "ordered_for",
+   "J-106",
+   "C-tom-whitcomb"
+  ],
+  [
+   "ordered_for",
+   "J-107",
+   "C-mateo-reyes"
+  ],
+  [
+   "ordered_for",
+   "J-108",
+   "C-june-halloran"
+  ],
+  [
+   "part_of",
+   "J-101/1",
+   "J-101"
+  ],
+  [
+   "done_by",
+   "J-101/1",
+   "W-cabinet"
+  ],
+  [
+   "part_of",
+   "J-101/2",
+   "J-101"
+  ],
+  [
+   "done_by",
+   "J-101/2",
+   "W-tile"
+  ],
+  [
+   "comes_after",
+   "J-101/2",
+   "J-101/1"
+  ],
+  [
+   "part_of",
+   "J-101/3",
+   "J-101"
+  ],
+  [
+   "done_by",
+   "J-101/3",
+   "W-painter"
+  ],
+  [
+   "comes_after",
+   "J-101/3",
+   "J-101/2"
+  ],
+  [
+   "part_of",
+   "J-102/1",
+   "J-102"
+  ],
+  [
+   "done_by",
+   "J-102/1",
+   "W-tile"
+  ],
+  [
+   "part_of",
+   "J-102/2",
+   "J-102"
+  ],
+  [
+   "done_by",
+   "J-102/2",
+   "W-plumber"
+  ],
+  [
+   "comes_after",
+   "J-102/2",
+   "J-102/1"
+  ],
+  [
+   "part_of",
+   "J-102/3",
+   "J-102"
+  ],
+  [
+   "done_by",
+   "J-102/3",
+   "W-painter"
+  ],
+  [
+   "comes_after",
+   "J-102/3",
+   "J-102/2"
+  ],
+  [
+   "part_of",
+   "J-103/1",
+   "J-103"
+  ],
+  [
+   "done_by",
+   "J-103/1",
+   "W-electrician"
+  ],
+  [
+   "part_of",
+   "J-103/2",
+   "J-103"
+  ],
+  [
+   "done_by",
+   "J-103/2",
+   "W-cabinet"
+  ],
+  [
+   "comes_after",
+   "J-103/2",
+   "J-103/1"
+  ],
+  [
+   "part_of",
+   "J-103/3",
+   "J-103"
+  ],
+  [
+   "done_by",
+   "J-103/3",
+   "W-cabinet"
+  ],
+  [
+   "comes_after",
+   "J-103/3",
+   "J-103/2"
+  ],
+  [
+   "part_of",
+   "J-103/4",
+   "J-103"
+  ],
+  [
+   "done_by",
+   "J-103/4",
+   "W-tile"
+  ],
+  [
+   "comes_after",
+   "J-103/4",
+   "J-103/3"
+  ],
+  [
+   "part_of",
+   "J-103/5",
+   "J-103"
+  ],
+  [
+   "done_by",
+   "J-103/5",
+   "W-painter"
+  ],
+  [
+   "comes_after",
+   "J-103/5",
+   "J-103/4"
+  ],
+  [
+   "part_of",
+   "J-104/1",
+   "J-104"
+  ],
+  [
+   "done_by",
+   "J-104/1",
+   "W-framing"
+  ],
+  [
+   "part_of",
+   "J-104/2",
+   "J-104"
+  ],
+  [
+   "done_by",
+   "J-104/2",
+   "W-plumber"
+  ],
+  [
+   "comes_after",
+   "J-104/2",
+   "J-104/1"
+  ],
+  [
+   "part_of",
+   "J-104/3",
+   "J-104"
+  ],
+  [
+   "done_by",
+   "J-104/3",
+   "W-tile"
+  ],
+  [
+   "comes_after",
+   "J-104/3",
+   "J-104/2"
+  ],
+  [
+   "part_of",
+   "J-104/4",
+   "J-104"
+  ],
+  [
+   "done_by",
+   "J-104/4",
+   "W-plumber"
+  ],
+  [
+   "comes_after",
+   "J-104/4",
+   "J-104/3"
+  ],
+  [
+   "part_of",
+   "J-104/5",
+   "J-104"
+  ],
+  [
+   "done_by",
+   "J-104/5",
+   "W-painter"
+  ],
+  [
+   "comes_after",
+   "J-104/5",
+   "J-104/4"
+  ],
+  [
+   "part_of",
+   "J-105/1",
+   "J-105"
+  ],
+  [
+   "done_by",
+   "J-105/1",
+   "W-framing"
+  ],
+  [
+   "part_of",
+   "J-105/2",
+   "J-105"
+  ],
+  [
+   "done_by",
+   "J-105/2",
+   "W-plumber"
+  ],
+  [
+   "comes_after",
+   "J-105/2",
+   "J-105/1"
+  ],
+  [
+   "part_of",
+   "J-105/3",
+   "J-105"
+  ],
+  [
+   "done_by",
+   "J-105/3",
+   "W-electrician"
+  ],
+  [
+   "comes_after",
+   "J-105/3",
+   "J-105/2"
+  ],
+  [
+   "part_of",
+   "J-105/4",
+   "J-105"
+  ],
+  [
+   "done_by",
+   "J-105/4",
+   "W-cabinet"
+  ],
+  [
+   "comes_after",
+   "J-105/4",
+   "J-105/3"
+  ],
+  [
+   "part_of",
+   "J-105/5",
+   "J-105"
+  ],
+  [
+   "done_by",
+   "J-105/5",
+   "W-cabinet"
+  ],
+  [
+   "comes_after",
+   "J-105/5",
+   "J-105/4"
+  ],
+  [
+   "part_of",
+   "J-105/6",
+   "J-105"
+  ],
+  [
+   "done_by",
+   "J-105/6",
+   "W-painter"
+  ],
+  [
+   "comes_after",
+   "J-105/6",
+   "J-105/5"
+  ],
+  [
+   "part_of",
+   "J-106/1",
+   "J-106"
+  ],
+  [
+   "done_by",
+   "J-106/1",
+   "W-plumber"
+  ],
+  [
+   "part_of",
+   "J-106/2",
+   "J-106"
+  ],
+  [
+   "done_by",
+   "J-106/2",
+   "W-tile"
+  ],
+  [
+   "comes_after",
+   "J-106/2",
+   "J-106/1"
+  ],
+  [
+   "part_of",
+   "J-106/3",
+   "J-106"
+  ],
+  [
+   "done_by",
+   "J-106/3",
+   "W-plumber"
+  ],
+  [
+   "comes_after",
+   "J-106/3",
+   "J-106/2"
+  ],
+  [
+   "part_of",
+   "J-106/4",
+   "J-106"
+  ],
+  [
+   "done_by",
+   "J-106/4",
+   "W-painter"
+  ],
+  [
+   "comes_after",
+   "J-106/4",
+   "J-106/3"
+  ],
+  [
+   "part_of",
+   "J-107/1",
+   "J-107"
+  ],
+  [
+   "done_by",
+   "J-107/1",
+   "W-framing"
+  ],
+  [
+   "part_of",
+   "J-107/2",
+   "J-107"
+  ],
+  [
+   "done_by",
+   "J-107/2",
+   "W-electrician"
+  ],
+  [
+   "comes_after",
+   "J-107/2",
+   "J-107/1"
+  ],
+  [
+   "part_of",
+   "J-107/3",
+   "J-107"
+  ],
+  [
+   "done_by",
+   "J-107/3",
+   "W-cabinet"
+  ],
+  [
+   "comes_after",
+   "J-107/3",
+   "J-107/2"
+  ],
+  [
+   "part_of",
+   "J-107/4",
+   "J-107"
+  ],
+  [
+   "done_by",
+   "J-107/4",
+   "W-cabinet"
+  ],
+  [
+   "comes_after",
+   "J-107/4",
+   "J-107/3"
+  ],
+  [
+   "part_of",
+   "J-107/5",
+   "J-107"
+  ],
+  [
+   "done_by",
+   "J-107/5",
+   "W-painter"
+  ],
+  [
+   "comes_after",
+   "J-107/5",
+   "J-107/4"
+  ],
+  [
+   "part_of",
+   "J-108/1",
+   "J-108"
+  ],
+  [
+   "done_by",
+   "J-108/1",
+   "W-framing"
+  ],
+  [
+   "part_of",
+   "J-108/2",
+   "J-108"
+  ],
+  [
+   "done_by",
+   "J-108/2",
+   "W-plumber"
+  ],
+  [
+   "comes_after",
+   "J-108/2",
+   "J-108/1"
+  ],
+  [
+   "part_of",
+   "J-108/3",
+   "J-108"
+  ],
+  [
+   "done_by",
+   "J-108/3",
+   "W-tile"
+  ],
+  [
+   "comes_after",
+   "J-108/3",
+   "J-108/2"
+  ],
+  [
+   "part_of",
+   "J-108/4",
+   "J-108"
+  ],
+  [
+   "done_by",
+   "J-108/4",
+   "W-plumber"
+  ],
+  [
+   "comes_after",
+   "J-108/4",
+   "J-108/3"
+  ],
+  [
+   "part_of",
+   "J-108/5",
+   "J-108"
+  ],
+  [
+   "done_by",
+   "J-108/5",
+   "W-painter"
+  ],
+  [
+   "comes_after",
+   "J-108/5",
+   "J-108/4"
+  ],
+  [
+   "ships",
+   "S-harrow",
+   "PO-2201"
+  ],
+  [
+   "needed_by",
+   "PO-2201",
+   "J-103/2"
+  ],
+  [
+   "ships",
+   "S-northgate",
+   "PO-2202"
+  ],
+  [
+   "needed_by",
+   "PO-2202",
+   "J-101/2"
+  ],
+  [
+   "ships",
+   "S-northgate",
+   "PO-2203"
+  ],
+  [
+   "needed_by",
+   "PO-2203",
+   "J-102/1"
+  ],
+  [
+   "ships",
+   "S-pell",
+   "PO-2204"
+  ],
+  [
+   "needed_by",
+   "PO-2204",
+   "J-105/2"
+  ],
+  [
+   "ships",
+   "S-corbin",
+   "PO-2205"
+  ],
+  [
+   "needed_by",
+   "PO-2205",
+   "J-107/1"
+  ],
+  [
+   "ships",
+   "S-stonebridge",
+   "PO-2206"
+  ],
+  [
+   "needed_by",
+   "PO-2206",
+   "J-103/3"
+  ],
+  [
+   "ships",
+   "S-wattline",
+   "PO-2207"
+  ],
+  [
+   "needed_by",
+   "PO-2207",
+   "J-105/3"
+  ],
+  [
+   "ships",
+   "S-terra",
+   "PO-2208"
+  ],
+  [
+   "needed_by",
+   "PO-2208",
+   "J-106/2"
+  ],
+  [
+   "ships",
+   "S-pell",
+   "PO-2209"
+  ],
+  [
+   "needed_by",
+   "PO-2209",
+   "J-102/2"
+  ],
+  [
+   "ships",
+   "S-wattline",
+   "PO-2210"
+  ],
+  [
+   "needed_by",
+   "PO-2210",
+   "J-107/2"
+  ],
+  [
+   "ships",
+   "S-harrow",
+   "PO-2211"
+  ],
+  [
+   "needed_by",
+   "PO-2211",
+   "J-105/4"
+  ],
+  [
+   "ships",
+   "S-corbin",
+   "PO-2212"
+  ],
+  [
+   "needed_by",
+   "PO-2212",
+   "J-108/1"
+  ],
+  [
+   "ships",
+   "S-pell",
+   "PO-2213"
+  ],
+  [
+   "needed_by",
+   "PO-2213",
+   "J-108/2"
+  ],
+  [
+   "ships",
+   "S-northgate",
+   "PO-2214"
+  ],
+  [
+   "needed_by",
+   "PO-2214",
+   "J-104/3"
+  ],
+  [
+   "ships",
+   "S-pell",
+   "PO-2215"
+  ],
+  [
+   "needed_by",
+   "PO-2215",
+   "J-106/3"
+  ],
+  [
+   "ships",
+   "S-terra",
+   "PO-2216"
+  ],
+  [
+   "needed_by",
+   "PO-2216",
+   "J-103/4"
+  ],
+  [
+   "ships",
+   "S-stonebridge",
+   "PO-2217"
+  ],
+  [
+   "needed_by",
+   "PO-2217",
+   "J-105/5"
+  ],
+  [
+   "ships",
+   "S-pell",
+   "PO-2218"
+  ],
+  [
+   "needed_by",
+   "PO-2218",
+   "J-104/4"
+  ],
+  [
+   "ships",
+   "S-terra",
+   "PO-2219"
+  ],
+  [
+   "needed_by",
+   "PO-2219",
+   "J-108/3"
+  ],
+  [
+   "ships",
+   "S-harrow",
+   "PO-2220"
+  ],
+  [
+   "needed_by",
+   "PO-2220",
+   "J-107/3"
+  ],
+  [
+   "ships",
+   "S-stonebridge",
+   "PO-2221"
+  ],
+  [
+   "needed_by",
+   "PO-2221",
+   "J-107/4"
+  ],
+  [
+   "ships",
+   "S-pell",
+   "PO-2222"
+  ],
+  [
+   "needed_by",
+   "PO-2222",
+   "J-108/4"
+  ],
+  [
+   "billed_after",
+   "I-01",
+   "J-101/1"
+  ],
+  [
+   "billed_after",
+   "I-02",
+   "J-101/3"
+  ],
+  [
+   "billed_after",
+   "I-03",
+   "J-102/1"
+  ],
+  [
+   "billed_after",
+   "I-04",
+   "J-102/3"
+  ],
+  [
+   "billed_after",
+   "I-05",
+   "J-103/2"
+  ],
+  [
+   "billed_after",
+   "I-06",
+   "J-103/5"
+  ],
+  [
+   "billed_after",
+   "I-07",
+   "J-104/2"
+  ],
+  [
+   "billed_after",
+   "I-08",
+   "J-104/5"
+  ],
+  [
+   "billed_after",
+   "I-09",
+   "J-105/3"
+  ],
+  [
+   "billed_after",
+   "I-10",
+   "J-105/4"
+  ],
+  [
+   "billed_after",
+   "I-11",
+   "J-105/6"
+  ],
+  [
+   "billed_after",
+   "I-12",
+   "J-106/2"
+  ],
+  [
+   "billed_after",
+   "I-13",
+   "J-106/4"
+  ],
+  [
+   "billed_after",
+   "I-14",
+   "J-107/2"
+  ],
+  [
+   "billed_after",
+   "I-15",
+   "J-107/3"
+  ],
+  [
+   "billed_after",
+   "I-16",
+   "J-107/5"
+  ],
+  [
+   "billed_after",
+   "I-17",
+   "J-108/2"
+  ],
+  [
+   "billed_after",
+   "I-18",
+   "J-108/3"
+  ],
+  [
+   "billed_after",
+   "I-19",
+   "J-108/5"
+  ],
+  [
+   "quoted_to",
+   "Q-309",
+   "C-ines-castellano"
+  ],
+  [
+   "buys_from",
+   "Q-309",
+   "S-harrow"
+  ],
+  [
+   "quoted_to",
+   "Q-310",
+   "C-linden-property"
+  ],
+  [
+   "buys_from",
+   "Q-310",
+   "S-northgate"
+  ],
+  [
+   "quoted_to",
+   "Q-311",
+   "C-ben-achterberg"
+  ],
+  [
+   "buys_from",
+   "Q-311",
+   "S-terra"
+  ],
+  [
+   "quoted_to",
+   "Q-312",
+   "C-dana-okafor"
+  ],
+  [
+   "buys_from",
+   "Q-312",
+   "S-northgate"
+  ]
+ ],
+ "report": {
+  "names": 114,
+  "exact": 15,
+  "rule": 97,
+  "person": 2,
+  "matches": [
+   {
+    "file": "job_board.csv",
+    "row": "J-104",
+    "raw": "Linden Property Group",
+    "id": "C-linden-property",
+    "name": "Linden Property Group",
+    "how": "exact",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Okafor kitchen, step 1",
+    "raw": "Okafor kitchen",
+    "id": "J-101",
+    "name": "Dana Okafor, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Okafor kitchen, step 2",
+    "raw": "Okafor kitchen",
+    "id": "J-101",
+    "name": "Dana Okafor, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Okafor kitchen, step 3",
+    "raw": "Okafor kitchen",
+    "id": "J-101",
+    "name": "Dana Okafor, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Marisol R. bath, step 1",
+    "raw": "Marisol R. bath",
+    "id": "J-102",
+    "name": "Marisol Reyes, primary bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Marisol R. bath, step 2",
+    "raw": "Marisol R. bath",
+    "id": "J-102",
+    "name": "Marisol Reyes, primary bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Marisol R. bath, step 3",
+    "raw": "Marisol R. bath",
+    "id": "J-102",
+    "name": "Marisol Reyes, primary bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Linden 4A, step 1",
+    "raw": "Linden 4A",
+    "id": "J-103",
+    "name": "Linden Property Group, Unit 4A kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Linden 4A, step 2",
+    "raw": "Linden 4A",
+    "id": "J-103",
+    "name": "Linden Property Group, Unit 4A kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Linden 4A, step 3",
+    "raw": "Linden 4A",
+    "id": "J-103",
+    "name": "Linden Property Group, Unit 4A kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Linden 4A, step 4",
+    "raw": "Linden 4A",
+    "id": "J-103",
+    "name": "Linden Property Group, Unit 4A kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Linden 4A, step 5",
+    "raw": "Linden 4A",
+    "id": "J-103",
+    "name": "Linden Property Group, Unit 4A kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Linden 2B, step 1",
+    "raw": "Linden 2B",
+    "id": "J-104",
+    "name": "Linden Property Group, Unit 2B bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Linden 2B, step 2",
+    "raw": "Linden 2B",
+    "id": "J-104",
+    "name": "Linden Property Group, Unit 2B bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Linden 2B, step 3",
+    "raw": "Linden 2B",
+    "id": "J-104",
+    "name": "Linden Property Group, Unit 2B bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Linden 2B, step 4",
+    "raw": "Linden 2B",
+    "id": "J-104",
+    "name": "Linden Property Group, Unit 2B bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Linden 2B, step 5",
+    "raw": "Linden 2B",
+    "id": "J-104",
+    "name": "Linden Property Group, Unit 2B bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Raman kitchen, step 1",
+    "raw": "Raman kitchen",
+    "id": "J-105",
+    "name": "Priya Raman, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Raman kitchen, step 2",
+    "raw": "Raman kitchen",
+    "id": "J-105",
+    "name": "Priya Raman, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Raman kitchen, step 3",
+    "raw": "Raman kitchen",
+    "id": "J-105",
+    "name": "Priya Raman, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Raman kitchen, step 4",
+    "raw": "Raman kitchen",
+    "id": "J-105",
+    "name": "Priya Raman, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Raman kitchen, step 5",
+    "raw": "Raman kitchen",
+    "id": "J-105",
+    "name": "Priya Raman, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Raman kitchen, step 6",
+    "raw": "Raman kitchen",
+    "id": "J-105",
+    "name": "Priya Raman, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Whitcomb bath, step 1",
+    "raw": "Whitcomb bath",
+    "id": "J-106",
+    "name": "Tom Whitcomb, hall bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Whitcomb bath, step 2",
+    "raw": "Whitcomb bath",
+    "id": "J-106",
+    "name": "Tom Whitcomb, hall bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Whitcomb bath, step 3",
+    "raw": "Whitcomb bath",
+    "id": "J-106",
+    "name": "Tom Whitcomb, hall bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Whitcomb bath, step 4",
+    "raw": "Whitcomb bath",
+    "id": "J-106",
+    "name": "Tom Whitcomb, hall bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Mateo R. kitchen, step 1",
+    "raw": "Mateo R. kitchen",
+    "id": "J-107",
+    "name": "Mateo Reyes, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Mateo R. kitchen, step 2",
+    "raw": "Mateo R. kitchen",
+    "id": "J-107",
+    "name": "Mateo Reyes, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Mateo R. kitchen, step 3",
+    "raw": "Mateo R. kitchen",
+    "id": "J-107",
+    "name": "Mateo Reyes, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Mateo R. kitchen, step 4",
+    "raw": "Mateo R. kitchen",
+    "id": "J-107",
+    "name": "Mateo Reyes, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Mateo R. kitchen, step 5",
+    "raw": "Mateo R. kitchen",
+    "id": "J-107",
+    "name": "Mateo Reyes, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Halloran laundry, step 1",
+    "raw": "Halloran laundry",
+    "id": "J-108",
+    "name": "June Halloran, laundry and bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Halloran laundry, step 2",
+    "raw": "Halloran laundry",
+    "id": "J-108",
+    "name": "June Halloran, laundry and bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Halloran laundry, step 3",
+    "raw": "Halloran laundry",
+    "id": "J-108",
+    "name": "June Halloran, laundry and bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Halloran laundry, step 4",
+    "raw": "Halloran laundry",
+    "id": "J-108",
+    "name": "June Halloran, laundry and bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "crew_calendar.csv",
+    "row": "Halloran laundry, step 5",
+    "raw": "Halloran laundry",
+    "id": "J-108",
+    "name": "June Halloran, laundry and bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2201",
+    "raw": "Harrow Cabinet Works",
+    "id": "S-harrow",
+    "name": "Harrow Cabinet Works",
+    "how": "exact",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2201",
+    "raw": "Linden 4A",
+    "id": "J-103",
+    "name": "Linden Property Group, Unit 4A kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2202",
+    "raw": "NORTHGATE TILE",
+    "id": "S-northgate",
+    "name": "Northgate Tile & Stone",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2202",
+    "raw": "Okafor kitchen",
+    "id": "J-101",
+    "name": "Dana Okafor, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2203",
+    "raw": "Northgate Tile & Stone",
+    "id": "S-northgate",
+    "name": "Northgate Tile & Stone",
+    "how": "exact",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2203",
+    "raw": "M Reyes",
+    "id": "J-102",
+    "name": "Marisol Reyes, primary bath",
+    "how": "person",
+    "why": "Two customers fit. Shower and floor tile is a step on Marisol's bath and not on Mateo's kitchen."
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2204",
+    "raw": "Pell Plumbing",
+    "id": "S-pell",
+    "name": "Pell Plumbing Supply",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2204",
+    "raw": "Raman kitchen",
+    "id": "J-105",
+    "name": "Priya Raman, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2205",
+    "raw": "Corbin Lumber",
+    "id": "S-corbin",
+    "name": "Corbin Lumber Co.",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2205",
+    "raw": "64 Quarry",
+    "id": "J-107",
+    "name": "Mateo Reyes, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2206",
+    "raw": "Stonebridge",
+    "id": "S-stonebridge",
+    "name": "Stonebridge Slab Co.",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2206",
+    "raw": "Linden 4A",
+    "id": "J-103",
+    "name": "Linden Property Group, Unit 4A kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2207",
+    "raw": "Wattline",
+    "id": "S-wattline",
+    "name": "Wattline Electric",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2207",
+    "raw": "Raman kitchen",
+    "id": "J-105",
+    "name": "Priya Raman, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2208",
+    "raw": "Terra Row Tile",
+    "id": "S-terra",
+    "name": "Terra Row Tile",
+    "how": "exact",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2208",
+    "raw": "Whitcomb bath",
+    "id": "J-106",
+    "name": "Tom Whitcomb, hall bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2209",
+    "raw": "Pell Supply",
+    "id": "S-pell",
+    "name": "Pell Plumbing Supply",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2209",
+    "raw": "418 Juniper",
+    "id": "J-102",
+    "name": "Marisol Reyes, primary bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2210",
+    "raw": "Wattline Elec.",
+    "id": "S-wattline",
+    "name": "Wattline Electric",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2210",
+    "raw": "Mateo Reyes",
+    "id": "J-107",
+    "name": "Mateo Reyes, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2211",
+    "raw": "HARROW CABINET",
+    "id": "S-harrow",
+    "name": "Harrow Cabinet Works",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2211",
+    "raw": "Raman kitchen",
+    "id": "J-105",
+    "name": "Priya Raman, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2212",
+    "raw": "CORBIN LUMBER CO",
+    "id": "S-corbin",
+    "name": "Corbin Lumber Co.",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2212",
+    "raw": "Halloran",
+    "id": "J-108",
+    "name": "June Halloran, laundry and bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2213",
+    "raw": "Pell Plumbing Supply",
+    "id": "S-pell",
+    "name": "Pell Plumbing Supply",
+    "how": "exact",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2213",
+    "raw": "Halloran",
+    "id": "J-108",
+    "name": "June Halloran, laundry and bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2214",
+    "raw": "Northgate",
+    "id": "S-northgate",
+    "name": "Northgate Tile & Stone",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2214",
+    "raw": "Linden 2B",
+    "id": "J-104",
+    "name": "Linden Property Group, Unit 2B bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2215",
+    "raw": "Pell Supply",
+    "id": "S-pell",
+    "name": "Pell Plumbing Supply",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2215",
+    "raw": "Whitcomb",
+    "id": "J-106",
+    "name": "Tom Whitcomb, hall bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2216",
+    "raw": "Terra Row",
+    "id": "S-terra",
+    "name": "Terra Row Tile",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2216",
+    "raw": "Linden 4A",
+    "id": "J-103",
+    "name": "Linden Property Group, Unit 4A kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2217",
+    "raw": "Stonebridge Slab Co",
+    "id": "S-stonebridge",
+    "name": "Stonebridge Slab Co.",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2217",
+    "raw": "Raman",
+    "id": "J-105",
+    "name": "Priya Raman, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2218",
+    "raw": "PELL PLUMBING SUPPLY",
+    "id": "S-pell",
+    "name": "Pell Plumbing Supply",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2218",
+    "raw": "Linden 2B",
+    "id": "J-104",
+    "name": "Linden Property Group, Unit 2B bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2219",
+    "raw": "Terra Row Tile",
+    "id": "S-terra",
+    "name": "Terra Row Tile",
+    "how": "exact",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2219",
+    "raw": "Halloran laundry",
+    "id": "J-108",
+    "name": "June Halloran, laundry and bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2220",
+    "raw": "Harrow Cabinets",
+    "id": "S-harrow",
+    "name": "Harrow Cabinet Works",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2220",
+    "raw": "M. Reyes",
+    "id": "J-107",
+    "name": "Mateo Reyes, kitchen",
+    "how": "person",
+    "why": "Two customers fit. Cabinets are a step on Mateo's kitchen and not on Marisol's bath."
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2221",
+    "raw": "Stonebridge Slab",
+    "id": "S-stonebridge",
+    "name": "Stonebridge Slab Co.",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2221",
+    "raw": "Mateo Reyes",
+    "id": "J-107",
+    "name": "Mateo Reyes, kitchen",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2222",
+    "raw": "Pell",
+    "id": "S-pell",
+    "name": "Pell Plumbing Supply",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "purchase_orders.csv",
+    "row": "PO-2222",
+    "raw": "Halloran",
+    "id": "J-108",
+    "name": "June Halloran, laundry and bath",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 2",
+    "raw": "Okafor, Dana",
+    "id": "C-dana-okafor",
+    "name": "Dana Okafor",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 3",
+    "raw": "Okafor, Dana",
+    "id": "C-dana-okafor",
+    "name": "Dana Okafor",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 4",
+    "raw": "Reyes, Marisol",
+    "id": "C-marisol-reyes",
+    "name": "Marisol Reyes",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 5",
+    "raw": "Reyes, Marisol",
+    "id": "C-marisol-reyes",
+    "name": "Marisol Reyes",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 6",
+    "raw": "Linden Property Grp",
+    "id": "C-linden-property",
+    "name": "Linden Property Group",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 7",
+    "raw": "Linden Property Grp",
+    "id": "C-linden-property",
+    "name": "Linden Property Group",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 8",
+    "raw": "LINDEN PROPERTY GROUP LLC",
+    "id": "C-linden-property",
+    "name": "Linden Property Group",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 9",
+    "raw": "LINDEN PROPERTY GROUP LLC",
+    "id": "C-linden-property",
+    "name": "Linden Property Group",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 10",
+    "raw": "Raman, Priya",
+    "id": "C-priya-raman",
+    "name": "Priya Raman",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 11",
+    "raw": "Raman, Priya",
+    "id": "C-priya-raman",
+    "name": "Priya Raman",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 12",
+    "raw": "Raman, Priya",
+    "id": "C-priya-raman",
+    "name": "Priya Raman",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 13",
+    "raw": "Whitcomb, T.",
+    "id": "C-tom-whitcomb",
+    "name": "Tom Whitcomb",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 14",
+    "raw": "Whitcomb, T.",
+    "id": "C-tom-whitcomb",
+    "name": "Tom Whitcomb",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 15",
+    "raw": "Reyes, Mateo",
+    "id": "C-mateo-reyes",
+    "name": "Mateo Reyes",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 16",
+    "raw": "Reyes, Mateo",
+    "id": "C-mateo-reyes",
+    "name": "Mateo Reyes",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 17",
+    "raw": "Reyes, Mateo",
+    "id": "C-mateo-reyes",
+    "name": "Mateo Reyes",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 18",
+    "raw": "Halloran, June",
+    "id": "C-june-halloran",
+    "name": "June Halloran",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 19",
+    "raw": "Halloran, June",
+    "id": "C-june-halloran",
+    "name": "June Halloran",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "invoices_to_send.csv",
+    "row": "line 20",
+    "raw": "Halloran, June",
+    "id": "C-june-halloran",
+    "name": "June Halloran",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "quotes.csv",
+    "row": "Q-301",
+    "raw": "Dana Okafor",
+    "id": "C-dana-okafor",
+    "name": "Dana Okafor",
+    "how": "exact",
+    "why": ""
+   },
+   {
+    "file": "quotes.csv",
+    "row": "Q-302",
+    "raw": "Marisol Reyes",
+    "id": "C-marisol-reyes",
+    "name": "Marisol Reyes",
+    "how": "exact",
+    "why": ""
+   },
+   {
+    "file": "quotes.csv",
+    "row": "Q-303",
+    "raw": "Linden Property Group",
+    "id": "C-linden-property",
+    "name": "Linden Property Group",
+    "how": "exact",
+    "why": ""
+   },
+   {
+    "file": "quotes.csv",
+    "row": "Q-304",
+    "raw": "Linden Property Group",
+    "id": "C-linden-property",
+    "name": "Linden Property Group",
+    "how": "exact",
+    "why": ""
+   },
+   {
+    "file": "quotes.csv",
+    "row": "Q-305",
+    "raw": "Priya Raman",
+    "id": "C-priya-raman",
+    "name": "Priya Raman",
+    "how": "exact",
+    "why": ""
+   },
+   {
+    "file": "quotes.csv",
+    "row": "Q-306",
+    "raw": "Tom Whitcomb",
+    "id": "C-tom-whitcomb",
+    "name": "Tom Whitcomb",
+    "how": "exact",
+    "why": ""
+   },
+   {
+    "file": "quotes.csv",
+    "row": "Q-307",
+    "raw": "Mateo Reyes",
+    "id": "C-mateo-reyes",
+    "name": "Mateo Reyes",
+    "how": "exact",
+    "why": ""
+   },
+   {
+    "file": "quotes.csv",
+    "row": "Q-308",
+    "raw": "June Halloran",
+    "id": "C-june-halloran",
+    "name": "June Halloran",
+    "how": "exact",
+    "why": ""
+   },
+   {
+    "file": "quotes.csv",
+    "row": "Q-309",
+    "raw": "Harrow Cabinet",
+    "id": "S-harrow",
+    "name": "Harrow Cabinet Works",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "quotes.csv",
+    "row": "Q-310",
+    "raw": "Linden Property",
+    "id": "C-linden-property",
+    "name": "Linden Property Group",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "quotes.csv",
+    "row": "Q-310",
+    "raw": "Northgate Tile",
+    "id": "S-northgate",
+    "name": "Northgate Tile & Stone",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "quotes.csv",
+    "row": "Q-311",
+    "raw": "Terra Row",
+    "id": "S-terra",
+    "name": "Terra Row Tile",
+    "how": "rule",
+    "why": ""
+   },
+   {
+    "file": "quotes.csv",
+    "row": "Q-312",
+    "raw": "Dana Okafor",
+    "id": "C-dana-okafor",
+    "name": "Dana Okafor",
+    "how": "exact",
+    "why": ""
+   },
+   {
+    "file": "quotes.csv",
+    "row": "Q-312",
+    "raw": "northgate tile",
+    "id": "S-northgate",
+    "name": "Northgate Tile & Stone",
+    "how": "rule",
+    "why": ""
+   }
+  ],
+  "conflicts": [
+   {
+    "thing": "J-105",
+    "what": "promised finish",
+    "used": "2027-02-23",
+    "used_from": "job_board.csv",
+    "other": "2027-02-19",
+    "other_from": "quotes.csv, Q-305",
+    "rule": "The job board wins, because date changes are made there."
+   }
+  ]
+ }
+}

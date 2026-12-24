@@ -1,0 +1,56 @@
+Job,Step no,Step,Crew,Start,Workdays
+WO-2041 Oak desks,1,Cut panels,Panel saw,2027-01-11,2
+WO-2041 Oak desks,2,Rout and drill,CNC router,2027-01-13,3
+WO-2041 Oak desks,3,Band edges,Edge bander,2027-01-18,2
+WO-2041 Oak desks,4,Assemble,Assembly bench 1,2027-01-20,2
+WO-2041 Oak desks,5,Pack,Packing,2027-01-22,1
+WO-2042 Bench frames,1,Weld frames,Weld cell,2027-01-11,3
+WO-2042 Bench frames,2,Powder coat,Powder coat line,2027-01-14,2
+WO-2042 Bench frames,3,Assemble,Assembly bench 2,2027-01-18,3
+WO-2042 Bench frames,4,Pack,Packing,2027-01-25,1
+WO-2043 Bookcases,1,Cut panels,Panel saw,2027-01-13,1
+WO-2043 Bookcases,2,Rout and drill,CNC router,2027-01-18,1
+WO-2043 Bookcases,3,Band edges,Edge bander,2027-01-20,1
+WO-2043 Bookcases,4,Assemble,Assembly bench 2,2027-01-21,2
+WO-2043 Bookcases,5,Pack,Packing,2027-01-26,1
+WO-2044 Meeting tables,1,Cut panels,Panel saw,2027-01-14,1
+WO-2044 Meeting tables,2,Rout and drill,CNC router,2027-01-19,2
+WO-2044 Meeting tables,3,Band edges,Edge bander,2027-01-21,2
+WO-2044 Meeting tables,4,Assemble,Assembly bench 1,2027-01-25,3
+WO-2044 Meeting tables,5,Pack,Packing,2027-01-28,1
+WO-2045 Locker stands,1,Weld frames,Weld cell,2027-01-14,3
+WO-2045 Locker stands,2,Powder coat,Powder coat line,2027-01-19,1
+WO-2045 Locker stands,3,Assemble,Assembly bench 2,2027-01-25,1
+WO-2045 Locker stands,4,Pack,Packing,2027-01-29,1
+WO-2046 Birch desks,1,Cut panels,Panel saw,2027-01-15,1
+WO-2046 Birch desks,2,Rout and drill,CNC router,2027-01-21,1
+WO-2046 Birch desks,3,Band edges,Edge bander,2027-01-25,1
+WO-2046 Birch desks,4,Assemble,Assembly bench 2,2027-01-26,3
+WO-2046 Birch desks,5,Pack,Packing,2027-02-01,1
+WO-2047 Shelf units,1,Cut panels,Panel saw,2027-01-18,2
+WO-2047 Shelf units,2,Rout and drill,CNC router,2027-01-22,1
+WO-2047 Shelf units,3,Band edges,Edge bander,2027-01-26,2
+WO-2047 Shelf units,4,Assemble,Assembly bench 1,2027-01-28,2
+WO-2047 Shelf units,5,Pack,Packing,2027-02-02,1
+WO-2048 Stool frames,1,Weld frames,Weld cell,2027-01-19,4
+WO-2048 Stool frames,2,Powder coat,Powder coat line,2027-01-25,1
+WO-2048 Stool frames,3,Assemble,Assembly bench 2,2027-01-29,3
+WO-2048 Stool frames,4,Pack,Packing,2027-02-03,1
+WO-2049 Reception desk,1,Cut panels,Panel saw,2027-01-20,2
+WO-2049 Reception desk,2,Rout and drill,CNC router,2027-01-25,1
+WO-2049 Reception desk,3,Band edges,Edge bander,2027-01-28,2
+WO-2049 Reception desk,4,Assemble,Assembly bench 1,2027-02-01,3
+WO-2049 Reception desk,5,Pack,Packing,2027-02-04,1
+WO-2050 Table legs,1,Weld frames,Weld cell,2027-01-25,4
+WO-2050 Table legs,2,Powder coat,Powder coat line,2027-01-29,1
+WO-2050 Table legs,3,Assemble,Assembly bench 2,2027-02-03,1
+WO-2050 Table legs,4,Pack,Packing,2027-02-05,1
+WO-2051 Lab benches,1,Cut panels,Panel saw,2027-01-22,1
+WO-2051 Lab benches,2,Rout and drill,CNC router,2027-01-26,1
+WO-2051 Lab benches,3,Band edges,Edge bander,2027-02-01,1
+WO-2051 Lab benches,4,Assemble,Assembly bench 1,2027-02-04,3
+WO-2051 Lab benches,5,Pack,Packing,2027-02-09,1
+WO-2052 Coat racks,1,Weld frames,Weld cell,2027-01-29,2
+WO-2052 Coat racks,2,Powder coat,Powder coat line,2027-02-02,1
+WO-2052 Coat racks,3,Assemble,Assembly bench 2,2027-02-04,2
+WO-2052 Coat racks,4,Pack,Packing,2027-02-10,1

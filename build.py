@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""Puts everything into one file. artifact.html is for claude.ai. docs/index.html is for a public host: it adds a rule
+that forbids the page to contact any server, so nothing people load can leave their browser."""
+import base64, json, os
+HERE = os.path.dirname(os.path.abspath(__file__))
+def read(n):
+    with open(os.path.join(HERE, n), encoding="utf-8") as h:
+        return h.read()
+with open(os.path.join(HERE, "font.woff2"), "rb") as h:
+    font = base64.b64encode(h.read()).decode()
+def sample(name, event):
+    answers = json.loads(read("sample/%s/answers.json" % name)) if name == "remodeler" else {}
+    return {"tables": {k: read("sample/%s/%s.csv" % (name, k)) for k in ("jobs", "steps", "orders", "suppliers", "crews")}, "answers": answers, "ev": event}
+# Each example opens in the middle of a real question.
+samples = {"factory": sample("factory", {"orders": ["PO-7104"], "main": "PO-7104", "days": 5}), "remodeler": sample("remodeler", {"orders": ["PO-2202"], "main": "PO-2202", "days": 5})}
+page = read("page.template.html")
+for mark, text in (("/*ENGINE*/", read("engine.js")), ("/*LOAD*/", read("load.js")), ("/*CSS*/", read("app.css")), ("/*APP*/", read("app.js")), ("/*SAMPLE*/", json.dumps(samples, ensure_ascii=False).replace("</", "<\\/")),
+                   ("/*FONT*/", '@font-face{font-family:"Inter Variable";font-weight:100 900;font-display:swap;src:url(data:font/woff2;base64,%s) format("woff2")}' % font)):
+    assert page.count(mark) == 1, mark
+    page = page.replace(mark, text)
+rule = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; font-src data:; img-src data:; form-action \'none\'; base-uri \'none\'">\n'
+os.makedirs(os.path.join(HERE, "docs"), exist_ok=True)
+for name, text in (("artifact.html", page.replace("<!--CSP-->", "")), ("docs/index.html", page.replace("<!--CSP-->", rule))):
+    with open(os.path.join(HERE, name), "w", encoding="utf-8") as h:
+        h.write(text)
+print("%d KB" % (len(page.encode()) // 1024))

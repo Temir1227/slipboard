@@ -1,0 +1,28 @@
+Order,Supplier,Job,Step no,Due,Item,Cost
+PO-7101,Pinecrest Hardware,WO-2041 Oak desks,4,2027-01-15,"Hinges, bolts, feet for 60",420
+PO-7102,Vale Coatings,WO-2042 Bench frames,2,2027-01-11,"Powder, graphite for 40",200
+PO-7103,Alder Panel Co,WO-2043 Bookcases,1,2027-01-11,Plywood sheets for 80,2400
+PO-7104,Trimline Edging,WO-2043 Bookcases,3,2027-01-19,Edge tape for 80,320
+PO-7105,Boxwell Packaging,WO-2043 Bookcases,5,2027-01-21,Cartons for 80,240
+PO-7106,Quarry Board Supply,WO-2044 Meeting tables,1,2027-01-11,Plywood sheets for 24,720
+PO-7107,Trimline Edging,WO-2044 Meeting tables,3,2027-01-20,Edge tape for 24,96
+PO-7108,Kestrel Steel,WO-2045 Locker stands,1,2027-01-12,Steel tube for 90,2340
+PO-7109,Pinecrest Hardware,WO-2045 Locker stands,3,2027-01-22,"Hinges, bolts, feet for 90",630
+PO-7110,Boxwell Packaging,WO-2045 Locker stands,4,2027-01-27,Cartons for 90,270
+PO-7111,Quarry Board Supply,WO-2046 Birch desks,1,2027-01-12,Plywood sheets for 50,1500
+PO-7112,Trimline Edging,WO-2046 Birch desks,3,2027-01-22,Edge tape for 50,200
+PO-7113,Pinecrest Hardware,WO-2046 Birch desks,4,2027-01-21,"Hinges, bolts, feet for 50",350
+PO-7114,Boxwell Packaging,WO-2046 Birch desks,5,2027-01-27,Cartons for 50,150
+PO-7115,Alder Panel Co,WO-2047 Shelf units,1,2027-01-14,Plywood sheets for 120,3600
+PO-7116,Trimline Edging,WO-2047 Shelf units,3,2027-01-22,Edge tape for 120,480
+PO-7117,Pinecrest Hardware,WO-2047 Shelf units,4,2027-01-25,"Hinges, bolts, feet for 120",840
+PO-7118,Boxwell Packaging,WO-2047 Shelf units,5,2027-01-29,Cartons for 120,360
+PO-7119,Kestrel Steel,WO-2048 Stool frames,1,2027-01-14,Steel tube for 150,3900
+PO-7120,Vale Coatings,WO-2048 Stool frames,2,2027-01-22,"Powder, graphite for 150",750
+PO-7121,Alder Panel Co,WO-2049 Reception desk,1,2027-01-19,Plywood sheets for 6,180
+PO-7122,Boxwell Packaging,WO-2049 Reception desk,5,2027-02-02,Cartons for 6,18
+PO-7123,Kestrel Steel,WO-2050 Table legs,1,2027-01-22,Steel tube for 200,5200
+PO-7124,Pinecrest Hardware,WO-2050 Table legs,3,2027-02-02,"Hinges, bolts, feet for 200",1400
+PO-7125,Alder Panel Co,WO-2051 Lab benches,1,2027-01-21,Plywood sheets for 30,900
+PO-7126,Trimline Edging,WO-2051 Lab benches,3,2027-01-28,Edge tape for 30,120
+PO-7127,Kestrel Steel,WO-2052 Coat racks,1,2027-01-27,Steel tube for 75,1950
