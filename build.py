@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Puts everything into one file. artifact.html is for claude.ai. docs/index.html is for a public host: it adds a rule
-that forbids the page to contact any server, so nothing people load can leave their browser."""
-import base64, json, os
+that lets the page load scripts from its own address only, and contact nothing else. The one script it loads is the
+model, model.js, when someone opens Check my notes."""
+import base64, json, os, shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 def read(n):
     with open(os.path.join(HERE, n), encoding="utf-8") as h:
@@ -16,14 +17,17 @@ def sample(name, event):
 samples = {"factory": sample("factory", {"orders": ["PO-7104"], "main": "PO-7104", "days": 5}), "remodeler": sample("remodeler", {"orders": ["PO-2202"], "main": "PO-2202", "days": 5})}
 # To rename the tool, change this one line.
 NAME = "Argus"
-page = read("page.template.html").replace("{{NAME}}", NAME)
+# The name of the small model that reads notes. Empty means the page just says "a small model".
+MODEL = ""
+page = read("page.template.html").replace("{{NAME}}", NAME).replace("{{MODEL}}", MODEL)
 for mark, text in (("/*ENGINE*/", read("engine.js")), ("/*LOAD*/", read("load.js")), ("/*CSS*/", read("app.css")), ("/*APP*/", read("app.js")), ("/*STAGE*/", read("map3d.js")), ("/*NOTES*/", read("notes.js")), ("/*SAMPLE*/", json.dumps(samples, ensure_ascii=False).replace("</", "<\\/")),
                    ("/*FONT*/", face("Inter Variable", "font.woff2", "100 900") + face("Oxanium", "font2.woff2", "200 800"))):
     assert page.count(mark) == 1, mark
     page = page.replace(mark, text)
-rule = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; font-src data:; img-src data:; form-action \'none\'; base-uri \'none\'">\n'
+rule = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' \'self\'; style-src \'unsafe-inline\'; font-src data:; img-src data:; form-action \'none\'; base-uri \'none\'">\n'
 os.makedirs(os.path.join(HERE, "docs"), exist_ok=True)
 for name, text in (("artifact.html", page.replace("<!--CSP-->", "")), ("docs/index.html", page.replace("<!--CSP-->", rule))):
     with open(os.path.join(HERE, name), "w", encoding="utf-8") as h:
         h.write(text)
+shutil.copy(os.path.join(HERE, "model.js"), os.path.join(HERE, "docs", "model.js"))
 print("%d KB" % (len(page.encode()) // 1024))

@@ -6,7 +6,7 @@ Say what happened: a delivery is late, a machine is down, a step takes longer. A
 
 Try it: https://temir1227.github.io/slipboard/ (it was called Slipboard before, and the address stayed)
 
-It runs in the browser. There is no server and no AI in it: the dates come from fixed rules, and the same input always gives the same answer. The public page is blocked from contacting any server, so nothing you load leaves your browser.
+It runs in the browser. There is no server. The dates and plans come from fixed rules, and the same input always gives the same answer. One part uses a small model, which helps read loosely worded notes. It also runs in the browser. The public page may load scripts from its own address only and is blocked from contacting anything else, so your work and notes stay with you.
 
 Both examples, a furniture factory and a kitchen remodeler, are made up.
 
@@ -14,7 +14,7 @@ Both examples, a furniture factory and a kitchen remodeler, are made up.
 - **How it works**: a tour in four steps. It opens the first time, and it uses a copy of the example, so it never changes your work.
 - **Map**: suppliers, machines and jobs in 3D. A problem spreads over it from where it starts. Red is late, gold has moved. There is a flat version too.
 - **Find a way to catch up**: the page shows its search one step at a time, with the real numbers from each step.
-- **Check my notes**: after a save, paste shift notes, emails or work instructions. It marks the lines that still state the old date, machine or supplier. It can miss lines, and it does not read words like Wednesday.
+- **Check my notes**: after a save, paste shift notes, emails or work instructions. It marks the lines that still state the old date, machine or supplier. When a line does not name the step in its own words ("boxes go out Feb 1"), the small model works out which step it is, and its answer counts only if that step really had that date. It can miss lines. A weekday alone is read as the next one and is never called certain.
 - **Schedule**: every step on a board, by job or by machine, with deliveries and promised dates.
 - **Lists**: tables of jobs, steps, orders, suppliers and machines. Add, edit and delete. A change that breaks the schedule is refused with the reason.
 - **More**: compare plans, load and save files, and a history with a way back.
@@ -27,6 +27,7 @@ A step starts when its material has landed, the step before it is done, and its 
 | `engine.js` | dates, reasons, fixes, saving a new schedule |
 | `load.js` | reads and checks tables, and writes them |
 | `notes.js` | finds lines in notes that still state the old plan |
+| `model.js` | the small model, 4.9 MB, loaded only when Check my notes opens |
 | `map3d.js` | draws the 3D map on a plain canvas, with no library |
 | `app.js`, `app.css`, `page.template.html` | the page |
 | `build.py` | puts it all in one file, `docs/index.html` |
@@ -48,4 +49,4 @@ The tests compare 6,397 cases with a second, separate day-by-day program in Pyth
 - It has not been used on a real floor or a real contractor's schedule yet.
 - The rule behind it was tested on 337,886 real flights that followed a late plane. It found 74% of the late ones, and 90% of its warnings were right. It beat a simpler model by 3.5 points. The mark set in advance was 10, so that test was missed.
 
-The fonts are Inter and Oxanium, under the SIL Open Font License (`FONT_LICENSE.txt`).
+The fonts are Inter and Oxanium, under the SIL Open Font License (`FONT_LICENSE.txt`). The word vectors inside the small model come from potion-base-8M by MinishLab, under the MIT license (`MODEL_LICENSE.txt`).

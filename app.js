@@ -211,7 +211,7 @@ function wrong(){
 // The overview. It opens by itself the first time, and from the question mark after that.
 let tour=null,tourBack=null,first=false,wipe=false;
 function help(){
-  $('dlg').innerHTML=`<form method="dialog" class="help"><p class="eye">${MARK}</p><h2>One thing goes wrong.<br>See everything it touches.</h2><p>A late delivery holds up a machine. The machine holds up a job. Then the next one. ${NAME} follows that chain for you and looks for a cheap way out.</p><ol class="three"><li><b>Say what went wrong</b><span>A late delivery, a broken machine, a slow step.</span></li><li><b>See what it hits</b><span>The map shows which jobs will be late.</span></li><li><b>Get a plan</b><span>It tries the possible fixes and shows the best it found.</span></li></ol><p class="key"><span><i class="k0"></i>On time</span><span><i class="k1"></i>Moved, still on time</span><span><i class="k2"></i>Late</span></p><div class="row"><button type="button" class="b go grow mid" data-do="tour">Show me, in 4 steps</button><button class="b">${first?'Skip':'Close'}</button></div><p class="small soft">It follows fixed rules. There is no AI in it. The examples are made up, and your own work stays in this browser.</p></form>`;
+  $('dlg').innerHTML=`<form method="dialog" class="help"><p class="eye">${MARK}</p><h2>One thing goes wrong.<br>See everything it touches.</h2><p>A late delivery holds up a machine. The machine holds up a job. Then the next one. ${NAME} follows that chain for you and looks for a cheap way out.</p><ol class="three"><li><b>Say what went wrong</b><span>A late delivery, a broken machine, a slow step.</span></li><li><b>See what it hits</b><span>The map shows which jobs will be late.</span></li><li><b>Get a plan</b><span>It tries the possible fixes and shows the best it found.</span></li></ol><p class="key"><span><i class="k0"></i>On time</span><span><i class="k1"></i>Moved, still on time</span><span><i class="k2"></i>Late</span></p><div class="row"><button type="button" class="b go grow mid" data-do="tour">Show me, in 4 steps</button><button class="b">${first?'Skip':'Close'}</button></div><p class="small soft">The schedule follows fixed rules. A small model${MODEL&&` named ${MODEL}`} helps read your notes. Both run in your browser, and your own work stays there. The examples are made up.</p></form>`;
   $('dlg').showModal();
 }
 const LEGS=[
@@ -250,7 +250,7 @@ function sWhat(){
 const folds={own:false,why:false};
 // The search, shown one step at a time. Every line is something the engine really did, with its own numbers.
 function sRun(){
-  return`<section class="win pad run" aria-live="polite"><h3>${run.done?'How it got there':'Working through it'}</h3><ol>${run.steps.slice(0,run.n).map((s,i)=>`<li class="${!run.done&&i===run.n-1?'at':'ok'}"><b>${esc(s.t)}</b><span class="small soft">${esc(s.more)}</span></li>`).join('')}</ol>${run.done?`<p class="win-line ${run.good?'':'meh'}">${esc(run.line)}</p><p class="small soft">Fixed rules, no AI. The same problem always gets the same answer.</p>`:''}</section>`;
+  return`<section class="win pad run" aria-live="polite"><h3>${run.done?'How it got there':'Working through it'}</h3><ol>${run.steps.slice(0,run.n).map((s,i)=>`<li class="${!run.done&&i===run.n-1?'at':'ok'}"><b>${esc(s.t)}</b><span class="small soft">${esc(s.more)}</span></li>`).join('')}</ol>${run.done?`<p class="win-line ${run.good?'':'meh'}">${esc(run.line)}</p><p class="small soft">Fixed rules. The same problem always gets the same answer.</p>`:''}</section>`;
 }
 function solve(){
   W.fixes=[];doneMsg='';prep();const e=W.ev,b=R,D=M.data.things,mv=D.step.filter(s=>moved(s.id)),J=word.job.toLowerCase(),first=M.fixes(e,[],b),p=M.plan(e,1500),t=p.result.total;
@@ -284,18 +284,27 @@ function sItem(){
 function sDone(){return`<section><h2>Saved. Now do these</h2><ul class="list">${done.todo.map(x=>`<li><span>${esc(x)}</span></li>`).join('')||'<li class="soft">Nothing else to do.</li>'}</ul></section>${done.say.length?`<section><h3>Messages you can send</h3>${done.say.map(([w,m],i)=>`<div class="card pad" style="display:grid;gap:8px"><b>${esc(w)}</b><p>${esc(m)}</p><div><button class="b tiny" data-say="${i}">Copy</button></div></div>`).join('')}</section>`:''}<section><h3>Do your notes still say the old plan?</h3><p class="small soft">Paste shift notes, emails or work instructions. ${NAME} marks the lines this change made wrong.</p><div><button class="b" data-do="notes">Check my notes</button></div></section><div><button class="b" data-do="finished">Done</button></div>`}
 // Lines in someone's own notes that still state the old plan. It opens after a save, and from History.
 let nb=null;
+// The model that helps read them is a big file, so it loads only when this opens. Without it the rules still work.
+let reader=null,readerJob=null;
+function loadReader(){
+  if(reader||readerJob)return readerJob||Promise.resolve();
+  return readerJob=new Promise(ok=>{const s=document.createElement('script'),end=()=>{clearTimeout(late);reader=globalThis.NoteReader||null;if(!reader){readerJob=null;s.remove()}readerLine();ok()},late=setTimeout(end,25000);s.src='model.js';s.onload=s.onerror=end;document.head.append(s)});
+}
+const readerLine=()=>{if($('nreader'))$('nreader').textContent=reader?`${MODEL||'The model'} is ready. ${MODEL?'It is a small model that':'It'} helps read loosely worded lines. It runs in your browser, and your notes stay there.`:readerJob?`Loading ${MODEL?MODEL+', ':''}the small model that helps read your notes. About 3 MB, once.`:(MODEL||'The model')+' did not load, so only the fixed rules read your notes. Your notes stay in your browser.'};
 function notes(before,after){
   nb={before,after,said:[]};const ex=all.cur!=='mine';
-  $('dlg').innerHTML=`<form method="dialog" class="notes"><h2>Check my notes</h2><p>Paste shift notes, emails or work instructions. The lines that still state the old plan come out below.</p><label>Your notes<textarea id="ntext" maxlength="100000" spellcheck="false" style="white-space:pre-wrap;height:150px"></textarea></label><div class="row"><button type="button" class="b go" data-do="notecheck">Check them</button>${ex?'<button type="button" class="b" data-do="noteex">Fill in example notes</button>':''}<button class="b">Close</button></div><div id="nout" role="status"></div><label>Dates like 1/12 are<select id="ndates"><option value="mdy">Month first</option><option value="dmy" ${W.rawDates==='dmy'?'selected':''}>Day first</option></select></label><p class="small soft">It can miss lines, so still read the important ones. It reads dates, not words like Wednesday or tomorrow. Your notes stay on this page and are not saved.</p></form>`;
-  $('dlg').showModal();$('ntext').focus();
+  $('dlg').innerHTML=`<form method="dialog" class="notes"><h2>Check my notes</h2><p>Paste shift notes, emails or work instructions. The lines that still state the old plan come out below.</p><label>Your notes<textarea id="ntext" maxlength="100000" spellcheck="false" style="white-space:pre-wrap;height:150px"></textarea></label><div class="row"><button type="button" class="b go" data-do="notecheck">Check them</button>${ex?'<button type="button" class="b" data-do="noteex">Fill in example notes</button>':''}<button class="b">Close</button></div><p id="nreader" class="small soft" role="status"></p><div id="nout" role="status"></div><label>Dates like 1/12 are<select id="ndates"><option value="mdy">Month first</option><option value="dmy" ${W.rawDates==='dmy'?'selected':''}>Day first</option></select></label><p class="small soft">It can miss lines, so still read the important ones. A weekday such as Thursday counts as the next one, so check those lines yourself. It does not read “tomorrow” or “next week”. Your notes are not saved.</p></form>`;
+  $('dlg').showModal();loadReader();readerLine();$('ntext').focus();
 }
 const noteSays=f=>{const A=nb.after.things,B=nb.before.things,j=B.job.find(x=>x.id===f.job)?.name||'',s=B.step.find(x=>x.id===f.step)?.name,x=j+(s?`, ${s}`:f.order?`, order ${f.order}`:'');
   if(f.kind==='late')return[x,`promised ${day(f.old)}`,`done ${day(f.now)}`];
   if(f.kind==='date')return[x,`${{start:'starts',end:'ends',due:'lands'}[f.what]} ${day(f.old)}`,day(f.now)];
   return[x,f.old,f.now]};
-function noteCheck(){
-  const t=$('ntext').value;if(!t.trim()){$('nout').innerHTML='<p class="soft">Paste something first.</p>';return}
-  const l=checkNotes(nb.before,nb.after,t,{dates:$('ndates').value}),group=(h,g,c)=>g.length?`<section><h3>${h}</h3><ul class="found">${g.map(f=>{const[x,o,n]=noteSays(f);return`<li class="${c}"><p>${esc(f.text.length>300?f.text.slice(0,300)+'…':f.text)}</p><span class="small soft">Line ${f.line}. ${esc(x)}</span><span><s>${esc(o)}</s> <b>${esc(n)}</b></span></li>`}).join('')}</ul></section>`:'',sure=l.filter(f=>f.sure),ask=l.filter(f=>!f.sure);
+async function noteCheck(){
+  const mine=nb;if(!$('ntext').value.trim()){$('nout').innerHTML='<p class="soft">Paste something first.</p>';return}
+  if(!reader&&readerJob){$('nout').innerHTML=`<p class="soft">One moment. ${MODEL||'The model'} is still loading.</p>`;await readerJob;if(nb!==mine||!$('ntext'))return}
+  const t=$('ntext').value;
+  const l=checkNotes(nb.before,nb.after,t,{dates:$('ndates').value,...(reader&&{reader})}),group=(h,g,c)=>g.length?`<section><h3>${h}</h3><ul class="found">${g.map(f=>{const[x,o,n]=noteSays(f);return`<li class="${c}"><p>${esc(f.text.length>300?f.text.slice(0,300)+'…':f.text)}</p><span class="small soft">Line ${f.line}. ${esc(x)}${f.by?`. <b class="by">Read by ${MODEL||'the model'}</b>`:''}</span><span><s>${esc(o)}</s> <b>${esc(n)}</b></span></li>`}).join('')}</ul></section>`:'',sure=l.filter(f=>f.sure),ask=l.filter(f=>!f.sure);
   nb.said=l.map(f=>{const[x,o,n]=noteSays(f);return`${f.sure?'':'Check: '}"${f.text}"\n  ${x}: ${o} is now ${n}`});
   $('nout').innerHTML=l.length?group(`${pl(sure.length,'line')} out of date`,sure,'late')+group('Check these too',ask,'mv')+'<div><button type="button" class="b" data-do="notecopy">Copy this list</button></div>':'<p class="good">No old dates, machines or suppliers found in these notes.</p>';
   $('nout').scrollIntoView({block:'nearest'});
@@ -304,6 +313,7 @@ function noteCheck(){
 function noteExample(){
   const B=nb.before.things,A=nb.after.things,name=(k,id)=>B[k].find(x=>x.id===id).name,mv=B.step.filter(s=>{const n=A.step.find(x=>x.id===s.id);return n&&n.start!==s.start}),same=B.step.find(s=>s.start>=nb.before.today&&A.step.find(x=>x.id===s.id)?.start===s.start),o=B.order.find(x=>{const n=A.order.find(y=>y.id===x.id);return n&&n.due!==x.due}),l=['Shift notes, made up'];
   for(const s of mv.filter((s,i)=>mv.findIndex(x=>x.job===s.job)===i).slice(0,3))l.push(`${name('job',s.job)}: ${s.name} starts ${day(s.start)} on ${name('crew',s.crew)}`);
+  const pk=mv.find(s=>/^pack/i.test(s.name)&&!l.some(x=>x.includes(name('job',s.job))));if(pk)l.push(`${name('job',pk.job)}: boxes go out ${day(pk.start)}`);
   if(o)l.push(`${o.id} lands ${day(o.due)}`);if(same)l.push(`${name('job',same.job)}: ${same.name} starts ${day(same.start)}`);l.push('Order more gloves');
   $('ntext').value=l.join('\n');noteCheck();
 }

@@ -1,11 +1,12 @@
 // Uses the app in a browser the way a person would. node tests/page.check.js <path to playwright> <path to chrome> [folder for pictures]
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const { chromium } = require(process.argv[2]), pics = process.argv[4];
-const url = 'file://' + path.join(__dirname, '../docs/index.html'), csv = n => fs.readFileSync(path.join(__dirname, '../sample/remodeler', n + '.csv'), 'utf8');
+let url; const csv = n => fs.readFileSync(path.join(__dirname, '../sample/remodeler', n + '.csv'), 'utf8');
 const K = ['jobs', 'steps', 'orders', 'suppliers', 'crews'];
 // On a phone three of the views sit behind More.
 const go = async (p, v) => { if (await p.locator('#side').isVisible()) await p.click('[data-do=shut]'); if (!await p.locator(`#rail [data-view=${v}]`).count()) { await p.click('#rail [data-view=more]'); await p.click(`#main [data-view=${v}]`); } else await p.click(`#rail [data-view=${v}]`); };
 const wrong = async (p, kind, pick) => { await p.click('[data-do=wrong]'); await p.click(`[data-ask=${kind}]`); if (pick) await p.selectOption('#askwhat', { label: pick }); await p.click('[data-do=ask]'); };
+const asked = new Set();
 const flows = {
   // Fix a late delivery on the floor, save it, tick off a delivery, take it all back.
   async work(p, t) {
@@ -14,11 +15,13 @@ const flows = {
     await p.click('#foot [data-do=commit]');
     assert.match(await t('#body'), /Saved. Now do these/); assert.match(await t('#say'), /Saved.*to do now/);
     // The notes that the saved plan made wrong. Text from outside is shown as text.
-    await p.click('#body [data-do=notes]'); await p.click('[data-do=notecheck]'); assert.match(await t('#nout'), /Paste something/); await p.click('[data-do=noteex]'); assert.match(await t('#nout'), /[1-9] lines? out of date.*starts Jan/); assert.doesNotMatch(await t('#nout'), /gloves|undefined|null/);
+    asked.add(p); await p.click('#body [data-do=notes]'); await p.click('[data-do=notecheck]'); assert.match(await t('#nout'), /Paste something/); await p.waitForFunction(() => /is ready/.test(document.getElementById('nreader').textContent)); await p.click('[data-do=noteex]'); await p.waitForFunction(() => /out of date/.test(document.getElementById('nout').innerText)); assert.match(await t('#nout'), /boxes go out.*Read by the model/); assert.match(await t('#nout'), /[1-9] lines? out of date.*starts Jan/); assert.doesNotMatch(await t('#nout'), /gloves|undefined|null/);
     await p.fill('#ntext', '<img src=x onerror=alert(1)> PO-7104 lands Jan 19\nPO-7101 lands Jan 15'); await p.click('[data-do=notecheck]'); assert.match(await t('#nout'), /1 line out of date.*<img src=x.*Jan 19 Jan 26/); assert.equal(await p.locator('#nout img').count(), 0); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false); if (pics) await p.screenshot({ path: `${pics}/notes-${await p.evaluate(() => innerWidth)}.jpg`, type: 'jpeg', quality: 80 });
     await p.fill('#ntext', 'Order more gloves'); await p.click('[data-do=notecheck]'); assert.match(await t('#nout'), /No old dates/); await p.click('.notes .b:text-is("Close")');
     await p.click('#body [data-do=finished]'); assert.match(await t('#say'), /1 job already planned late/); await p.click('#hero [data-open=what]'); await p.locator('[data-got]').first().click(); await p.locator('#body [data-try]').first().click(); await p.click('#hero [data-do=drop]');
-    await p.reload(); await go(p, 'log'); assert.equal(await p.locator('[data-back]').count(), 2); await p.click('[data-notes]'); await p.fill('#ntext', 'PO-7104 lands Jan 19'); await p.click('[data-do=notecheck]'); assert.match(await t('#nout'), /1 line out of date/); await p.click('.notes .b:text-is("Close")');
+    await p.reload(); await go(p, 'log'); assert.equal(await p.locator('[data-back]').count(), 2); 
+    // When the model can't load, the rules still answer and the page says so.
+    await p.route('**/model.js', r => r.abort()); await p.click('[data-notes]'); await p.waitForFunction(() => /did not load/.test(document.getElementById('nreader').textContent)); await p.fill('#ntext', 'PO-7104 lands Jan 19'); await p.click('[data-do=notecheck]'); assert.match(await t('#nout'), /1 line out of date/); await p.click('.notes .b:text-is("Close")');
     await p.click('#undo'); await p.click('#undo'); assert.equal(await p.locator('#undo').isVisible(), false);
     await go(p, 'board'); assert.match(await t('#banner'), /Everything is on time 12 jobs/);
     await go(p, 'ideas'); assert.equal(await p.locator('[data-idea]').count(), 2); await p.click('[data-idea="1"]'); assert.match(await t('#say'), /1 job late/);
@@ -99,14 +102,17 @@ const flows = {
   },
 };
 (async () => {
+  // The page is served the way the public host does it, because its content rule depends on the address.
+  const docs = path.join(__dirname, '../docs'), web = require('node:http').createServer((q, r) => { const f = q.url.split('?')[0] === '/model.js' ? 'model.js' : 'index.html'; r.setHeader('content-type', f.endsWith('js') ? 'text/javascript' : 'text/html'); fs.createReadStream(path.join(docs, f)).pipe(r); });
+  await new Promise(ok => web.listen(0, '127.0.0.1', ok)); url = `http://127.0.0.1:${web.address().port}/`;
   const b = await chromium.launch({ executablePath: process.argv[3] });
   const run = async (name, width, height, colorScheme) => {
     const p = await (await b.newContext({ viewport: { width, height }, colorScheme, acceptDownloads: true })).newPage(), wrong = [];
-    p.setDefaultTimeout(8000); p.on('pageerror', e => wrong.push(e.message)); p.on('console', m => m.type() === 'error' && wrong.push(m.text())); p.on('request', r => /^(http|ws)/.test(r.url()) && wrong.push(r.url()));
+    p.setDefaultTimeout(8000); p.on('pageerror', e => wrong.push(e.message)); p.on('console', m => m.type() === 'error' && !/ERR_FAILED/.test(m.text()) && wrong.push(m.text())); p.on('request', r => { const u = r.url(); if (/^(http|ws)/.test(u) && u.split('?')[0] !== url && !(u === url + 'model.js' && asked.has(p))) wrong.push(u); });
     await p.goto(url); await p.click('.help .b:not(.go)'); if (pics) await p.screenshot({ path: `${pics}/app-${name}-${width}.jpg`, type: 'jpeg', quality: 80 });
     try { await flows[name](p, s => p.locator(s).innerText().then(x => x.replace(/\s+/g, ' '))); assert.deepEqual(wrong, []); console.log(name, width, 'fine'); }
     catch (e) { console.log(name, width, 'FAILED', wrong, String(e.stack).slice(0, 900)); if (pics) await p.screenshot({ path: `${pics}/fail-${name}-${width}.jpg`, type: 'jpeg', quality: 80 }); process.exitCode = 1; }
   };
   await Promise.all(Object.keys(flows).flatMap(n => [run(n, 1280, 800, 'light'), run(n, 390, 844, 'dark')]));
-  await b.close();
+  await b.close(); web.close();
 })();

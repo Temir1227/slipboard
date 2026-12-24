@@ -28,3 +28,13 @@ test('the same plan before and after flags nothing',()=>{for(const c of cases)as
 test('odd text does not break it',()=>{const c=cases[0];for(const t of ['','\n\n','13/45 99/99 2027-02-31','(((','$&.*+?[','\u0000','é'.repeat(5000),'1/1/1/1','PO-','WO-2043 '.repeat(500)])assert.ok(Array.isArray(checkNotes(c.before,c.after,t)))});
 test('day first dates are read when asked',()=>{const c=cases[0];assert.equal(checkNotes(c.before,c.after,'Bookcases band edges 20/1',{dates:'dmy'})[0]?.now,'2027-01-27')});
 test('a long file is checked quickly',()=>{const c=cases[0],t=Array(40).fill(c.lines.map(l=>l.text).join('\n')).join('\n'),at=Date.now();checkNotes(c.before,c.after,t);assert.ok(Date.now()-at<4000)});
+
+const seno=near('model.js');
+if(seno){const reader=require(seno);
+test('the model: loose words get the right step, and other events stay unsure',()=>{const c=cases[1];
+  const ask=t=>checkNotes(c.before,c.after,t,{reader})[0];
+  const legs=ask('Plan on two welders for the legs job starting the 25th');assert.deepEqual([legs.sure,legs.by,legs.now],[true,'model','2027-01-29']);
+  const call=ask('Bench frames - customer call 1/18 at 2pm');assert.ok(!call||!call.sure)});
+for(const c of cases)test(`${c.name}: the model adds no wrong sure flag`,()=>{const f=checkNotes(c.before,c.after,c.lines.map(l=>l.text).join('\n'),{reader});
+  c.lines.forEach((l,i)=>{if(!l.want)assert.deepEqual(f.filter(x=>x.line===i+1&&x.sure),[],l.text)})});
+test('a weekday alone is never sure',()=>{const c=cases[1],f=checkNotes(c.before,c.after,'Bench frames hit powder Thursday',{reader});assert.equal(f.length,1);assert.equal(f[0].sure,false)});}

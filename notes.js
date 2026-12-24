@@ -1,6 +1,7 @@
 // Reads notes, emails or work instructions and lists the lines that still state the old plan.
 // Fixed rules, no page code, no network. before and after use the data shape of engine.js.
 // A line is only listed when it names a job or an order, and states a date, crew or supplier that the plan changed.
+// options.reader is a small model that names the step when the line doesn't use the step's own words.
 // sure is false when the line doesn't say which step or order the date is for, or reads like it already talks about the change.
 (function (root) {
   'use strict';
@@ -39,7 +40,13 @@
     cut(/(?<![\d/.-])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d\d))?(?![\d/]|\s*(?:"|”|in\b|inch|ply|mm|x\b))/g, (_, a, b, y) => order === 'dmy' ? add(+y || 0, +b, +a) : add(+y || 0, +a, +b));
     // 'the 19th' has no month. It is the next 19th.
     cut(/\bthe (\d{1,2})(?:st|nd|rd|th)\b/gi, (_, d) => { for (let i = 0; i < 40; i++) { const s = iso(utc(today) + i * DAY); if (+s.slice(8) === +d) { dates.push(s); return true; } } return false; });
-    return { dates, text };
+    // 'Wednesday' alone is the next one from today. Nobody wrote down which week, so these are never sure.
+    let loose = false;
+    if (!dates.length) cut(/(?<!\b(?:last|next|first|every|second|third) )\b(mon|tues|wednes|thurs|fri)day\b/gi, (_, w) => {
+      const n = ['mon', 'tues', 'wednes', 'thurs', 'fri'].indexOf(w.toLowerCase()) + 1, d = new Date(utc(today)).getUTCDay();
+      dates.push(iso(utc(today) + (n - d + 7) % 7 * DAY)); return loose = true;
+    });
+    return { dates, text, loose };
   }
 
   function checkNotes(before, after, text, options = {}) {
@@ -101,13 +108,14 @@
     }
     const finish = (T, j) => T.step.filter(s => s.job === j.id).map(lastDay).sort().pop();
 
-    function check(part, dates, job, named) {
+    function check(part, dates, job, named, loose) {
       const out = [], byId = B.order.find(o => words(part).join(' ').match(new RegExp(`\\b${words(o.id).join(' ')}\\b`)));
       if (byId && !job) job = id(B.job, id(B.step, byId.step).job);
       if (!job) return out;
       const mine = byId ? [byId] : B.order.filter(o => id(B.step, o.step).job === job.id);
       const sold = mine.filter(o => saysSupplier(part, id(B.supplier, o.supplier)) || saysSupplier(part, id(A.supplier, id(A.order, o.id)?.supplier) || { name: '-' }));
-      const orders = byId ? [byId] : sold, steps = byId ? [] : stepsIn(part, job);
+      const orders = byId ? [byId] : sold;
+      let steps = byId ? [] : stepsIn(part, job), by;
 
       for (const o of orders) {
         const n = id(A.order, o.id); if (!n || n.supplier === o.supplier) continue;
@@ -118,6 +126,13 @@
       }
 
       const all = factsOf(job, stepsOf(job), mine);
+      if (!steps.length && !orders.length && dates.length && options.reader && !MOVED.test(part)) {
+        const list = stepsOf(job).sort((a, b) => a.no - b.no), skip = new Set([...words(job.name), ...words(job.customer || '')]);
+        const said = options.reader.whichStep(words(part).filter(w => !skip.has(w) && !skip.has(w + 's')).join(' '), list.map(s => s.name));
+        const pick = said.step >= 0 && said.sure >= options.reader.cut && list[said.step];
+        // The model only counts when the date agrees with it: that step had this very date in the old plan.
+        if (pick && dates.includes(pick.start) && id(A.step, pick.id)?.start !== pick.start) { steps = [pick]; by = 'model'; }
+      }
       const near = steps.length || orders.length ? factsOf(job, steps, orders) : all;
       for (const date of new Set(dates)) {
         const fits = near.filter(f => f.old === date);
@@ -125,7 +140,7 @@
         const f = fits.find(x => x.what !== 'end') || fits[0];
         if (dates.includes(f.now) || out.some(x => x.step && x.step === f.step?.id)) continue;
         if (new Set(fits.filter(x => x.what === f.what).map(x => x.now)).size > 1) continue;
-        out.push({ sure: (steps.length > 0 || orders.length > 0) && !MOVED.test(part), kind: 'date', what: f.what, job: job.id, step: f.step?.id, order: f.order?.id, old: f.old, now: f.now });
+        out.push({ sure: (steps.length > 0 || orders.length > 0) && !MOVED.test(part) && !loose, ...(by && { by }), kind: 'date', what: f.what, job: job.id, step: f.step?.id, order: f.order?.id, old: f.old, now: f.now });
       }
 
       for (const s of steps.length ? steps : stepsOf(job).filter(s => saysCrew(part, id(B.crew, s.crew)))) {
@@ -151,15 +166,15 @@
         for (const part of line.split(/[;,]\s+(?!\d{4}\b)|\.\s+(?=[A-Z])|\s+(?:and|then|but)\s+/)) {
           const r = readDates(part, before.today, options.dates), j = jobsIn(r.text);
           if (j.length) last = j.length === 1 ? j[0] : null;
-          if (last) found.push(...check(r.text, r.dates, last, true));
+          if (last) found.push(...check(r.text, r.dates, last, true, r.loose));
         }
       } else {
         const bare = !read.dates.length && jobs.length === 1 && words(line).length <= jobWords.get(jobs[0]).length + 3;
         if (jobs.length) head = bare ? jobs[0] : null;
         const job = jobs[0] || head, parts = line.split(/[;,]\s+(?!\d{4}\b)/).map(p => readDates(p, before.today, options.dates));
         // 'weld 1/29, coat 2/2, pack 2/10': each date belongs to the step beside it.
-        if (job && parts.filter(p => p.dates.length).length > 1 && parts.every(p => !p.dates.length || stepsIn(p.text, job).length)) for (const p of parts) found.push(...check(p.text, p.dates, job, jobs.length > 0));
-        else found = check(read.text, read.dates, job, jobs.length > 0);
+        if (job && parts.filter(p => p.dates.length).length > 1 && parts.every(p => !p.dates.length || stepsIn(p.text, job).length)) for (const p of parts) found.push(...check(p.text, p.dates, job, jobs.length > 0, p.loose));
+        else found = check(read.text, read.dates, job, jobs.length > 0, read.loose);
       }
       for (const f of found) {
         const key = [i, f.kind, f.step, f.order, f.old].join('|');
