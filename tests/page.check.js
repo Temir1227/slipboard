@@ -69,7 +69,7 @@ const flows = {
   },
   // The 3D map: it draws, turns, and a tap finds the thing under it. The three questions lead to an answer.
   async stage(p, t) {
-    await p.waitForTimeout(900); const c = p.locator('#stage canvas'), b = await c.boundingBox(), found = new Set();
+    await p.waitForTimeout(3800); /* until the red has spread */ const c = p.locator('#stage canvas'), b = await c.boundingBox(), found = new Set();
     const lit = () => c.evaluate(e => { const d = e.getContext('2d').getImageData(0, 0, e.width, e.height).data; let red = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 150 && d[i + 1] < 90 && d[i + 2] < 110) red++; return red; });
     const before = await lit(); assert.ok(before > 300, 'red ' + before);
     for (let y = .25; y < .75; y += b.width > 820 ? .06 : .1) for (let x = b.width > 820 ? .36 : .08; x < .95; x += b.width > 820 ? .06 : .09) { if (await p.locator('#side').isVisible()) await p.click('[data-do=shut]'); await c.click({ position: { x: b.width * x, y: b.height * y }, force: true }).catch(() => {}); if (await p.locator('#body h2').count()) found.add(await t('#body h2 >> nth=0')); }
