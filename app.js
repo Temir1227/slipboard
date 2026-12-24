@@ -3,20 +3,23 @@ const usd=n=>'$'+Math.round(n).toLocaleString('en-US'),pl=(n,w)=>n+' '+w+(n===1?
 const localDay=()=>{const n=new Date(),p=x=>String(x).padStart(2,'0');return n.getFullYear()+'-'+p(n.getMonth()+1)+'-'+p(n.getDate())};
 const fmt=(iso,o)=>new Date(iso+'T00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',...o}),day=iso=>iso?fmt(iso,{month:'short',day:'numeric'}):'',wday=iso=>fmt(iso,{weekday:'short',month:'short',day:'numeric'}),long=iso=>fmt(iso,{month:'short',day:'numeric',year:'numeric'});
 // The same tool speaks two languages: a contractor's and a factory's.
-const WORDS={jobs:{job:'Job',step:'Step',crew:'Crew',away:'away',back:'is back',extra:'stand-in',extraDo:'Hire a stand-in for'},floor:{job:'Work order',step:'Operation',crew:'Machine',away:'down',back:'runs again',extra:'outside shop',extraDo:'Use an outside shop for'}};
+const WORDS={jobs:{job:'Job',step:'Step',crew:'Crew',away:'away',back:'is back',extra:'stand-in',extraDo:'Hire a stand-in for'},floor:{job:'Job',step:'Step',crew:'Machine',away:'down',back:'runs again',extra:'outside shop',extraDo:'Use an outside shop for'}};
 const KIND={job:'job',step:'step',order:'order',supplier:'supplier',crew:'crew'};
-const NAMES={factory:'Factory floor (example)',remodeler:'Remodeler (example)',mine:'My own work'};
+const NAMES={factory:'Example: a factory',remodeler:'Example: a remodeler',mine:'My own work'};
 const none=()=>({job:[],step:[],order:[],supplier:[],crew:[]});
 const KEY='slipboard-1';let keep=true;
 const fresh=k=>{if(k==='mine')return{words:'floor',today:'',things:none(),log:[],ideas:[],ok:{},raw:{},rawDates:''};const s=SAMPLES[k],r=loadTables({today:'2027-01-11',dates:'',tables:s.tables,answers:{...s.answers}});return{words:k==='factory'?'floor':'jobs',today:'2027-01-11',things:r.data.things,log:[],ideas:[],ok:{},raw:{},rawDates:'',ev:s.ev,fixes:[]}};
 let all={cur:'factory',spaces:{}};
 try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.spaces&&NAMES[v.cur])all=v}catch{}
+const seen=()=>{try{return localStorage.getItem('tour-1')||Object.keys(all.spaces).length>0}catch{return true}};
 // When the browser runs out of room, the oldest ways back go first. The work itself always stays.
-const save=()=>{for(;;)try{localStorage.setItem(KEY,JSON.stringify(all));return keep=true}catch{const l=Object.values(all.spaces).map(s=>s.log.filter(x=>x.was)).sort((a,b)=>b.length-a.length)[0];if(!l?.length)return keep=false;delete l.pop().was}};
-let W,word,view='map',flat=false,ask='',run=null,sel='',tab='what',M,M0,R,base,T,by='job',zoom=innerWidth<820?34:30,kind='job',filter='',weak=null,done=null,offers=[],doneMsg='',chain=new Set();
+const save=()=>{for(;;)try{localStorage.setItem(KEY,JSON.stringify(tour===null?all:{...all,cur:tourBack.cur,spaces:{...all.spaces,tour:undefined}}));return keep=true}catch{const l=Object.values(all.spaces).map(s=>s.log.filter(x=>x.was)).sort((a,b)=>b.length-a.length)[0];if(!l?.length)return keep=false;delete l.pop().was}};
+const fresh1=!seen();
+let W,word,view='map',flat=false,open=false,run=null,sel='',tab='what',M,M0,R,base,T,by='job',zoom=innerWidth<820?34:30,kind='job',filter='',weak=null,done=null,offers=[],doneMsg='',chain=new Set();
 
 const today=()=>W.today||localDay();
-const term=s=>word===WORDS.jobs?s:s.replace(/\bcrew(s?)\b/g,'machine$1').replace(/\bCrew(s?)\b/g,'Machine$1').replace(/\bjob(s?)\b/g,'work order$1').replace(/\bJob(s?)\b/g,'Work order$1').replace(/\bstep(s?)\b/g,'operation$1').replace(/\bStep(s?)\b/g,'Operation$1');
+const MARK='<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M3 24C10 13 17 9 24 9s14 4 21 15c-7 11-14 15-21 15S10 35 3 24z"/><circle cx="24" cy="24" r="9.5"/><circle cx="24" cy="24" r="3.5" class="pupil"/></svg>';
+const term=s=>word===WORDS.jobs?s:s.replace(/\bcrew(s?)\b/g,'machine$1').replace(/\bCrew(s?)\b/g,'Machine$1');
 const active=th=>({...th,order:th.order.filter(o=>!o.arrived)});
 const d=n=>day(M.toDate(n)),iso=n=>M.toDate(n);
 const jobOf=s=>T[T[s].job],stepName=s=>`${T[s].name}, ${jobOf(s).name}`;
@@ -61,27 +64,41 @@ const fixText=f=>f.kind==='swap'?`Buy ${orderName(T[f.order])} from ${T[f.suppli
 const effect=(a,b)=>{const p=[],f=a.total.lateDays-b.total.lateDays,m=a.total.fees-b.total.fees;if(f)p.push(`${pl(f,'late day')} fewer`);if(a.total.late>b.total.late)p.push(pl(a.total.late-b.total.late,'promise')+' kept');if(m>0)p.push(usd(m)+' less in fees');if(!p.length)p.push(pl(a.total.slip-b.total.slip,'day')+' less slipping');return p.join(', ')};
 const money=n=>n?(n<0?'Saves '+usd(-n):'Costs '+usd(n)):'Free';
 
-const ICON={map:'M10 2l7 4v8l-7 4-7-4V6zM3 6l7 4 7-4M10 10v8',board:'M3 5h9M7 10h10M4 15h8',more:'M4 10h.1M10 10h.1M16 10h.1',records:'M3 4h14v12H3zM3 8h14M8 8v8',ideas:'M10 3v4M10 7l-5 4v5M10 7l5 4v5',data:'M10 3v9M6 8l4 4 4-4M4 16h12',log:'M10 5v5l3 2M10 3a7 7 0 1 0 .1 0'};
-const VIEWS={map:'Map',board:'Schedule',records:'Records',ideas:'What-ifs',data:'Files',log:'History',more:'More'};
-const INMORE=['ideas','data','log'];
+const ICON={map:'M10 2l7 4v8l-7 4-7-4V6zM3 6l7 4 7-4M10 10v8',board:'M3 5h9M7 10h10M4 15h8',more:'M4 10h.1M10 10h.1M16 10h.1',records:'M3 4h14v12H3zM3 8h14M8 8v8',ideas:'M10 3v4M10 7l-5 4v5M10 7l5 4v5',data:'M10 3v9M6 8l4 4 4-4M4 16h12',log:'M10 5v5l3 2M10 3a7 7 0 1 0 .1 0',help:'M7.5 8a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M10 14.8v.1',own:'M10 4v12M4 10h12',order:'M2 6h10v8H2zM12 9h4l2 3v2h-6M5 14v2M15 14v2',crew:'M10 3l8 14H2zM10 8v4M10 14.5v.1',step:'M10 5v5l3 2M10 3a7 7 0 1 0 .1 0'};
+const VIEWS={map:'Map',board:'Schedule',records:'Lists',ideas:'Compare plans',data:'Files',log:'History',more:'More'};
+const INMORE=['ideas','data','log'],icon=k=>`<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ICON[k]}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 function dueNow(){if(!M)return[];return active(W.things).order.filter(o=>o.due<=today()).sort((a,b)=>a.due<b.due?-1:1)}
 function draw(){
   prep();save();
-  const n=dueNow().length;
-  $('rail').innerHTML='<div id="brand"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="#4cc3ff" d="M1 3h9v4H1z"/><path fill="#f2c14e" d="M6 8.5h9v4H6z"/><path fill="#ff3d54" d="M10 14h9v4h-9z"/></svg><span>Slipboard</span></div>'+Object.entries(VIEWS).map(([k,v])=>`<button data-view="${k}" class="${INMORE.includes(k)?'big':k==='more'?'phone':''}" ${k===view||k==='more'&&innerWidth<=820&&INMORE.includes(view)?'aria-current="page"':''} aria-label="${v}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ICON[k]}" stroke-linecap="round"/></svg><span>${v}</span>${k==='map'&&n?`<i title="Deliveries to check">${n}</i>`:''}</button>`).join('')+`<p>${keep?'Saved in this browser. Nothing is sent anywhere.':'This browser does not let the page save. Download your files before you close it.'}</p>`;
+  document.body.dataset.page=view;document.body.classList.toggle('touring',tour!==null);
+  $('rail').innerHTML=['map','board','records','more'].map(k=>`<button data-view="${k}" ${k===view||k==='more'&&INMORE.includes(view)?'aria-current="page"':''}>${icon(k)}<span>${VIEWS[k]}</span></button>`).join('');
   $('space').innerHTML=Object.entries(NAMES).map(([k,v])=>`<option value="${k}" ${k===all.cur?'selected':''}>${v}</option>`).join('');
-  $('today').textContent=(W.today?'As if today were ':'')+wday(today());$('undo').disabled=!W.log.some(l=>l.was);
+  $('today').textContent=(W.today?'Example day: ':'')+wday(today());$('undo').hidden=!W.log.some(l=>l.was);
   const box=$('board'),x=box?.scrollLeft,y=box?.scrollTop;
   $('main').innerHTML=!M&&!['data','log','more'].includes(view)?empty():({map:vMap,board:vBoard,more:vMore,records:vRecords,ideas:vIdeas,data:vData,log:vLog})[view]();
-  if($('board')&&x!==undefined){$('board').scrollLeft=x;$('board').scrollTop=y}if(view==='map')flat?lines():mount();
-  drawSide();
+  if($('board')&&x!==undefined){$('board').scrollLeft=x;$('board').scrollTop=y}if(view==='map'&&flat)lines();
+  drawSide();if(view==='map'&&!flat)mount();drawTour();
 }
-const empty=()=>`<div class="card pad" style="display:grid;gap:14px;max-width:620px"><h1>Put in your own work</h1><p>You need to know three things: what you promised and when, the ${word.step.toLowerCase()}s to get there, and the ${word.crew.toLowerCase()} for each one.</p><label>What do you run?<select id="words"><option value="floor" ${W.words==='floor'?'selected':''}>A floor: work orders, operations, machines</option><option value="jobs" ${W.words==='jobs'?'selected':''}>Jobs: jobs, steps, crews</option></select></label><div class="row"><button class="b go" data-new="job">Add a ${word.job.toLowerCase()}</button><button class="b" data-view="data">Load files</button></div></div>`;
-function banner(){
-  const t=R.total,ev=W.ev,b=base.total;
-  const fig=(v,l,hot)=>`<div class="fig ${hot?'hot':''}"><b>${v}</b>${l}</div>`;
-  if(!ev)return`<div id="banner" class="calm"><h1>${b.late?`${pl(b.late,word.job.toLowerCase())} already planned past the promised date`:M.data.things.job.length===1?`Your ${word.job.toLowerCase()} is on time`:`All ${pl(M.data.things.job.length,word.job.toLowerCase())} on time`}</h1>${fig(active(W.things).order.length,'orders on the way')}${fig(dueNow().length,'deliveries to check',dueNow().length)}</div>`;
-  return`<div id="banner"><h1>What if ${esc(evText())}?</h1>${fig(t.moved+' of '+M.data.things.job.length,word.job.toLowerCase()+'s move')}${fig(t.late,'miss their date',t.late)}${fig(t.lateDays,'late days in all',t.lateDays)}${fig(usd(t.fees+R.cost),'late fees and fixes',t.fees)}</div>`;
+const empty=()=>`<div class="card pad" style="display:grid;gap:14px;max-width:620px"><h1>Put in your own work</h1><p>You need to know three things: what you promised and when, the ${word.step.toLowerCase()}s to get there, and the ${word.crew.toLowerCase()} for each one.</p><label>What do you run?<select id="words"><option value="floor" ${W.words==='floor'?'selected':''}>A floor with machines</option><option value="jobs" ${W.words==='jobs'?'selected':''}>Jobs with crews</option></select></label><div class="row"><button class="b go" data-new="job">Add a ${word.job.toLowerCase()}</button><button class="b" data-view="data">Load files</button></div></div>`;
+// The whole situation in one sentence and one line below it. Every page says it the same way.
+const plain=t=>t.replace(/ \([A-Z]+-?\d+\)/g,'');
+function say(){
+  const t=R.total,b=base.total,n=M.data.things.job.length,J=word.job.toLowerCase(),e=W.ev;
+  if(run&&!run.done)return['Looking for a way to catch up','Each line is a real check on this schedule.',''];
+  if(!e&&done)return['Saved',done.todo.length?`The schedule is updated. ${pl(done.todo.length,'thing')} to do now.`:'The schedule is updated.','good'];
+  if(!e)return[b.late?`${pl(b.late,J)} already planned late`:n===1?`Your ${J} is on time`:'Everything is on time',`${pl(n,J)}, ${pl(active(W.things).order.length,'order')} on the way.`,b.late?'bad':'good'];
+  if(W.fixes.length){const o=M.play(e,[]).total,save=o.fees-t.fees-R.cost;return[t.late?`${pl(t.late,J)} late, not ${o.late}`:`Every ${J} is on time again`,`${pl(W.fixes.length,'change')}. ${R.cost>0?`Costs ${usd(R.cost)}`:R.cost<0?`Saves ${usd(-R.cost)}`:'Costs nothing'}${save>0&&o.fees>t.fees?`, and you end up ${usd(save)} better off`:''}.`,t.late?'warn':'good']}
+  return[t.late?`${pl(t.late,J)} will be late`:t.moved?(t.moved===1?`1 ${J} moves, but stays on time`:`${t.moved} ${J}s move, but stay on time`):'Nothing moves. You have time.',`${plain(evText())}.${t.fees?` That is ${usd(t.fees)} in late fees.`:''}`,t.late?'bad':'good'];
+}
+function banner(){const[h,p,c]=say();return`<div id="banner"><i class="dot ${c}"></i><div class="grow"><h1>${esc(h)}</h1><p class="soft">${esc(p)}</p></div>${acts()}</div>`}
+// One main button at a time. The rest is quiet.
+function acts(panel){
+  const go=(d,t)=>`<button class="b go" ${d}>${t}</button>`,b=(d,t)=>`<button class="b" ${d}>${t}</button>`;let l=[];
+  if(run&&!run.done)l=[b('data-do="skip"','Skip to the answer')];
+  else if(!W.ev&&done)l=[go('data-open="what"','Show me what to do'),b('data-do="finished"','Done')];
+  else if(!W.ev)l=[go('data-do="wrong"','Something went wrong?'),dueNow().length?b('data-open="what"',`${pl(dueNow().length,'delivery').replace('deliverys','deliveries')} to check`):b('data-open="what"','Today')];
+  else{const ready=W.fixes.length||run?.done||R.total.lateDays<=base.total.lateDays;l=[ready?go('data-do="commit"',W.fixes.length?'Save this plan':'Save it as it is'):go('data-do="plan"','Find a way to catch up'),panel?'':b('data-open="what"',W.fixes.length?'See the plan':'Details'),b('data-do="drop"','Close')]}
+  return`<div class="acts">${l.join('')}</div>`;
 }
 const seg=(name,opts,cur)=>`<div class="seg" role="group">${Object.entries(opts).map(([k,v])=>`<button data-${name}="${k}" aria-pressed="${k===String(cur)}">${v}</button>`).join('')}</div>`;
 function vBoard(){
@@ -101,21 +118,17 @@ function vBoard(){
   <div id="board" class="card" style="--dw:${zoom}px;--lab:${lab}px"><div class="grid"><div class="line head"><b></b><div class="lane" style="width:calc(var(--dw)*${w})">${zoom<24?head.replace(/<i.*?<\/i>/g,''):head}</div></div>${D.order.length?`<div class="line"><b>Deliveries<br><span class="soft small" style="font-weight:400">by supplier</span></b><div class="lane" style="width:calc(var(--dw)*${w});min-height:${high*23+6}px">${now}${drops}</div></div>`:''}${rows}</div></div>
   <p class="key"><span><i style="background:var(--step)"></i>On plan</span><span><i style="background:var(--warn)"></i>Moved, still on time</span><span><i style="background:var(--bad)"></i>Moved, misses its date</span><span><i style="border:1px dashed var(--soft)"></i>Where it was</span>${by==='job'?'<span>Flag: promised date</span>':''}</p>`;
 }
-function vMore(){return`<div class="card pad more">${INMORE.map(k=>`<button data-view="${k}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ICON[k]}" stroke-linecap="round"/></svg><span><b>${VIEWS[k]}</b><br><span class="soft">${{ideas:'Keep several plans and compare them',data:'Load your files, or take your data out',log:'See every change and go back'}[k]}</span></span></button>`).join('')}</div>`}
-const stage=createStage(id=>{sel=id;tab='item';draw();showSide()});
+function vMore(){const row=(d,i,t,p)=>`<button ${d}>${icon(i)}<span><b>${t}</b><br><span class="soft">${p}</span></span></button>`;return`<div class="more"><h1>More</h1>${row('data-do="help"','help','How it works','A one minute tour, and what the colours mean')}${all.cur==='mine'?'':row('data-do="mine"','own','Use my own work','Type it in, or paste it from a spreadsheet')}${INMORE.map(k=>row(`data-view="${k}"`,k,VIEWS[k],{ideas:'Keep several plans and pick the best one',data:'Load your files, or take your data out',log:'See every change and go back'}[k])).join('')}<p class="soft small">${keep?'Saved in this browser. Nothing is sent anywhere.':'This browser does not let the page save. Download your files before you close it.'}</p></div>`}
+const stage=createStage(id=>{if(tour!==null)return;sel=id;tab='item';open=true;draw()});
 function vMap(){
-  const bar=`<div class="mapbar">${seg('flat',{false:'3D',true:'Flat'},flat)}${flat?'':'<button class="b" data-cam="in" aria-label="Closer">+</button><button class="b" data-cam="out" aria-label="Farther">−</button><button class="b" data-cam="reset">Reset view</button>'}</div>`;
-  return flat?vGraph(bar):banner()+`<div id="stage" class="win">${bar}<p class="key hint">${innerWidth>820?'Drag to turn it. ':'Swipe sideways to turn it. '}Tap anything for details.</p>${caption()}</div><p class="key"><span><i style="background:var(--blue)"></i>On plan</span><span><i style="background:var(--warn)"></i>Moved, still on time</span><span><i style="background:var(--bad)"></i>Late</span><span>Diamond: an order. Taller ${word.job.toLowerCase()}: later.</span></p>`;
-}
-// On a phone the panel is below the map, so the map carries the main button and the running step itself.
-function caption(){
-  if(innerWidth>820)return'';
-  if(!W.ev)return'<div class="cap"><button class="b go mid" data-tab="what" data-down>Something went wrong?</button></div>';
-  if(run&&!run.done){const s=run.steps[Math.max(0,run.n-1)];return`<div class="cap"><b>${esc(s.t)}</b><span class="small">${esc(s.more)}</span></div>`}
-  if(W.fixes.length)return`<div class="cap">${run?.line?`<b class="${run.good?'good':''}">${esc(run.line)}</b>`:''}<div class="row"><button class="b go grow mid" data-do="commit">Save this plan</button><button class="b" data-tab="what" data-down>See it</button></div></div>`;
-  return`<div class="cap">${run?.done?`<b>${esc(run.line)}</b>`:''}${R.total.lateDays>base.total.lateDays&&!run?.done?'<button class="b go mid" data-do="plan">Find a way to catch up</button>':'<button class="b mid" data-tab="what" data-down>See what moved</button>'}</div>`;
+  const bar=`<div class="mapbar">${flat?'':'<button class="b" data-cam="in" aria-label="Closer">+</button><button class="b" data-cam="out" aria-label="Farther">−</button><button class="b" data-cam="reset">Reset</button>'}<button class="b" data-flat="${!flat}">${flat?'Back to 3D':'Flat'}</button></div>`;
+  if(flat)return vGraph(bar.replace('mapbar','row'));
+  const[h,p,c]=say(),at=run&&!run.done?`<ol class="trail">${run.steps.slice(Math.max(0,run.n-3),run.n).map((s,i,l)=>`<li class="${i===l.length-1?'at':''}"><b>${esc(s.t)}</b><span>${esc(plain(s.more).replace(/\b[A-Z]{1,4}-\d+ (?=[A-Z])/g,''))}</span></li>`).join('')}</ol>`:'';
+  return`<div id="stage"><div id="hero"><div id="say"><i class="dot ${c}"></i><h1>${esc(h)}</h1><p>${esc(p)}</p>${innerWidth>820?'':at}</div>${acts()}${innerWidth>820?at:''}</div>${bar}<p class="key"><span><i class="k0"></i>On time</span><span><i class="k1"></i>Moved, still on time</span><span><i class="k2"></i>Late</span></p></div>`;
 }
 // What the 3D map shows, from the same numbers as the board.
+// The map draws in the space the words leave free.
+function pads(){const b=$('stage').getBoundingClientRect(),w=$('say').getBoundingClientRect(),a=$('hero').querySelector('.acts').getBoundingClientRect(),c=$('tour').getBoundingClientRect();if(innerWidth>820)return{l:Math.min(380,b.width*.3),r:open?400:10,t:10,b:20};return{l:0,r:0,t:w.bottom-b.top,b:tour!==null?b.bottom-Math.min(b.bottom,c.top||b.bottom):b.bottom-a.top+26}}
 function mount(){
   const box=$('stage');if(!box||!M)return;const D=M.data.things,ev=W.ev||{},nodes=[],links=new Map(),items=[];
   for(const s of D.supplier)if(M.ships[s.id]){const l=M.ships[s.id],n=l.filter(o=>ev.orders?.includes(o)&&!W.fixes.some(f=>f.order===o)).length;nodes.push({id:s.id,kind:'supplier',name:s.name,tone:n?'bad':'calm',note:n?`${pl(n,'order')} ${pl(ev.days,'day')} late`:pl(l.length,'order'),size:6+Math.min(12,l.length)*1.5})}
@@ -126,8 +139,8 @@ function mount(){
   const rank={calm:0,warn:1,bad:2},add=(a,b,t)=>{const k=a+'|'+b,l=links.get(k);if(!l)links.set(k,{from:a,to:b,tone:t});else if(rank[t]>rank[l.tone])l.tone=t};
   for(const s of D.step){const mv=moved(s.id),own=mv&&['order','out','slow'].includes(R.because[s.id].kind);add(s.crew,s.job,own?'bad':mv?'warn':'calm');
     for(const o of M.needs[s.id]||[]){const x=W.fixes.find(f=>f.order===o),hit=!x&&ev.orders?.includes(o),from=x?x.supplier:T[o].supplier;if(x&&!nodes.some(n=>n.id===from))nodes.push({id:from,kind:'supplier',name:T[from].name,tone:'calm',note:'takes over an order',size:8});add(from,s.crew,hit?'bad':'calm');if(D.order.length<=80)items.push({id:o,from,to:s.crew,tone:hit?'bad':'calm',name:orderName(T[o]),note:hit?`${pl(ev.days,'day')} late`:`due ${d(R.lands[o])}`})}}
-  stage.el.setAttribute('aria-label',`3D map: ${nodes.filter(n=>n.kind==='supplier').length} suppliers, ${nodes.filter(n=>n.kind==='crew').length} ${word.crew.toLowerCase()}s and ${pl(D.job.length,word.job.toLowerCase())}, ${R.total.late} late. The Flat view and Records show the same things as text.`);
-  box.prepend(stage.el);stage.give({names:{supplier:'Suppliers',crew:word.crew+'s',job:word.job+'s'},nodes,links:[...links.values()],items,sel:T[sel]&&kindOfId(sel)==='step'?T[sel].job:sel,focus:run&&!run.done?run.steps[run.n-1]?.focus:null});
+  stage.el.setAttribute('aria-label',`3D map: ${nodes.filter(n=>n.kind==='supplier').length} suppliers, ${nodes.filter(n=>n.kind==='crew').length} ${word.crew.toLowerCase()}s and ${pl(D.job.length,word.job.toLowerCase())}, ${R.total.late} late. The Flat view and Lists show the same things as text.`);
+  box.prepend(stage.el);stage.give({wave:W.ev?JSON.stringify([W.ev.orders||W.ev.crew||W.ev.step,tour]):'',quiet:innerWidth<=820,pad:pads(),names:{supplier:['Suppliers','send parts'],crew:[word.crew+'s','do the work'],job:[word.job+'s','go to customers']},nodes,links:[...links.values()],items,sel:T[sel]&&kindOfId(sel)==='step'?T[sel].job:sel,focus:run&&!run.done?run.steps[run.n-1]?.focus:null});
 }
 function vGraph(bar){
   const D=M.data.things,P=W.ev||{},node=(id,c,n)=>`<button class="node ${c} ${sel===id?'on':''}" data-sel="${esc(id)}">${esc(T[id].name)}<span>${esc(n)}</span></button>`;
@@ -146,19 +159,19 @@ function lines(){
 const COLS={
   job:()=>[[word.job,'Customer','Finishes','Promised','Spare','Late fee a day'],j=>{const r=R.jobs[j.id];return[j.name,j.customer,d(r.finish),day(j.promised),r.late?`!${pl(r.late,'day')} late`:pl(r.promised-r.finish,'day'),j.fee?usd(j.fee):'']}],
   step:()=>[[word.step,word.job,word.crew,'Starts','Ends','Days'],s=>[s.name,T[s.job].name,T[s.crew].name,d(R.start[s.id]),d(R.end[s.id]-1),R.end[s.id]-R.start[s.id]]],
-  order:()=>[['Order','Item','Supplier','Needed for','Due','Cost','Status'],o=>[o.id,o.name.startsWith('Order ')?'':o.name,T[o.supplier].name,T[o.step]?stepName(o.step):'',o.arrived?day(o.due):d(R.lands[o.id]),Number.isFinite(o.cost)?usd(o.cost):'',o.arrived?'Arrived':W.ev?.orders?.includes(o.id)?'!Late in this what-if':o.due<today()?'!Overdue':o.due===today()?'Due today':'On the way']],
+  order:()=>[['Order','Item','Supplier','Needed for','Due','Cost','Status'],o=>[o.id,o.name.startsWith('Order ')?'':o.name,T[o.supplier].name,T[o.step]?stepName(o.step):'',o.arrived?day(o.due):d(R.lands[o.id]),Number.isFinite(o.cost)?usd(o.cost):'',o.arrived?'Arrived':W.ev?.orders?.includes(o.id)?'!Late in this problem':o.due<today()?'!Overdue':o.due===today()?'Due today':'On the way']],
   supplier:()=>[['Supplier','Sells','Lead time','Price against usual','Orders on the way'],s=>[s.name,s.sells,Number.isFinite(s.lead)?pl(s.lead,'workday'):'',Number.isFinite(s.price)?s.price+'x':'',(M.ships[s.id]||[]).length]],
   crew:()=>[[word.crew,word.step+'s to go','Workdays to go',cap(word.extra)+' cost a day'],c=>{const l=(M.lineUp[c.id]||[]).filter(s=>R.end[s]>M.now);return[c.name,l.length,l.reduce((n,s)=>n+R.end[s]-Math.max(R.start[s],M.now),0),Number.isFinite(c.standin)?usd(c.standin):'']}]};
 function rowsOf(k){const[h,f]=COLS[k](),l=W.things[k].map(x=>[x.id,f(x)]);if(k==='step')l.sort((a,b)=>R.start[a[0]]-R.start[b[0]]);if(k==='order')l.sort((a,b)=>!!T[a[0]].arrived-!!T[b[0]].arrived||(T[a[0]].due<T[b[0]].due?-1:1));return[h,filter?l.filter(([,c])=>c.join(' ').toLowerCase().includes(filter.toLowerCase())):l]}
 const tbody=l=>l.map(([id,c])=>`<tr data-sel="${esc(id)}" aria-selected="${sel===id}">${c.map((x,i)=>{x=String(x??'');const bad=x[0]==='!';return`<td>${i?bad?`<span class="bad">${esc(x.slice(1))}</span>`:esc(x):`<button class="lnk" data-sel="${esc(id)}">${esc(x)}</button>`}</td>`}).join('')}</tr>`).join('');
 function vRecords(){
   const[h,l]=rowsOf(kind);
-  return`<div class="row">${seg('kind',Object.fromEntries(Object.keys(KIND).map(k=>[k,`${kindWord(k)}s ${W.things[k].length}`])),kind)}</div><div class="row"><input id="filter" type="search" class="grow" style="max-width:320px" placeholder="Filter this table" aria-label="Filter this table" value="${esc(filter)}"><span class="grow hideS"></span><button class="b go" data-new="${kind==='step'?'job':kind}">Add ${kindWord(kind==='step'?'job':kind).toLowerCase()}</button></div>${W.ev?`<p class="small soft">Dates include your open what-if.</p>`:''}<div class="card scroll"><table><thead><tr>${h.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody id="rows">${tbody(l)}</tbody></table></div>`;
+  return`<div class="row">${seg('kind',Object.fromEntries(Object.keys(KIND).map(k=>[k,`${kindWord(k)}s ${W.things[k].length}`])),kind)}</div><div class="row"><input id="filter" type="search" class="grow" style="max-width:320px" placeholder="Filter this table" aria-label="Filter this table" value="${esc(filter)}"><span class="grow hideS"></span><button class="b go" data-new="${kind==='step'?'job':kind}">Add ${kindWord(kind==='step'?'job':kind).toLowerCase()}</button></div>${W.ev?`<p class="small soft">Dates include the problem you have open.</p>`:''}<div class="card scroll"><table><thead><tr>${h.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody id="rows">${tbody(l)}</tbody></table></div>`;
 }
 function vIdeas(){
   const ids=new Set(Object.values(active(W.things)).flat().map(x=>x.id)),run=i=>{const p=i.ev,refs=[...(p.orders||[p.crew||p.step]),...i.fixes.flatMap(f=>[f.order,f.supplier,f.step,f.before])];return refs.every(x=>!x||ids.has(x))?M0.play(p,i.fixes):null};
   const l=W.ideas.map((i,n)=>[i,run(i),n]);
-  return banner()+`<div class="card scroll"><table><thead><tr><th>Saved what-if</th><th>Late ${word.job.toLowerCase()}s</th><th>Late days</th><th>Fees</th><th>Fixes cost</th><th>Total money</th><th></th></tr></thead><tbody>${l.map(([i,r,n])=>`<tr><td><b>${esc(i.name)}</b><br><span class="small soft">${i.fixes.length===1?'1 fix':i.fixes.length+' fixes'}</span></td>${r?[r.total.late,r.total.lateDays,usd(r.total.fees),usd(r.cost),usd(r.total.fees+r.cost)].map(x=>`<td>${x}</td>`).join(''):'<td colspan="5">The schedule changed, so this one no longer fits.</td>'}<td class="row">${r?`<button class="b tiny" data-idea="${n}">Open</button>`:''}<button class="b tiny" data-noidea="${n}">Delete</button></td></tr>`).join('')||`<tr><td colspan="7">Nothing saved yet. Open a what-if and press Keep to compare. Then try other fixes and keep those too.</td></tr>`}</tbody></table></div>`+
+  return banner()+`<div class="card scroll"><table><thead><tr><th>Saved plan</th><th>Late ${word.job.toLowerCase()}s</th><th>Late days</th><th>Fees</th><th>Fixes cost</th><th>Total money</th><th></th></tr></thead><tbody>${l.map(([i,r,n])=>`<tr><td><b>${esc(i.name)}</b><br><span class="small soft">${i.fixes.length===1?'1 fix':i.fixes.length+' fixes'}</span></td>${r?[r.total.late,r.total.lateDays,usd(r.total.fees),usd(r.cost),usd(r.total.fees+r.cost)].map(x=>`<td>${x}</td>`).join(''):'<td colspan="5">The schedule changed, so this one no longer fits.</td>'}<td class="row">${r?`<button class="b tiny" data-idea="${n}">Open</button>`:''}<button class="b tiny" data-noidea="${n}">Delete</button></td></tr>`).join('')||`<tr><td colspan="7">Nothing saved yet. Open a problem and press Keep to compare. Then try other fixes and keep those too.</td></tr>`}</tbody></table></div>`+
   `<div class="card"><h3 class="pad" style="margin:0">What would hurt most</h3><p class="pad small soft" style="padding-top:0">Every open order and every ${word.crew.toLowerCase()}, five workdays late or ${word.away}, one at a time.</p><div class="scroll"><table><thead><tr><th>If this happens</th><th>${word.job}s that move</th><th>Late days added</th><th>Fees added</th></tr></thead><tbody>${weakList().slice(0,12).map(w=>`<tr data-try="${esc(JSON.stringify(w.problem))}"><td><button class="lnk" data-try="${esc(JSON.stringify(w.problem))}">${esc(evText(w.problem))}</button></td><td>${w.total.moved}</td><td>${w.added.lateDays}</td><td>${usd(w.added.fees)}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 function weakList(){const k=JSON.stringify([all.cur,today(),W.things]);if(weak?.k!==k)weak={k,l:M0.weakSpots(5)};return weak.l}
@@ -180,19 +193,46 @@ function vData(){
 function vLog(){return`<div class="card pad"><h3>What changed in this schedule</h3><ul class="list">${W.log.map((l,i)=>`<li><div><b>${esc(l.text)}</b><br><span class="small soft">${esc(l.at)}</span>${l.more?.length?`<ul class="small" style="margin-top:4px">${l.more.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`:''}</div>${l.was?`<button class="b tiny" data-back="${i}">Go back to before this</button>`:''}</li>`).join('')||'<li><span class="soft">Nothing yet. Every change you save is listed here, and you can go back.</span></li>'}</ul></div><p class="small soft">Up to the last 20 changes can be undone.</p>`}
 
 function drawSide(){
-  if(!M){$('tabs').innerHTML='';$('body').innerHTML='<p class="soft">Details show here once there is something on the board.</p>';$('foot').hidden=true;return}
-  const names={what:W.ev?'What-if':done?'To do':'Today',item:sel?kindWord(kindOfId(sel)):'Details'};
-  $('tabs').innerHTML=Object.entries(names).map(([k,v])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${v}</button>`).join('');
+  if(!M){$('side').hidden=true;document.body.classList.remove('open');return}
   if(run&&(!W.ev||run.of!==W.ev))run=null;
-  const w=tab==='item'?sItem():W.ev?sWhat():done?sDone():sToday();$('body').innerHTML=w;
-  const busy=run&&!run.done,ready=W.fixes.length||!(R.total.lateDays-base.total.lateDays);
-  $('foot').hidden=!(tab==='what'&&W.ev);$('foot').innerHTML=busy?'<div class="row"><button class="b grow mid" data-do="skip">Skip to the answer</button></div>':`<div class="row">${ready||run?.done?`<button class="b go grow mid" data-do="commit">${W.fixes.length?'Save this plan':'Save it as it is'}</button>`:'<button class="b go grow mid" data-do="plan">Find a way to catch up</button><button class="b" data-do="commit">Save as it is</button>'}<button class="b" data-do="drop">Close</button></div>`;
+  $('side').hidden=!open;document.body.classList.toggle('open',open);if(!open)return;
+  $('tabs').innerHTML=(tab==='item'?`<button class="lnk" data-open="what">${W.ev?'Back to the problem':'Back to today'}</button>`:`<b>${W.ev?'The problem':done?'To do now':'Today'}</b>`)+'<button class="x" data-do="shut" aria-label="Close this panel">✕</button>';
+  $('body').innerHTML=tab==='item'?sItem():W.ev?sWhat():done?sDone():sToday();
+  $('foot').hidden=!(tab==='what'&&W.ev);if(!$('foot').hidden)$('foot').innerHTML=acts(true);
 }
+// Telling it what went wrong: what kind, which one, how long.
+let bad={k:'',id:'',days:5};
+function wrong(){
+  const D=M.data.things,L={order:()=>D.order.filter(o=>!M.locked[o.step]).sort((a,b)=>a.due<b.due?-1:1).map(o=>[o.id,`${plain(orderName(o))}, from ${T[o.supplier].name}, due ${day(o.due)}`]),crew:()=>D.crew.filter(c=>(M.lineUp[c.id]||[]).some(s=>base.end[s]>M.now)).map(c=>[c.id,c.name]),step:()=>D.step.filter(s=>base.end[s.id]>M.now).sort((a,b)=>M.planned[a.id]-M.planned[b.id]).map(s=>[s.id,`${s.name}, for ${T[s.job].name}`])},A=[['order','A delivery is late'],['crew',`A ${word.crew.toLowerCase()} is ${word.away}`],['step',`A ${word.step.toLowerCase()} takes longer`]],l=bad.k?L[bad.k]():[];
+  if(!l.some(x=>x[0]===bad.id))bad.id=l[0]?.[0]||'';
+  $('dlg').innerHTML=`<form method="dialog" class="ask"><h2>What went wrong?</h2><div class="asks">${A.map(([k,t])=>`<button type="button" data-ask="${k}" aria-pressed="${bad.k===k}">${icon(k)}${t}</button>`).join('')}</div>${bad.k?l.length?`<label>Which one?<select id="askwhat">${l.map(([id,n])=>`<option value="${esc(id)}" ${id===bad.id?'selected':''}>${esc(n)}</option>`).join('')}</select></label><div><p class="lab" id="hl">How many workdays?</p><div class="days" role="group" aria-labelledby="hl">${[1,2,3,5,10,15].map(n=>`<button type="button" data-days="${n}" aria-pressed="${bad.days===n}">${n}</button>`).join('')}</div></div>`:'<p class="soft">Nothing here to choose from.</p>':''}<div class="row"><button type="button" class="b go grow mid" data-do="ask" ${bad.id&&bad.k?'':'disabled'}>Show me what happens</button><button class="b">Cancel</button></div></form>`;
+  if(!$('dlg').open)$('dlg').showModal();
+}
+// The overview. It opens by itself the first time, and from the question mark after that.
+let tour=null,tourBack=null,first=false,wipe=false;
+function help(){
+  $('dlg').innerHTML=`<form method="dialog" class="help"><p class="eye">${MARK}</p><h2>One thing goes wrong.<br>See everything it touches.</h2><p>A late delivery holds up a machine. The machine holds up a job. Then the next one. ${NAME} follows that chain for you and looks for a cheap way out.</p><ol class="three"><li><b>Say what went wrong</b><span>A late delivery, a broken machine, a slow step.</span></li><li><b>See what it hits</b><span>The map shows which jobs will be late.</span></li><li><b>Get a plan</b><span>It tries the possible fixes and shows the best it found.</span></li></ol><p class="key"><span><i class="k0"></i>On time</span><span><i class="k1"></i>Moved, still on time</span><span><i class="k2"></i>Late</span></p><div class="row"><button type="button" class="b go grow mid" data-do="tour">Show me, in 4 steps</button><button class="b">${first?'Skip':'Close'}</button></div><p class="small soft">It follows fixed rules. There is no AI in it. The examples are made up, and your own work stays in this browser.</p></form>`;
+  $('dlg').showModal();
+}
+const LEGS=[
+  ['This is a small factory','Suppliers send parts. Machines do the work. Jobs go to customers. A line means one waits for the other.','Next'],
+  ['One delivery comes 5 days late','It is only edge tape. Watch where the delay goes: one machine first, then job after job.','Find a way out'],
+  ['Now it looks for a way to catch up','It tries moves on the real schedule: change the order of work, buy elsewhere, get outside help.','Next'],
+  ['That is all there is to it','Drag the map to turn it. Tap anything to see what it is. When something breaks, press “Something went wrong?”.','Try it myself']];
+function leg(n){
+  if(tour===null){tourBack={cur:all.cur,view};all.spaces.tour=fresh('factory');all.cur='tour';view='map';flat=false;sel='';done=null}
+  if(n===3&&run&&!run.done)W.fixes=run.fixes;
+  tour=n;run=null;open=false;
+  if(n===0){W=all.spaces.tour;W.ev=null;W.fixes=[]}
+  if(n===1){W.ev={...SAMPLES.factory.ev};W.fixes=[]}
+  if(n===2)return solve();
+  draw();
+}
+function endTour(){all.cur=tourBack.cur;view=tourBack.view;delete all.spaces.tour;tour=null;run=null;W=all.spaces[all.cur];if(wipe&&W){W.ev=null;W.fixes=[]}draw()}
+function drawTour(){const t=$('tour');t.hidden=tour===null;if(tour===null)return;const[h,p,b]=LEGS[tour],k=tour+(run?.done?'d':'');if(t.dataset.at===k)return;t.dataset.at=k;const found=tour===2&&run?.done;t.innerHTML=`<div class="dots" aria-hidden="true">${LEGS.map((_,i)=>`<i class="${i<=tour?'on':''}"></i>`).join('')}</div><h2>${found?'It found a plan':h}</h2><p>${found?esc(run.line)+' You would press Save, and get a list of what to do and who to tell.':p}</p><div class="row"><button class="b go grow mid" data-leg="${tour+1}">${b}</button><button class="b" data-leg="end">${tour===3?'Close':'Skip'}</button></div>`}
 function sToday(){
   const due=dueNow(),next=M.data.things.step.filter(s=>M.planned[s.id]>=M.now&&M.planned[s.id]<M.now+2).sort((a,b)=>M.planned[a.id]-M.planned[b.id]);
-  const pickFrom={order:()=>M.data.things.order.filter(o=>!M.locked[o.step]).map(o=>[o.id,`${orderName(o)}, ${T[o.supplier].name}`]),crew:()=>M.data.things.crew.filter(c=>(M.lineUp[c.id]||[]).some(s=>R.end[s]>M.now)).map(c=>[c.id,c.name]),step:()=>M.data.things.step.filter(s=>R.end[s.id]>M.now).sort((a,b)=>M.planned[a.id]-M.planned[b.id]).map(s=>[s.id,stepName(s.id)])},A=[['order','A delivery is late','M2 6h10v8H2zM12 9h4l2 3v2h-6M5 14v2M15 14v2'],['crew',`A ${word.crew.toLowerCase()} is ${word.away}`,'M10 3l8 14H2zM10 8v4M10 14.5v.1'],['step',`${/^[AEIO]/.test(word.step)?'An':'A'} ${word.step.toLowerCase()} runs long`,'M10 5v5l3 2M10 3a7 7 0 1 0 .1 0']];
-  return`<section class="win pad"><h2>What went wrong?</h2><div class="asks">${A.map(([k,t,i])=>`<button data-ask="${k}" aria-pressed="${ask===k}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="${i}" stroke-linecap="round" stroke-linejoin="round"/></svg>${t}</button>`).join('')}</div>${ask?`<label>Which one?<select id="askwhat">${pickFrom[ask]().map(([id,n])=>`<option value="${esc(id)}">${esc(n)}</option>`).join('')||'<option value="">Nothing to choose</option>'}</select></label><button class="b go mid" data-do="ask">Show what happens</button>`:''}</section>
-  ${due.length?`<section><h2>Did these arrive?</h2><ul class="list">${due.map(o=>`<li><div><button class="lnk" data-sel="${esc(o.id)}">${esc(orderName(o))}</button><br><span class="small soft">${esc(T[o.supplier].name)}, due ${day(o.due)}</span></div><button class="b tiny" data-got="${esc(o.id)}">Arrived</button><button class="b tiny" data-try="${esc(JSON.stringify({orders:[o.id],days:3}))}">Not yet</button></li>`).join('')}</ul></section>`:''}
+  return`${due.length?`<section><h2>Did these arrive?</h2><ul class="list">${due.map(o=>`<li><div><button class="lnk" data-sel="${esc(o.id)}">${esc(orderName(o))}</button><br><span class="small soft">${esc(T[o.supplier].name)}, due ${day(o.due)}</span></div><button class="b tiny" data-got="${esc(o.id)}">Arrived</button><button class="b tiny" data-try="${esc(JSON.stringify({orders:[o.id],days:3}))}">Not yet</button></li>`).join('')}</ul></section>`:''}
   <section><h2>Calls worth making</h2><p class="small soft">These would do the most damage if they were five workdays late. Tap one to see it.</p><ul class="list">${weakList().filter(w=>w.problem.orders).slice(0,5).map(w=>`<li><div><button class="lnk" data-try="${esc(JSON.stringify(w.problem))}">${esc(T[T[w.id].supplier].name)}: ${esc(orderName(T[w.id]))}</button><br><span class="small soft">due ${day(T[w.id].due)}, would add ${pl(w.added.lateDays,'late day')}</span></div></li>`).join('')||'<li class="soft">No open orders.</li>'}</ul></section>
   <section><h2>Starting now</h2><ul class="list">${next.map(s=>`<li><div><button class="lnk" data-sel="${esc(s.id)}">${esc(stepName(s.id))}</button><br><span class="small soft">${esc(T[s.crew].name)}, ${d(M.planned[s.id])}</span></div></li>`).join('')||'<li class="soft">Nothing starts in the next two workdays.</li>'}</ul></section>
 `;
@@ -224,12 +264,12 @@ function solve(){
   if(p.fixes.length)steps.push({t:'Checked the plan',more:next<=was?`No ${word.crew.toLowerCase()} is booked twice, and every order lands before it is needed.`:'The plan has a problem. See Files, health of this schedule.',focus:new Set(D.job.map(j=>j.id))});
   const cost=p.result.cost>0?`for ${usd(p.result.cost)}`:p.result.cost<0?`and it saves ${usd(-p.result.cost)}`:'at no cost';
   run={of:e,steps,n:0,fixes:p.fixes,done:false,good:!!p.fixes.length,line:!p.fixes.length?(b.total.lateDays?'Nothing it tried helps. Call the customers early.':'Nothing is late, so there is nothing to fix.'):!t.lateDays?`Every promise is kept, ${cost}.`:b.total.lateDays>t.lateDays?`${b.total.lateDays} late days down to ${t.lateDays}, ${cost}.`:`Less slipping, ${cost}.`};
-  tab='what';tick(run);
+  tab='what';open=view!=='map'||flat;tick(run);
 }
-function tick(r){if(run!==r||r.done||W.ev!==r.of)return;if(r.n>=r.steps.length||matchMedia('(prefers-reduced-motion:reduce)').matches)return finish();r.n++;draw();if(innerWidth>820)$('body').querySelector('.run li:last-child')?.scrollIntoView({block:'nearest'});setTimeout(()=>tick(r),850)}
+function tick(r){if(run!==r||r.done||W.ev!==r.of)return;if(r.n>=r.steps.length||matchMedia('(prefers-reduced-motion:reduce)').matches)return finish();r.n++;draw();$('body').querySelector('.run li:last-child')?.scrollIntoView({block:'nearest'});setTimeout(()=>tick(r),850)}
 function finish(){if(!run||run.done)return;run.n=run.steps.length;run.done=true;W.fixes=run.fixes;draw()}
 function sItem(){
-  if(!sel)return'<p class="soft">Tap anything on the board, the graph or a table.</p>';
+  if(!sel)return'<p class="soft">Tap anything on the map, the schedule or a list.</p>';
   const x=T[sel],k=kindOfId(sel),go=(id,t)=>`<button class="lnk" data-sel="${esc(id)}">${esc(t??T[id].name)}</button>`,props=l=>`<dl>${l.filter(p=>p[1]!==''&&p[1]!==undefined&&p[1]!==null).map(p=>`<dt>${p[0]}</dt><dd>${p[1]}</dd>`).join('')}</dl>`,li=l=>`<ul class="list">${l.map(([a,b])=>`<li><div>${a}<br><span class="small soft">${esc(b)}</span></div></li>`).join('')}</ul>`;
   const acts=l=>`<div class="row">${l.filter(Boolean).join('')}<button class="b" data-edit="${esc(sel)}">Edit</button></div>`,tryB=(p,t)=>`<button class="b go" data-try="${esc(JSON.stringify(p))}">${t}</button>`,head=`<section><h2>${esc(k==='order'?orderName(x):x.name)}</h2>`;
   const ords=l=>l.map(o=>[go(o.id,orderName(o)),`${T[o.supplier].name}, ${o.arrived?'arrived':'due '+d(R.lands[o.id])}`]);
@@ -252,11 +292,10 @@ function todo(){
 }
 const stamp=()=>new Date().toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 function change(text,things,more){W.log.unshift({at:stamp(),text,more,was:W.things});W.log.forEach((l,i)=>{if(i>=20)delete l.was});W.log.length=Math.min(W.log.length,200);W.things=things}
-function back(i){W.things=W.log[i].was;const n=i+1;W.log.splice(0,n);W.ev=null;W.fixes=[];done=null;draw();toast(`Took back ${pl(n,'change')}.`)}
+function back(i){open=false;tab='what';W.things=W.log[i].was;const n=i+1;W.log.splice(0,n);W.ev=null;W.fixes=[];done=null;draw();toast(`Took back ${pl(n,'change')}.`)}
 let tt;function toast(m,undo){$('toast').innerHTML=`<span>${esc(m)}</span>${undo?'<button data-do="undo">Undo</button>':''}`;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,6000)}
 const copy=async t=>{try{await navigator.clipboard.writeText(t);toast('Copied.')}catch{toast('This browser did not allow copying. Select the text instead.')}};
-function attempt(p){run=null;ask='';const l=p.orders;W.ev={...p,...(l?.length===1?{main:l[0]}:{})};W.fixes=[];doneMsg='';done=null;tab='what';draw();showSide()}
-const showSide=()=>{if(innerWidth<=820)$('side').scrollIntoView({block:'start'})};
+function attempt(p){run=null;const l=p.orders;W.ev={...p,...(l?.length===1?{main:l[0]}:{})};W.fixes=[];doneMsg='';done=null;tab='what';open=view!=='map'||flat;sel='';draw()}
 
 // Editing. Each change is checked against the whole schedule before it is kept, and only new problems stop it.
 const issues=th=>{const r=th.job.length?loadTables({today:today(),dates:'',tables:toTables(active(th)),answers:W.ok}):{errors:[],questions:[]};return r};
@@ -297,14 +336,14 @@ function submit(){
   const ask=r.questions.filter(q=>/^sure/.test(q.key)&&!issues(W.things).questions.some(o=>o.text===q.text));
   if(ask.length&&form.sure!==JSON.stringify(ask.map(q=>q.text))){form.sure=JSON.stringify(ask.map(q=>q.text));return complain(ask.map(q=>q.text),true)}
   for(const q of ask)W.ok[q.key]='yes';
-  change(`${id?'Changed':'Added'} ${kindWord(k).toLowerCase()} ${nm}`,th);if(k!=='order'||!id)sel=x.id;tab='item';$('dlg').close();draw();toast('Saved.',true);
+  change(`${id?'Changed':'Added'} ${kindWord(k).toLowerCase()} ${nm}`,th);if(k!=='order'||!id)sel=x.id;tab='item';open=true;$('dlg').close();draw();toast('Saved.',true);
 }
 function remove(){
   const{k,id}=form,th=clone(W.things),n=T[id].name;
   if(k==='crew'&&th.step.some(s=>s.crew===id))return complain([`${n} still has steps. Give them to another crew first.`]);
   if(k==='supplier'&&th.order.some(o=>o.supplier===id))return complain([`${n} still has orders. Change or delete them first.`]);
   if(k==='job'){const l=new Set(th.step.filter(s=>s.job===id).map(s=>s.id));th.step=th.step.filter(s=>!l.has(s.id));th.order=th.order.filter(o=>!l.has(o.step))}
-  th[k]=th[k].filter(o=>o.id!==id);sel='';change(`Deleted ${kindWord(k).toLowerCase()} ${n}`,th);$('dlg').close();draw();toast('Deleted.',true);
+  th[k]=th[k].filter(o=>o.id!==id);sel='';tab='what';open=false;change(`Deleted ${kindWord(k).toLowerCase()} ${n}`,th);$('dlg').close();draw();toast('Deleted.',true);
 }
 function addNamed(k,el){
   // A new machine or supplier, typed right where it is needed.
@@ -319,7 +358,7 @@ function doLoad(){
   if(r.data){all.cur='mine';W=m;m.words=words;m.ev=null;m.fixes=[];for(const l of Object.values(r.data.things))for(const x of l)delete x.row;
     // Questions already answered about dates stay answered, though the tables are now numbered by the page.
     change('Loaded files',r.data.things,r.notes);for(const q of loadTables({today:localDay(),dates:'',tables:toTables(m.things),answers:{}}).questions)m.ok[q.key]='yes';
-    m.raw={};m.answers={};result='';view='map';sel='';tab='what';done=null;draw();toast(`Loaded ${pl(r.data.things.job.length,WORDS[words].job.toLowerCase())}.${r.notes.length?' See the notes in History.':''}`,true);return}
+    m.raw={};m.answers={};result='';view='map';sel='';tab='what';open=false;done=null;draw();toast(`Loaded ${pl(r.data.things.job.length,WORDS[words].job.toLowerCase())}.${r.notes.length?' See the notes in History.':''}`,true);return}
   asked=r.questions;const n=r.errors.length;
   result=(n?`<div class="err"><b>${pl(n,'thing')} to fix. Nothing is loaded until the tables hold together.</b><ul>${r.errors.slice(0,40).map(e=>`<li><b>${cap(e.table)}${e.row?', row '+e.row:''}:</b> ${esc(e.text)}</li>`).join('')}</ul>${n>40?`<p>And ${n-40} more.</p>`:''}</div>`:'')+(asked.length?`<div class="err" style="border-color:var(--warn);margin-top:10px"><b>${pl(asked.length,'question')} for you</b>${asked.map((q,i)=>`<label>${cap(q.table)}, row ${q.row}: ${esc(q.text)}<select id="a${i}"><option value="">Choose</option>${q.fits.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select></label>`).join('')}<div class="row"><button class="b go" data-do="answer">Continue</button><button class="b" data-do="reask">Ask me everything again</button></div></div>`:Object.keys(m.answers).length?'<div class="row" style="margin-top:8px"><button class="b" data-do="reask">Ask me the questions again</button></div>':'');
   $('result').innerHTML=result;save();$('result').scrollIntoView({block:'start'});
@@ -336,12 +375,13 @@ async function out(k){const t=toTables(active(W.things))[k];if(!t)return toast('
 const DO={
   undo:()=>{const i=W.log.findIndex(l=>l.was);if(i>=0)back(i)},
   plan:()=>solve(),skip:()=>finish(),
-  ask:()=>{const v=$('askwhat').value;if(v)attempt(ask==='order'?{orders:[v],days:5}:ask==='crew'?{crew:v,days:3}:{step:v,days:2})},
+  wrong:()=>{bad.k='';wrong()},help,tour:()=>{wipe=first;$('dlg').close();leg(0)},shut:()=>{open=false;sel='';draw()},mine:()=>{all.cur='mine';view='map';sel='';done=null;open=false;draw()},
+  ask:()=>{const v=bad.id,n=bad.days;$('dlg').close();if(v)attempt(bad.k==='order'?{orders:[v],days:n}:bad.k==='crew'?{crew:v,days:n}:{step:v,days:n})},
   nofix:()=>{W.fixes=[];doneMsg='';draw()},
-  drop:()=>{run=null;W.ev=null;W.fixes=[];doneMsg='';draw()},
-  keep:()=>{W.ideas.push({name:cap(evText())+(W.fixes.length?`, with ${W.fixes.length===1?'1 fix':W.fixes.length+' fixes'}`:', no fixes'),ev:W.ev,fixes:W.fixes});draw();toast('Kept. Compare it under What-ifs.')},
-  commit:()=>{run=null;const text=evText(),t=todo(),next=M.apply(W.ev,W.fixes,word.extra).things,more=[...W.fixes.map(fixText),`${pl(R.total.moved,word.job.toLowerCase())} moved, ${R.total.late} late`],shut=W.things.order.filter(o=>o.arrived);for(const s of next.step)delete s.held;next.order.push(...shut);change(text,next,more);W.ev=null;W.fixes=[];doneMsg='';done=t;tab='what';draw();toast('The schedule is updated.',true);showSide()},
-  finished:()=>{done=null;draw()},
+  drop:()=>{open=false;sel='';run=null;W.ev=null;W.fixes=[];doneMsg='';draw()},
+  keep:()=>{W.ideas.push({name:cap(evText())+(W.fixes.length?`, with ${W.fixes.length===1?'1 fix':W.fixes.length+' fixes'}`:', no fixes'),ev:W.ev,fixes:W.fixes});draw();toast('Kept. Compare it under More, Compare plans.')},
+  commit:()=>{run=null;const text=evText(),t=todo(),next=M.apply(W.ev,W.fixes,word.extra).things,more=[...W.fixes.map(fixText),`${pl(R.total.moved,word.job.toLowerCase())} moved, ${R.total.late} late`],shut=W.things.order.filter(o=>o.arrived);for(const s of next.step)delete s.held;next.order.push(...shut);change(text,next,more);W.ev=null;W.fixes=[];doneMsg='';done=t;tab='what';draw();open=true;draw();toast('The schedule is updated.',true)},
+  finished:()=>{done=null;open=false;draw()},
   addop:()=>{const l=[...document.querySelectorAll('#ops .op[data-id]')],p=l[l.length-1];let start=today();if(p){const s=p.querySelector('[data-f=start]').value,n=+p.querySelector('[data-f=days]').value||1;if(s){const c=createMap({today:s,things:none()});start=c.toDate(c.toDay(s)+n)}}$('ops').insertAdjacentHTML('beforeend',opRow({start}));$('ops').lastElementChild.firstElementChild.focus()},
   copyout:()=>copy($('outtext').value),closedlg:()=>$('dlg').close(),delete:()=>remove(),load:doLoad,
   heads:()=>{for(const k in TABLES)if(!$('t-'+k).value.trim())$('t-'+k).value=heads(k)+'\n'},
@@ -352,11 +392,12 @@ const DO={
 };
 document.addEventListener('click',e=>{
   if(!e.target.closest('#find'))$('found').hidden=true;
-  const b=e.target.closest('[data-do],[data-view],[data-flat],[data-cam],[data-ask],[data-tab],[data-by],[data-zoom],[data-kind],[data-try],[data-got],[data-fix],[data-unfix],[data-edit],[data-new],[data-say],[data-idea],[data-noidea],[data-back],[data-out],[data-delop],[data-sel]');if(!b||b.disabled)return;const D=b.dataset;
+  const b=e.target.closest('[data-do],[data-view],[data-flat],[data-cam],[data-ask],[data-days],[data-leg],[data-open],[data-by],[data-zoom],[data-kind],[data-try],[data-got],[data-fix],[data-unfix],[data-edit],[data-new],[data-say],[data-idea],[data-noidea],[data-back],[data-out],[data-delop],[data-sel]');if(!b||b.disabled)return;const D=b.dataset;
   if(D.do)return DO[D.do]();
-  if(D.view){view=D.view;if(innerWidth<=820)scrollTo(0,0);return draw()}
-  if(D.flat){flat=D.flat==='true';return draw()}if(D.cam)return D.cam==='reset'?stage.reset():stage.zoom(D.cam==='in'?1.2:.83);if(D.ask){ask=ask===D.ask?'':D.ask;return draw()}
-  if(D.tab){tab=D.tab;draw();return'down'in D?showSide():0}if(D.by){by=D.by;return draw()}if(D.zoom){zoom=+D.zoom;return draw()}if(D.kind){kind=D.kind;filter='';return draw()}
+  if(D.view){view=D.view;open=false;if(tour!==null)return;if(innerWidth<=820)scrollTo(0,0);return draw()}
+  if(D.flat){flat=D.flat==='true';return draw()}if(D.cam)return D.cam==='reset'?stage.reset():stage.zoom(D.cam==='in'?1.2:.83);if(D.ask){bad={k:D.ask,id:'',days:{order:5,crew:3,step:2}[D.ask]};wrong();return $('askwhat')?.focus()}if(D.days){bad.days=+D.days;wrong();return $('dlg').querySelector(`[data-days="${D.days}"]`).focus()}
+  if(D.leg)return D.leg==='end'||+D.leg>3?endTour():leg(+D.leg);if(D.open){tab=D.open;open=true;sel=tab==='what'?'':sel;return draw()}
+  if(D.by){by=D.by;return draw()}if(D.zoom){zoom=+D.zoom;return draw()}if(D.kind){kind=D.kind;filter='';return draw()}
   if(D.try)return attempt(JSON.parse(D.try));
   if(D.got){const th=clone(W.things),o=th.order.find(x=>x.id===D.got);o.arrived=!o.arrived;change(`${o.id} ${o.arrived?'arrived':'has not arrived after all'}`,th);draw();return toast(o.arrived?`${o.id} is ticked off.`:'Back on the list.',true)}
   if(D.fix){W.fixes.push(offers[D.fix].fix);doneMsg='';run=null;return draw()}
@@ -364,27 +405,30 @@ document.addEventListener('click',e=>{
   if(D.edit)return edit(kindOfId(D.edit)==='step'?'job':kindOfId(D.edit),kindOfId(D.edit)==='step'?T[D.edit].job:D.edit);
   if(D.new)return edit(D.new);
   if(D.say)return copy(done.say[D.say][1]);
-  if(D.idea){const i=W.ideas[D.idea];W.ev=clone(i.ev);W.fixes=clone(i.fixes);tab='what';view='map';done=null;return draw()}
+  if(D.idea){const i=W.ideas[D.idea];W.ev=clone(i.ev);W.fixes=clone(i.fixes);tab='what';view='map';open=false;done=null;return draw()}
   if(D.noidea){W.ideas.splice(D.noidea,1);return draw()}
   if(D.back)return back(+D.back);if(D.out)return out(D.out);
   if('delop'in D)return b.closest('.op').remove();
-  if(D.sel){sel=D.sel;tab='item';$('found').hidden=true;draw();if(innerWidth<=820)showSide();else[...$('main').querySelectorAll('[data-sel]')].find(n=>n.dataset.sel===sel)?.focus({preventScroll:true})}
+  if(D.sel){sel=D.sel;tab='item';open=true;$('found').hidden=true;draw();[...$('main').querySelectorAll('[data-sel]')].find(n=>n.dataset.sel===sel)?.focus({preventScroll:true})}
 });
 document.addEventListener('submit',e=>{if(e.target===$('form')){e.preventDefault();submit()}});
 document.addEventListener('change',e=>{const t=e.target;
-  if(t.id==='space'){all.cur=t.value;sel='';done=null;doneMsg='';tab='what';result='';if(view==='log')view='map';run=null;ask='';return draw()}
+  if(t.id==='space'){all.cur=t.value;sel='';done=null;doneMsg='';tab='what';result='';if(view==='log')view='map';run=null;open=false;return draw()}
+  if(t.id==='askwhat'){bad.id=t.value;return}
   if(t.id==='words'){W.words=t.value;return draw()}
   if(t.id==='which'){const e=W.ev,m=e.main||e.orders[0];W.ev={orders:t.value==='all'?M.ships[T[m].supplier].slice():[m],main:m,days:e.days};W.fixes=[];doneMsg='';return draw()}
   if(t.id==='files')return files(t.files);if(t.value==='+')return addNamed(t.name==='supplier'?'supplier':'crew',t);
 });
+$('dlg').addEventListener('close',()=>{first=false});
 let raf;document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='days'){W.ev.days=+t.value;W.fixes=[];run=null;doneMsg='';cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{draw();$('days')?.focus()})}
   if(t.id==='filter'){filter=t.value;$('rows').innerHTML=tbody(rowsOf(kind)[1])}
   if(t.id==='q'){const q=t.value.trim().toLowerCase(),l=[];if(q)for(const k in KIND)for(const x of W.things[k]){const s=k==='order'?orderName(x)+' '+T[x.supplier].name:k==='step'?stepName(x.id):x.name+' '+(x.customer||'');if(s.toLowerCase().includes(q))l.push([x.id,k,k==='order'?orderName(x):k==='step'?stepName(x.id):x.name])}
     $('found').hidden=!q;$('found').innerHTML=l.slice(0,12).map(([id,k,n])=>`<button data-sel="${esc(id)}"><span class="grow">${esc(n)}</span><span class="soft small">${kindWord(k)}</span></button>`).join('')||'<p class="pad soft">Nothing found.</p>'}
 });
-document.addEventListener('keydown',e=>{if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&!$('dlg').open){e.preventDefault();$('q').focus()}if(e.key==='Escape')$('found').hidden=true;if(e.key==='Enter'&&e.target.id==='q')$('found').querySelector('button')?.click()});
+document.addEventListener('keydown',e=>{if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&!$('dlg').open){e.preventDefault();if(view!=='map')$('q').focus()}if(e.key==='Escape'&&open&&!$('dlg').open){DO.shut()}if(e.key==='Escape')$('found').hidden=true;if(e.key==='Enter'&&e.target.id==='q')$('found').querySelector('button')?.click()});
 document.addEventListener('toggle',e=>{const f=e.target.dataset?.fold;if(f)folds[f]=e.target.open;const j=e.target.dataset?.job;if(j&&e.target.open&&sel!==j){sel=j;draw()}},true);
 const ro=new ResizeObserver(lines);ro.observe($('main'));let wide=innerWidth>820;addEventListener('resize',()=>{if(wide!==innerWidth>820){wide=!wide;draw()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!W.today&&!$('dlg').open&&view!=='data')draw()});
-draw();document.fonts?.ready.then(lines);
+$('brand').innerHTML=MARK+`<span>${NAME}</span>`;draw();document.fonts?.ready.then(lines);
+if(fresh1){first=true;help();try{localStorage.setItem('tour-1','1')}catch{}}

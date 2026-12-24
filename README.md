@@ -1,19 +1,22 @@
-# Slipboard
+# Argus
 
-A schedule tool that knows what depends on what. Mark a delivery late, a machine down or a step running long. It moves every linked job, says why, looks for a cheap way to catch up, and saves the new schedule.
+One thing goes wrong. See everything it touches.
+
+Say what happened: a delivery is late, a machine is down, a step takes longer. Argus shows which jobs it hits and why, looks for a cheap way to catch up, and saves the new schedule with a list of what to do.
+
+Try it: https://temir1227.github.io/slipboard/ (it was called Slipboard before, and the address stayed)
 
 It runs in the browser. There is no server and no AI in it: the dates come from fixed rules, and the same input always gives the same answer. The public page is blocked from contacting any server, so nothing you load leaves your browser.
 
 Both examples, a furniture factory and a kitchen remodeler, are made up.
 
 ## What is in it
-- **Map**: suppliers, machines and jobs in 3D, with the lines between them. Red is late, gold has moved, and a taller job is later. There is a flat version too.
+- **How it works**: a tour in four steps. It opens the first time, and it uses a copy of the example, so it never changes your work.
+- **Map**: suppliers, machines and jobs in 3D. A problem spreads over it from where it starts. Red is late, gold has moved. There is a flat version too.
 - **Find a way to catch up**: the page shows its search one step at a time, with the real numbers from each step.
 - **Schedule**: every step on a board, by job or by machine, with deliveries and promised dates.
-- **Records**: tables of jobs, steps, orders, suppliers and machines. Add, edit and delete. A change that breaks the schedule is refused with the reason.
-- **What-ifs**: keep several plans and compare lateness and cost.
-- **Files**: load CSV files or pasted cells, see problems by row, take your data out again.
-- **History**: every saved change, with a way back.
+- **Lists**: tables of jobs, steps, orders, suppliers and machines. Add, edit and delete. A change that breaks the schedule is refused with the reason.
+- **More**: compare plans, load and save files, and a history with a way back.
 
 ## How it works
 A step starts when its material has landed, the step before it is done, and its machine or crew is free. `engine.js` plays a delay through those three rules. Every fix is played through the whole schedule before it is offered. The plan search tries many combinations. It is not a proof that nothing cheaper exists.
@@ -27,6 +30,8 @@ A step starts when its material has landed, the step before it is done, and its 
 | `build.py` | puts it all in one file, `docs/index.html` |
 
 ## Run and check
+To rename the tool, change `NAME` in `build.py`.
+
 ```
 python3 build.py
 node --test tests/tool.test.js

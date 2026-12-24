@@ -14,7 +14,9 @@ def sample(name, event):
     return {"tables": {k: read("sample/%s/%s.csv" % (name, k)) for k in ("jobs", "steps", "orders", "suppliers", "crews")}, "answers": answers, "ev": event}
 # Each example opens in the middle of a real question.
 samples = {"factory": sample("factory", {"orders": ["PO-7104"], "main": "PO-7104", "days": 5}), "remodeler": sample("remodeler", {"orders": ["PO-2202"], "main": "PO-2202", "days": 5})}
-page = read("page.template.html")
+# To rename the tool, change this one line.
+NAME = "Argus"
+page = read("page.template.html").replace("{{NAME}}", NAME)
 for mark, text in (("/*ENGINE*/", read("engine.js")), ("/*LOAD*/", read("load.js")), ("/*CSS*/", read("app.css")), ("/*APP*/", read("app.js")), ("/*STAGE*/", read("map3d.js")), ("/*SAMPLE*/", json.dumps(samples, ensure_ascii=False).replace("</", "<\\/")),
                    ("/*FONT*/", face("Inter Variable", "font.woff2", "100 900") + face("Oxanium", "font2.woff2", "200 800"))):
     assert page.count(mark) == 1, mark
