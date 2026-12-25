@@ -26,7 +26,7 @@ const fresh1=!seen();
 let W,word,view='map',wk=0,flat=false,open=false,run=null,sel='',tab='what',M,M0,R,base,T,by='job',zoom=innerWidth<820?34:30,kind='job',filter='',weak=null,done=null,offers=[],doneMsg='',chain=new Set();
 
 const today=()=>W.today||localDay();
-const MARK='<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M3 24C10 13 17 9 24 9s14 4 21 15c-7 11-14 15-21 15S10 35 3 24z"/><circle cx="24" cy="24" r="9.5"/><circle cx="24" cy="24" r="3.5" class="pupil"/></svg>';
+const MARK=EYE;
 // Messages from the loader use the plain names of the tables. The page says them in this schedule's own words.
 const term=s=>s.replace(/\b(job|step|crew|supplier|order)(s?)\b/gi,(m,k,p)=>{const w=word[k.toLowerCase()],t=p?plu(w):w;return m[0]===m[0].toUpperCase()?cap(t):t.toLowerCase()});
 // What is still to come. Finished tasks and things that have arrived stay in the lists, and leave the schedule.
@@ -197,16 +197,20 @@ const ICON={check:'M4 4h12v9H9l-3 3v-3H4zM7.5 8.5l2 2 3.5-4',week:'M3 5h14v12H3z
 const VIEWS={quick:'Add a list',week:'Week',map:'Map',board:'Schedule',records:'Lists',ideas:'Compare plans',data:'Files and sharing',log:'History',more:'More'};
 const INMORE=['ideas','data','log'],icon=k=>`<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ICON[k]}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 function dueNow(){if(!M)return[];return active(W.things).order.filter(o=>o.due<=today()).sort((a,b)=>a.due<b.due?-1:1)}
+// The bar with the sections stays on the page, so its pill can slide.
+const RAIL=['week','map','board','records','more'];let setRail=null,shownView='',shownSpot=0;
 function draw(){
   prep();save();
   document.body.dataset.page=view;document.body.classList.toggle('touring',tour!==null);
-  $('rail').innerHTML=['week','map','board','records','more'].map(k=>`<button data-view="${k}" ${k===view||k==='more'&&(INMORE.includes(view)||view==='quick'&&M)?'aria-current="page"':''}>${icon(k)}<span>${VIEWS[k]}</span></button>`).join('');
+  if(!setRail){$('rail').innerHTML=RAIL.map(k=>`<button data-view="${k}">${icon(k)}<span>${VIEWS[k]}</span></button>`).join('');setRail=glassTabs($('rail'),{pick:b=>b.click()})}
+  const spot=RAIL.indexOf(RAIL.includes(view)?view:'more');for(const b of $('rail').querySelectorAll('button'))RAIL[spot]===b.dataset.view&&(b.dataset.view===view||INMORE.includes(view)||view==='quick'&&M)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');setRail();document.body.classList.toggle('busy',!!run&&!run.done);
   $('space').innerHTML=Object.entries(NAMES).map(([k,v])=>`<option value="${k}" ${k===all.cur?'selected':''}>${v}</option>`).join('');
   $('today').textContent=(W.today?'Example day: '+day(today()):wday(today()));$('undo').hidden=!W.log.some(l=>l.was);
   const box=$('board'),x=box?.scrollLeft,y=box?.scrollTop;
   $('main').innerHTML=!M&&!['data','log','more','quick'].includes(view)?empty():({week:vWeek,map:vMap,board:vBoard,more:vMore,records:vRecords,ideas:vIdeas,data:vData,log:vLog,quick:vQuick})[view]();
   if($('board')&&x!==undefined){$('board').scrollLeft=x;$('board').scrollTop=y}if(view==='map'&&flat)lines();
-  drawSide();if(view==='map'&&!flat)mount();drawTour();
+  drawSide();if(view==='map'&&!flat)mount();drawTour();glideSwitches($('main'));
+  if(shownView&&shownView!==view)comeIn($('main'),view==='map'&&!flat?0:Math.sign(spot-shownSpot)||1);shownView=view;shownSpot=spot;
 }
 const own=()=>`<details data-fold="own2" ${folds.own2?'open':''}><summary>Use your own words</summary><p class="small soft" style="padding-bottom:8px">What do you call each kind of thing? Type one word each, or leave it.</p><div class="f2" style="padding-bottom:12px">${[['job','What has to be ready'],['step','What someone does for it'],['crew','Who or what does it'],['supplier','Where things come from'],['order','Something on its way']].map(([k,t])=>`<label>${t}<input data-name="${k}" maxlength="24" placeholder="${(SETS[W.words]||SETS.any)[k]}" value="${esc(W.names?.[k]||'')}"></label>`).join('')}</div></details>`;
 const empty=()=>W.things.job.length?`<div class="card pad" style="display:grid;gap:14px;max-width:620px"><h1>Everything is done</h1><p>All ${pl(W.things.step.length,lw('step'))} in this plan ${W.things.step.length===1?'is':'are'} finished.</p><div class="row"><button class="b go" data-view="quick">Add more to do</button><button class="b" data-view="log">See the history</button></div></div>`:vQuick();
@@ -766,7 +770,7 @@ const ro=new ResizeObserver(lines);ro.observe($('main'));let wide=innerWidth>820
 function sync(){if(tour!==null)return false;try{const s=localStorage.getItem(KEY),v=JSON.parse(s);if(!v?.spaces||JSON.stringify(v.spaces)===JSON.stringify(all.spaces))return false;const cur=all.cur;all=v;all.cur=cur;if(done&&view!=='quick')done=null;run=null;return true}catch{return false}}
 addEventListener('storage',e=>{if(e.key!==KEY||!sync())return;if($('dlg').open)return prep();quiet=true;draw();quiet=false});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();if(!document.hidden&&!W.today&&!$('dlg').open&&view!=='data')draw()});
-$('brand').innerHTML=MARK+`<span>${NAME}</span>`;if(all.cur==='mine')view='week';draw();document.fonts?.ready.then(lines);
+$('brand').innerHTML=MARK+`<span>${NAME}</span>`;if(all.cur==='mine')view='week';draw();eyes();document.fonts?.ready.then(lines);
 for(const k of['dragover','drop'])document.addEventListener(k,e=>{if(!$('plan'))return;e.preventDefault();if(k==='drop'&&e.dataTransfer.files[0])takeFile(e.dataTransfer.files[0])});
 addEventListener('hashchange',readLink);
 if(/^#plan=/.test(location.hash))readLink();

@@ -235,6 +235,17 @@ const flows = {
     assert.match(out, /2 lines do not fit your plan/); assert.match(out, /School fair\s*here Jan 24, in your plan Jan 23/); assert.match(out, /Paint booths, School fair\s*here Jan 18, in your plan Jan 13/); assert.doesNotMatch(out, /Tom prints/); if (pics) await p.screenshot({ path: `${pics}/fits-${p.viewportSize().width}.jpg`, type: 'jpeg', quality: 80 });
     await p.fill('#ntext', 'The school fair is on Jan 23.'); await p.click('[data-do=notecheck]'); assert.match(await t('#nout'), /I found no date that differs from your plan.*I can miss some/);
   },
+  // The glass tabs: a tap, a slide along the bar, and a slide that ends where it began. The pill is always under the picked tab.
+  async glass(p, t) {
+    const page = () => p.evaluate(() => document.body.dataset.page), box = async v => { const b = await p.locator(`#rail [data-view=${v}]`).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const under = v => p.waitForFunction(v => { const [a, b] = [document.querySelector('#rail .pill'), document.querySelector(`#rail [data-view=${v}]`)].map(e => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; }); return Math.abs(a - b) < 1; }, v);
+    await under('map'); await p.click('#rail [data-view=week]'); assert.equal(await page(), 'week'); await under('week');
+    const slide = async (a, b) => { const [x, y] = await box(a), [z, w] = await box(b); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move((x + z) / 2, y, { steps: 4 }); await p.mouse.move(z, w, { steps: 4 }); await p.mouse.up(); };
+    await slide('week', 'records'); assert.equal(await page(), 'records'); await under('records'); await p.click('#rail [data-view=board]'); assert.equal(await page(), 'board'); await p.click('[data-by=crew]'); await p.waitForTimeout(500);
+    assert.ok(await p.evaluate(() => { const s = document.querySelector('.seg'), a = s.querySelector('.pill').getBoundingClientRect(), b = s.querySelector('[data-by=crew]').getBoundingClientRect(); return Math.abs(a.left - b.left) < 2 && Math.abs(a.width - b.width) < 2; }));
+    await go(p, 'data'); await under('more'); assert.equal(await p.locator('#rail [aria-current]').count(), 1); assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('#brand .iris')).stroke), 'rgb(255, 45, 70)');
+    await p.emulateMedia({ reducedMotion: 'reduce' }); assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('#brand .lid')).animationName), 'none'); await p.click('#rail [data-view=map]'); await under('map');
+  },
   // An Excel file with its own headings, columns changed by hand, and files that can't be read.
   async sheet(p, t) {
     await p.clock.setFixedTime(new Date('2027-02-01T17:00:00')); await p.reload(); await p.selectOption('#space', 'mine'); await p.setInputFiles('#planfile', path.join(__dirname, 'files/opening.xlsx')); await p.waitForFunction(() => /I read \d+ task/.test(document.getElementById('readout').innerText)); const n = +(await t('#readout')).match(/I read (\d+) task/)[1]; assert.ok(n > 3, n);
