@@ -8,7 +8,7 @@
   const DAY = 864e5, utc = s => Date.parse(s + 'T00:00:00Z'), iso = t => new Date(t).toISOString().slice(0, 10);
   const flat = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’']s\b/g, '').replace(/n[’']t\b/g, 'nt').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const DULL = new Set('the a an of to is are was be been my our your his her their for on in at and or it its this that with from by up out we you they he she as so but now will wont not nt all some more new get got do does did done finished ready late early take takes took longer day days week weeks need needs come comes coming arrive arrives arrived delivery delivered order until till still yet'.split(' '));
-  const stem = w => w.length > 4 ? w.replace(/(ing|ers|er|ed|es|s)$/, '') : w.replace(/s$/, '');
+  const stem = w => (w.length > 4 ? w.replace(/(ing|ers|er|ed|es|s)$/, '') : w.replace(/s$/, '')).replace(/(?<=..v)e$/, '');
   const keys = s => flat(s).split(' ').filter(w => w.length > 1 && !DULL.has(w)).map(stem);
   const same = (a, b) => a === b || Math.min(a.length, b.length) > 3 && (a.startsWith(b) || b.startsWith(a));
   const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, another: 1, 'a couple of': 2, 'a few': 3 };
@@ -53,7 +53,7 @@
 
     // Who and what is it about?
     const words = flat(left).split(' '), people = T.crew.filter(p => p.name !== 'Me' && p.name !== 'Nobody yet' && p.name !== 'Waiting' && (n => words.join(' ').includes(n) && new RegExp(`(^| )${n.replace(/[^\p{L}\p{N} ]/gu, '')}( |$)`, 'u').test(words.join(' ')) || n.split(' ')[0].length > 2 && words.includes(n.split(' ')[0]))(flat(p.name))).sort((a, b) => words.indexOf(flat(a.name).split(' ')[0]) - words.indexOf(flat(b.name).split(' ')[0]));
-    const mine = /(^|\W)(i|i'm|i've|i'll|me|myself)(\W|$)/.test(t), said = keys(left).filter(k => !people.some(p => flat(p.name).split(' ').map(stem).includes(k)));
+    const mine = /(^|\W)(i|i'm|i've|i'll|me|myself)(\W|$)/.test(t), said = keys(left.replace(/\bmoved\b/g, ' ')).filter(k => !people.some(p => flat(p.name).split(' ').map(stem).includes(k)));
     const score = s => { const k = [...new Set(keys(s))]; return k.length ? said.filter(w => k.some(x => same(x, w))).length + (k.every(x => said.some(w => same(x, w))) ? .5 : 0) : 0; };
     const best = (l, f) => { const s = l.map(x => [f(x), x]).filter(x => x[0] >= 1).sort((a, b) => b[0] - a[0]); return s.length ? s.filter(x => x[0] === s[0][0]) : []; };
     const jobHint = new Set(best(T.job, j => score(j.name)).map(x => x[1].id));
@@ -77,7 +77,8 @@
     const to_ = found.find(f => f.how === 'to' && f.on), end = to_ && found.some(f => f.how === 'from') ? to_ : found.find(f => f.on), back = found.find(f => /^(until|till|til)$/.test(f.how || '')), thru = found.find(f => /^(through|thru)$/.test(f.how || '') || f.how === 'to' && found.length > 1), from = found.find(f => f.on && /^(from|on|since|)$/.test(f.how || ''));
 
     for (const p of people) used.add(p.id); for (const [, x] of [...steps, ...orders, ...jobs]) used.add(x.id); if (mine) used.add('me');
-    const early = /\b(early|earlier|sooner|ahead)\b/.test(t), part = /\b(half|halfway|almost|nearly|partly|partially|mostly|part of)\b/.test(t), fine = /\b(not|isn't|aren't|won't be|no longer) (?:late|delayed|behind)\b|\bno delays?\b|\bon (?:time|schedule|track)\b/.test(t);
+    const early = /\b(early|earlier|sooner|ahead)\b/.test(t), part = /\bdone\b.*\b(except|but not|apart from|other than|besides)\b/.test(t) || /\b(half|halfway|almost|nearly|partly|partially|mostly|part of)\b/.test(t), fine = /\b(not|isn't|aren't|won't be|no longer) (?:late|delayed|behind)\b|\bno delays?\b|\bon (?:time|schedule|track)\b/.test(t);
+    const gone_ = v => v < today ? { no: `${nice(v)} has passed. Which day did you mean?` } : null;
     if (fine && !days && !end) return out({ no: 'Good. Then nothing changes.' });
     if (/\b(cancel\w*|called off|dropped out|quit|no longer (need|happening))\b/.test(t)) {
       const x = steps[0]?.[1] || (jobs[0] && open.find(s => s.job === jobs[0][1].id)); return out(x && steps.length < 2 ? { link: x.id, note: `Open ${label(x)} and press Edit. There you can delete it or change it to what comes instead.` } : { no: 'Something is cancelled. Open the task on the schedule and press Edit to delete it or to change it.' });
@@ -115,9 +116,17 @@
       if (no || yet || slow || bad || moved || coming) return out(pickOrder(o => howMany(n => ({ event: { orders: o.ids, days: n } }))));
     }
     // A goal has to be ready on another day.
-    const fixed = steps.filter(x => x[1].on); if (end && fixed.length === 1 && fixed.length === steps.length && moved) { const s = fixed[0][1], also = open.filter(x => x.on && x.id !== s.id && x.job === s.job && x.start < s.start).map(x => x.id); return out({ promised: [s.job, end.on], day: s.id, ...(also.length && { also }) }); }
-    if (end && jobs.length && (at(jobs) >= at(steps) || !steps.length) && /\b(by|due|deadline|needs? it|wants? it|moved|is now|postponed|rescheduled|brought forward)\b/.test(t)) { const f = j => ({ promised: [j.id, end.on] }); return out(jobs.length === 1 ? f(jobs[0][1]) : { ask: 'Which one do you mean?', options: jobs.slice(0, 6).map(([, j]) => [j.name, f(j)]) }); }
+    const fixed = steps.filter(x => x[1].on); if (end && fixed.length === 1 && fixed.length === steps.length && moved && gone_(end.on)) return out(gone_(end.on));
+    if (end && fixed.length === 1 && fixed.length === steps.length && moved) { const s = fixed[0][1], also = open.filter(x => x.on && x.id !== s.id && x.job === s.job && x.start < s.start).map(x => x.id); return out({ promised: [s.job, end.on], day: s.id, ...(also.length && { also }) }); }
+    if (end && jobs.length && (at(jobs) >= at(steps) || !steps.length) && /\b(by|due|deadline|needs? it|wants? it|moved|moving|is now|now|instead|postponed|rescheduled|brought forward|delay\w*|push\w*|chang\w*|have to|has to|must)\b/.test(t)) { const f = j => gone_(end.on) || ({ promised: [j.id, end.on] }); return out(jobs.length === 1 ? f(jobs[0][1]) : { ask: 'Which one do you mean?', options: jobs.slice(0, 6).map(([, j]) => [j.name, f(j)]) }); }
     if (steps.length) {
+      // 'The flight moved to the 15th' while the plan says 'Book the flights': the booking or the flight?
+      const verb = s => (s.name.match(/^(book|order|buy|reserve|plan|call|email|ask|invite|pack for|prepare for)\b/i) || [])[1]; const shift = /\b(moved|changed|resched\w*|postponed|delayed|pushed|brought forward|is on|are on|is now|leaves|now on)\b/.test(t);
+      if (shift && steps.length === 1 && (end || days) && verb(steps[0][1]) && !new RegExp(`\\b${stem(verb(steps[0][1]).toLowerCase())}`).test(t)) { const s = steps[0][1], v = verb(s), what = s.name.slice(v.length).trim(), w = days || Math.max(1, work(s.start > today ? s.start : today, end.on)); return out({ ask: `Is it “${s.name}” that is later, or ${/^(the|my|our) /i.test(what) ? what : 'the ' + what} itself?`, options: [[`“${s.name}” is later`, { event: { step: s.id, days: w, later: true } }], ['The thing itself', end ? gone_(end.on) || { ask: `What has to be ready on ${nice(end.on)} now?`, options: T.job.filter(j => open.some(x => x.job === j.id)).slice(0, 6).map(j => [j.name, { promised: [j.id, end.on] }]) } : { no: 'Say which day it is now, or change the date of the goal it belongs to.' }]] }); }
+      // A task of one day, or one with a set day, that has not begun: a new date moves it. It does not get longer.
+      const whole = s => s.start >= today && (s.on || s.days === 1), set = !/\b(until|till|til|by|ready|done|finish\w*|complete\w*|longer|still|need\w*)\b/.test(t);
+      if (end && set && !days && steps.every(x => whole(x[1]))) return out(pickStep(s => { const n = work(s.start, end.on); return gone_(end.on) || (n > 0 ? { event: { step: s.id, days: n, later: true } } : end.on === s.start ? { no: `${label(s)} is planned for ${nice(s.start)} already. Nothing changes.` } : s.on ? { promised: [s.job, end.on], day: s.id } : { no: `${label(s)} is planned for ${nice(s.start)}. To do it earlier, open it on the schedule and change its start.` }); }));
+      if (days && !early && /\b(delayed|pushed|postponed|moved|starts?)\b/.test(t) && !/\b(longer|more|extra|still)\b/.test(t) && steps.every(x => whole(x[1]))) return out(pickStep(s => ({ event: { step: s.id, days, later: true } })));
       if (early && days && !no) return out(pickStep(s => ({ no: `${label(s)} is ahead. Nothing has to move. Say when it is done.` })));
       if ((doneWord || through || did()) && !part && !no && !yet && !days && (!end || end.on <= today)) return out(pickStep(s => ({ done: s.id })));
       // 'Demo took 5 days': that is the whole length, not extra days.

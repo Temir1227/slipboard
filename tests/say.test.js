@@ -3,7 +3,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const { createMap } = require('../engine.js'); require('../load.js'); const { readPlan, makePlan } = require('../plan.js'), { readSay } = require('../say.js');
 const today = '2026-12-25', things = text => makePlan(readPlan(text, { today, week: 7 }), { today, week: 7 }).things;
 // Short form of an answer: ids become names, a question becomes its options.
-const short = (T, r) => { const n = Object.fromEntries(Object.values(T).flat().map(x => [x.id, x.name])), s = v => Array.isArray(v) ? v.map(s).join(' ') : n[v] ?? v, e = r.event; if (r.ask) return `? ${r.options.map(o => o[0]).join(' | ')}`; if (e) return `${s(e.crew || e.step || e.orders)} ${e.days}${e.from ? ' from ' + e.from : ''}`; if (r.no !== undefined) return 'no'; const k = ['done', 'got', 'give', 'promised', 'ordered', 'link'].find(k => r[k]); return `${k} ${s(r[k])}`; };
+const short = (T, r) => { const n = Object.fromEntries(Object.values(T).flat().map(x => [x.id, x.name])), s = v => Array.isArray(v) ? v.map(s).join(' ') : n[v] ?? v, e = r.event; if (r.ask) return `? ${r.options.map(o => o[0]).join(' | ')}`; if (e) return `${s(e.crew || e.step || e.orders)} ${e.days}${e.later ? ' later' : ''}${e.from ? ' from ' + e.from : ''}`; if (r.no !== undefined) return 'no'; const k = ['done', 'got', 'give', 'promised', 'ordered', 'link'].find(k => r[k]); return `${k} ${s(r[k])}`; };
 const check = (T, list) => { const m = createMap({ today, week: 7, things: T }); for (const [said, want] of list) { const r = readSay(said, { things: T, today, week: 7, end: id => m.toDate(m.planEnd[id] - 1) }), got = short(T, r); want instanceof RegExp ? assert.match(got, want, said) : assert.equal(got, want, said); } };
 const fair = things(`School fair, by Jan 23:
 - Design posters, Tom, 2 days
@@ -18,7 +18,7 @@ const fair = things(`School fair, by Jan 23:
 test('a school fair', () => check(fair, [
   ['Ana is sick till Thursday', '? Back on Thu, Dec 31 | Away on Thu, Dec 31 too'], ['Ana is sick from Tuesday for 3 days', 'Ana 3 from 2026-12-29'], ['Ana is off Jan 4 to Jan 8', 'Ana 5 from 2027-01-04'], ['Priya is away next week', 'Priya 7 from 2026-12-28'], ["I can't make it tomorrow", 'Me 1 from 2026-12-26'], ["I'm sick", /^\? 1 \| 2/],
   ["Tom can't do the posters anymore", /Design posters.*Print posters/], ['Sam will do the drinks instead of me', 'give Drinks Sam'], ['bouncy castle cancelled', 'link Book the bouncy castle'],
-  ['Dave needs 2 more days for the booths', 'Paint booths 2'], ['printer says Wednesday now', 'Print posters 3'], ['only half the prizes so far', /^\? 1/], ['posters are done', /Design posters.*Print posters.*Put up posters/], ['drinks are done', 'done Drinks'],
+  ['Dave needs 2 more days for the booths', 'Paint booths 2'], ['printer says Wednesday now', 'Print posters 3 later'], ['only half the prizes so far', /^\? 1/], ['posters are done', /Design posters.*Print posters.*Put up posters/], ['drinks are done', 'done Drinks'],
   ["paint hasn't come yet", /^\? 1/], ['the paint is coming Monday', 'no'], ['the paint comes on the 30th', 'Paint 2'], ['paint arrived', 'got Paint'], ['fair moved to the 30th', 'promised School fair 2026-12-30'],
   ['it might rain', 'no'], ['we need to get a first aid person', 'no'], ['hall only free from 3pm on the 22nd', 'no'], ['', 'no'], ['   ', 'no'], ['?!', 'no'],
 ]));
@@ -37,7 +37,7 @@ Tile, Luis, 4 days, after demo
 Vanity, Mike, 1 day, after tile`);
 test('two remodeling jobs with the same task names', () => check(homes, [
   ["Tile's not coming till the 12th", 'Tile 9'], ['Cabinets came in damaged', /^\? 1/], ['Failed rough inspection', /^\? 1/], ["Demo's done at Miller", 'done Demo'], ['Found rot, two more days', /Demo, Miller kitchen/], ["Dave can't make it Monday", 'Dave 1 from 2026-12-28'],
-  ['Countertop guy pushed us a week', 'Countertop 7'], ['Lopez needs it by the 15th now', 'promised Lopez bath 2027-01-15'], ['tile at Lopez takes 2 days longer', 'Tile 2'], ["Lowe's says the cabinets ship a week late", 'Cabinets 7'], ['cabinets are here', 'got Cabinets'], ['tile takes 2 days longer', /Tile, Miller kitchen.*Tile, Lopez bath/],
+  ['Countertop guy pushed us a week', 'Countertop 7 later'], ['Lopez needs it by the 15th now', 'promised Lopez bath 2027-01-15'], ['tile at Lopez takes 2 days longer', 'Tile 2'], ["Lowe's says the cabinets ship a week late", 'Cabinets 7'], ['cabinets are here', 'got Cabinets'], ['tile takes 2 days longer', /Tile, Miller kitchen.*Tile, Lopez bath/],
 ]));
 test('sentences that were once read the wrong way round', () => {
   check(fair, [["Sam can't do the shopping on Thursday, his daughter is ill", 'Sam 1 from 2026-12-31'], ['Priya got the prizes today', 'done Order prizes'], ['the paint is not late', 'no'], ['the booths are half done', /^\? 1/], ['prizes will take 2-3 days more', 'Order prizes 3'], ['Tom and Ana are sick tomorrow', 'Tom 1 from 2026-12-26']]);
@@ -50,4 +50,18 @@ test('it takes one thing at a time and hands back the rest', () => { const r = r
 test('any text at all: never a crash, and never an answer about something that is not there', () => {
   let n = 7; const rnd = k => (n = n * 48271 % 2147483647) % k, W = "ana tom posters paint is are done sick till thursday the 12th 3 days more late comes arrived not can't Monday next week moved to by instead of demo miller tile . , ! ? <b> 0 400 days jan 9 13/45 émile 日本 until from back".split(' ');
   const ids = new Set(Object.values(fair).flat().map(x => x.id)); for (let i = 0; i < 6000; i++) { const s = Array.from({ length: 1 + rnd(9) }, () => W[rnd(W.length)]).join(' '), r = readSay(s, { things: fair, today, week: rnd(2) ? 7 : 5 }), walk = a => { if (a.options) return a.options.forEach(o => walk(o[1])); const e = a.event; if (e) { assert.ok(ids.has(e.crew || e.step || e.orders[0]), s); assert.ok(Number.isInteger(e.days) && e.days >= 1 && e.days <= 1000, s); } }; assert.ok(r, s); walk(r); }
+});
+const move = things(`House move, by Jan 14:
+- Get the keys, me, on Jan 5
+- Grandma takes the dog, Lily, on Jan 12
+- Pack the kitchen, Tom, 3 days
+- Order boxes, Tom, 1 day
+- Moving day, everyone, on Jan 14`), trip = things(`Family trip, by Jan 20:
+- Book the flights, Tom, 1 day
+- Book the hotel, Tom, by Jan 8
+- Pack bags, me, 1 day`);
+test('a new date for a short task moves it and does not make it longer', () => {
+  check(move, [['landlord says keys on the 8th', 'Get the keys 3 later'], ['Grandma can only take the dog on the 13th', 'Grandma takes the dog 1 later'], ['the keys are delayed 2 days', 'Get the keys 2 later'], ['packing the kitchen takes till Jan 2', /^(Pack the kitchen|\?)/],
+    ['we have to move out by the 18th now', /2027-01-18/], ['the move is delayed to the 22nd', /2027-01-22/], ['we are moving on the 18th instead', /2027-01-18/], ['Moving day is Dec 20 now', 'no'], ['the kitchen is done except the plates', /^\? 1/]]);
+  check(trip, [['the flight got moved to the 15th', /is later \| The thing itself/]]);
 });

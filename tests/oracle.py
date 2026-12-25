@@ -43,7 +43,10 @@ def run(data, problem, fixes):
     for i in steps:
         if steps[i]["job"] in loose:
             prev[i] = []
+    pull = any(f["kind"] == "sooner" for f in fixes)
     for f in fixes:
+        if f["kind"] == "sooner":
+            continue
         if f["kind"] == "swap":
             o = orders[f["order"]]
             due[f["order"]] = add_workdays(today, shops[f["supplier"]]["lead"])
@@ -108,11 +111,20 @@ def run(data, problem, fixes):
     def begin(k, day):
         s = steps[k]
         begun[k], done[k] = day, last_day(k, day, s["days"])
-        if k == problem.get("step") and n:
+        if k == problem.get("step") and n and not problem.get("later"):
             done[k] = last_day(k, max(done[k], yesterday) + ONE, n)
         for c in staff[k]:
             free[c] = max(free.get(c, day), on_workday(done[k] + ONE))
 
+    # A step that starts later, and work that is pulled forward, only change the first morning they may start.
+    if problem.get("later"):
+        s = steps[problem["step"]]
+        s["start"] = add_workdays(max(iso(s["start"]), today), n).isoformat()
+    if pull:
+        for k, s in steps.items():
+            if iso(s["start"]) >= today and not s.get("on") and k != (problem.get("later") and problem["step"]):
+                s["start"] = max(today, on_workday(iso(s["from"])) if s.get("from") else today).isoformat()
+    day = min(day, *[iso(s["start"]) for s in steps.values()])
     # Steps that started before today stay where they are. The others start on the first morning they can.
     for k in steps:
         if iso(steps[k]["start"]) < today:

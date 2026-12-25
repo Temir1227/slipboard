@@ -45,11 +45,13 @@
     //   {kind:'swap', order, supplier}   buy it elsewhere today
     //   {kind:'first', step, before}     let a ready step go ahead of the one that is waiting
     //   {kind:'standin', step}           hire a stand-in crew for one step
+    //   {kind:'sooner'}                  every open step starts as early as it can, in the same order. Steps with a fixed day stay.
     //   {kind:'give', step, to}          somebody else takes the step over. Only a person knows who can do it, so plan() never picks this one.
     function play(problem = {}, fixes = []) {
       const late = new Set(problem.orders), line = { ...line0 }, bought = {}, standin = new Set(), given = {}, crewOf = id => given[id] ?? thing[id].crew, teamOf = id => team(thing[id]).map((c, i) => i ? c : standin.has(id) ? null : crewOf(id)).filter(c => c !== null);
-      let cost = 0;
+      let cost = 0; const pull = fixes.some(f => f.kind === 'sooner');
       for (const f of fixes) {
+        if (f.kind === 'sooner') continue;
         cost += fixCost(f);
         if (f.kind === 'swap') { bought[f.order] = f.supplier; continue; }
         const crew = crewOf(f.step), l = line[crew].filter(s => s !== f.step);
@@ -72,10 +74,11 @@
         if (id in end) return true;
         if (busy.has(id)) return false; // two steps each wait for the other
         const s = thing[id], with_ = teamOf(id), offs = with_.map(c => off[c]).filter(Boolean);
-        let at = planned[id], why = { kind: 'plan' };
-        if (!locked[id]) {
+        const later = id === problem.step && problem.later; let at = pull && !locked[id] && !s.on ? Math.max(now, s.from ? toDay(s.from) : now) : planned[id], why = { kind: 'plan' };
+        if (!locked[id] || later) {
           busy.add(id);
-          for (const o of needs[id] || []) if (lands[o] + 1 > at && (late.has(o) || bought[o])) { at = lands[o] + 1; why = { kind: 'order', id: o }; }
+          if (later) { at = Math.max(at, now, planned[id]) + problem.days; why = { kind: 'later', id }; }
+          for (const o of needs[id] || []) if (lands[o] + 1 > at && (late.has(o) || bought[o] || pull)) { at = lands[o] + 1; why = { kind: 'order', id: o }; }
           const rest = () => { const from = at; let by = null; while (offs.some(o => o.has(at))) { by = with_.find(c => off[c]?.has(at)); at++; } if (at > from && (at > planned[id] || why.kind === 'plan')) why = { kind: 'out', id: by }; };
           rest();
           // A step that started stays where it is, so one before it can still be running. That is why this looks back past every started step.
@@ -88,7 +91,7 @@
         start[id] = at; end[id] = walk(at, s.days, offs);
         // A crew that goes away in the middle of a step finishes it after it comes back.
         if (problem.crew && problem.days && with_.includes(problem.crew) && at < gone && end[id] > walk(at, s.days, with_.map(c => off0[c]).filter(Boolean))) why = { kind: 'out', id: problem.crew };
-        if (id === problem.step && problem.days) { end[id] = walk(Math.max(end[id], now), problem.days, offs); if (why.kind === 'plan') why = { kind: 'slow', id }; }
+        if (id === problem.step && problem.days && !later) { end[id] = walk(Math.max(end[id], now), problem.days, offs); if (why.kind === 'plan') why = { kind: 'slow', id }; }
         because[id] = why;
         return true;
       };
@@ -100,8 +103,8 @@
         const finish = Math.max(...mine.map(s => end[s])) - 1, plan = Math.max(...mine.map(s => planEnd[s])) - 1, promised = toDay(j.promised), over = j.free ? 0 : Math.max(0, finish - promised);
         // The fee runs per calendar day, weekends included.
         const fee = over ? Math.round((utc(toDate(finish)) - utc(j.promised)) / DAY) * j.fee : 0;
-        const moved = mine.some(s => end[s] > planEnd[s]);
-        out[j.id] = { finish, plan, promised, slip: finish - plan, late: over, free: !!j.free, fee, moved };
+        const moved = mine.some(s => end[s] > planEnd[s]), sooner = mine.some(s => start[s] < planned[s]);
+        out[j.id] = { finish, plan, promised, slip: finish - plan, late: over, sooner, free: !!j.free, fee, moved };
         total.moved += moved; total.late += over > 0; total.lateDays += over; total.fees += fee; total.slip += Math.max(0, finish - plan);
       }
       return { start, end, because, lands, jobs: out, cost, total, given, away: problem.crew && problem.days ? [gone, backAt - 1] : null, work: id => { const o = teamOf(id).map(c => off[c]).filter(Boolean); let n = 0; for (let d = start[id]; d < end[id]; d++) n += !o.some(x => x.has(d)); return Math.max(1, n); } };
@@ -111,6 +114,7 @@
     const canSwap = (o, s) => known(thing[o].cost) && known(thing[s].price) && known(thing[s].lead) && known(thing[thing[o].supplier].price);
     const canHire = step => known(thing[thing[step].crew].standin);
     function fixCost(f) {
+      if (f.kind === 'sooner') return 0;
       if (f.kind === 'swap') return Math.round(thing[f.order].cost * (thing[f.supplier].price / thing[thing[f.order].supplier].price - 1));
       return f.kind === 'standin' ? thing[thing[f.step].crew].standin * thing[f.step].days : 0;
     }
@@ -133,7 +137,7 @@
 
     // Every single fix worth trying now. Each one is played forward before it is offered. Fixes nobody gave a price for are not offered.
     function fixes(problem, chosen = [], now_ = play(problem, chosen), until = Infinity) {
-      const tries = [];
+      const tries = data.pull && !chosen.some(f => f.kind === 'sooner') ? [{ kind: 'sooner' }] : [];
       for (const o of problem.orders || []) {
         const own = thing[thing[o].supplier];
         if (chosen.some(f => f.order === o)) continue;
