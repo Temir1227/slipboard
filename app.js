@@ -199,6 +199,8 @@ const INMORE=['ideas','data','log'],icon=k=>`<svg viewBox="0 0 20 20" aria-hidde
 function dueNow(){if(!M)return[];return active(W.things).order.filter(o=>o.due<=today()).sort((a,b)=>a.due<b.due?-1:1)}
 // The bar with the sections stays on the page, so its pill can slide.
 const RAIL=['week','map','board','records','more'];let setRail=null,shownView='',shownSpot=0;
+// The pages behind More carry their name and the way back.
+const sub=(k,f)=>()=>`<div class="subhead"><button class="back" data-view="more" aria-label="Back to More"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4l-6 6 6 6"/></svg></button><h1>${VIEWS[k]}</h1></div>${f()}`;
 function draw(){
   prep();save();
   document.body.dataset.page=view;document.body.classList.toggle('touring',tour!==null);
@@ -206,11 +208,11 @@ function draw(){
   const spot=RAIL.indexOf(RAIL.includes(view)?view:'more');for(const b of $('rail').querySelectorAll('button'))RAIL[spot]===b.dataset.view&&(b.dataset.view===view||INMORE.includes(view)||view==='quick'&&M)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');setRail();document.body.classList.toggle('busy',!!run&&!run.done);
   $('space').innerHTML=Object.entries(NAMES).map(([k,v])=>`<option value="${k}" ${k===all.cur?'selected':''}>${v}</option>`).join('');
   $('today').textContent=(W.today?'Example day: '+day(today()):wday(today()));$('undo').hidden=!W.log.some(l=>l.was);
-  const box=$('board'),x=box?.scrollLeft,y=box?.scrollTop;
-  $('main').innerHTML=!M&&!['data','log','more','quick'].includes(view)?empty():({week:vWeek,map:vMap,board:vBoard,more:vMore,records:vRecords,ideas:vIdeas,data:vData,log:vLog,quick:vQuick})[view]();
-  if($('board')&&x!==undefined){$('board').scrollLeft=x;$('board').scrollTop=y}if(view==='map'&&flat)lines();
+  const box=$('board'),x=box?.scrollLeft,y=box?.scrollTop,way=shownView&&shownView!==view?view==='map'&&!flat?0:Math.sign(spot-shownSpot)||1:null,bars=box&&way===null?glideBars(box):null,said0=$('say')?.querySelector('h1')?.textContent;if(way!==null&&!gate)goOut($('stage')||$('main'),{page:shownView,ms:130,ease:'ease-out',to:`translateX(${way*-36}px)`});
+  $('main').innerHTML=!M&&!['data','log','more','quick'].includes(view)?empty():({week:vWeek,map:vMap,board:vBoard,more:vMore,records:vRecords,ideas:sub('ideas',vIdeas),data:sub('data',vData),log:sub('log',vLog),quick:vQuick})[view]();
+  if($('board')&&x!==undefined){$('board').scrollLeft=x;$('board').scrollTop=y;bars?.($('board'))}if(view==='map'&&flat)lines();
   drawSide();if(view==='map'&&!flat)mount();drawTour();glideSwitches($('main'));
-  if(shownView&&shownView!==view)comeIn($('main'),view==='map'&&!flat?0:Math.sign(spot-shownSpot)||1);shownView=view;shownSpot=spot;
+  if(way!==null)comeIn($('main'),way);else if(said0&&$('say')&&said0!==$('say').querySelector('h1')?.textContent)comeIn($('say'),0);shownView=view;shownSpot=spot;
 }
 const own=()=>`<details data-fold="own2" ${folds.own2?'open':''}><summary>Use your own words</summary><p class="small soft" style="padding-bottom:8px">What do you call each kind of thing? Type one word each, or leave it.</p><div class="f2" style="padding-bottom:12px">${[['job','What has to be ready'],['step','What someone does for it'],['crew','Who or what does it'],['supplier','Where things come from'],['order','Something on its way']].map(([k,t])=>`<label>${t}<input data-name="${k}" maxlength="24" placeholder="${(SETS[W.words]||SETS.any)[k]}" value="${esc(W.names?.[k]||'')}"></label>`).join('')}</div></details>`;
 const empty=()=>W.things.job.length?`<div class="card pad" style="display:grid;gap:14px;max-width:620px"><h1>Everything is done</h1><p>All ${pl(W.things.step.length,lw('step'))} in this plan ${W.things.step.length===1?'is':'are'} finished.</p><div class="row"><button class="b go" data-view="quick">Add more to do</button><button class="b" data-view="log">See the history</button></div></div>`:vQuick();
@@ -316,6 +318,8 @@ function vMap(){
 function pads(){const b=$('stage').getBoundingClientRect(),w=$('say').getBoundingClientRect(),a=$('hero').querySelector('.acts').getBoundingClientRect(),c=$('tour').getBoundingClientRect();if(innerWidth>820)return{l:Math.min(380,b.width*.3),r:open?500:130,t:10,b:20,edge:open?404:3};return{l:0,r:0,t:w.bottom-b.top,b:tour!==null?b.bottom-Math.min(b.bottom,c.top||b.bottom):b.bottom-a.top+26}}
 // The words and buttons that lie over the map. Name tags keep clear of them.
 function covers(){const b=$('stage').getBoundingClientRect();return[$('top'),$('say'),$('hero').querySelector('.acts'),$('stage').querySelector('.mapbar'),tour!==null&&$('tour')].filter(Boolean).map(e=>e.getBoundingClientRect()).filter(r=>r.width&&r.height).map(r=>[r.left-b.left,r.top-b.top,r.right-b.left,r.bottom-b.top])}
+// Measures the page as it is when it stands still, also while it is still moving in.
+const steady=f=>{const l=$('main').getAnimations?.({subtree:true}).filter(a=>a.id==='in').map(a=>[a,a.currentTime])||[];for(const[a]of l)a.currentTime=1e6;try{return f()}finally{for(const[a,t]of l)a.currentTime=t}};
 function mount(){
   const box=$('stage');if(!box||!M)return;const D=M.data.things,ev=W.ev||{},nodes=[],links=new Map(),items=[];
   for(const s of D.supplier)if(M.ships[s.id]){const l=M.ships[s.id],n=l.filter(o=>ev.orders?.includes(o)&&!W.fixes.some(f=>f.order===o)).length;nodes.push({id:s.id,kind:'supplier',name:s.name,tone:n?'bad':'calm',note:n?`${pl(n,lw('order'))} ${pl(ev.days,'day')} late`:pl(l.length,lw('order')),size:6+Math.min(12,l.length)*1.5})}
@@ -327,7 +331,7 @@ function mount(){
   for(const s of D.step){const mv=moved(s.id),own=mv&&['order','out','slow'].includes(R.because[s.id].kind);add(s.crew,s.job,own?'bad':mv?'warn':'calm');for(const w of s.after||[])if(T[w]&&T[w].job!==s.job)add(T[w].job,s.job,mv&&R.because[s.id].kind==='wait'&&R.because[s.id].id===w?'warn':'calm');
     for(const o of M.needs[s.id]||[]){const x=W.fixes.find(f=>f.order===o),hit=!x&&ev.orders?.includes(o),from=x?x.supplier:T[o].supplier;if(x&&!nodes.some(n=>n.id===from))nodes.push({id:from,kind:'supplier',name:T[from].name,tone:'calm',note:'takes over an order',size:8});add(from,s.crew,hit?'bad':'calm');if(D.order.length<=80)items.push({id:o,from,to:s.crew,tone:hit?'bad':'calm',name:orderName(T[o]),note:hit?`${pl(ev.days,'day')} late`:`due ${d(R.lands[o])}`})}}
   stage.el.setAttribute('aria-label',`3D map: ${nodes.filter(n=>n.kind==='supplier').length} ${lws('supplier')}, ${nodes.filter(n=>n.kind==='crew').length} ${lws('crew')} and ${pl(D.job.length,lw('job'))}, ${R.total.late} late. The Flat view and Lists show the same things as text.`);
-  box.prepend(stage.el);stage.give({wave:W.ev?JSON.stringify([W.ev.orders||W.ev.crew||W.ev.step,tour]):'',quiet:innerWidth<=820,pad:pads(),cover:covers(),names:{supplier:[plu(word.supplier),word.subs[0]],crew:[plu(word.crew),word.subs[1]],job:[plu(word.job),word.subs[2]]},nodes,links:[...links.values()],items,sel:T[sel]&&kindOfId(sel)==='step'?T[sel].job:sel,focus:run&&!run.done?run.steps[run.n-1]?.focus:null});
+  box.prepend(stage.el);stage.give({wave:W.ev?JSON.stringify([W.ev.orders||W.ev.crew||W.ev.step,tour]):'',quiet:innerWidth<=820,...steady(()=>({pad:pads(),cover:covers()})),names:{supplier:[plu(word.supplier),word.subs[0]],crew:[plu(word.crew),word.subs[1]],job:[plu(word.job),word.subs[2]]},nodes,links:[...links.values()],items,sel:T[sel]&&kindOfId(sel)==='step'?T[sel].job:sel,focus:run&&!run.done?run.steps[run.n-1]?.focus:null});
 }
 function vGraph(bar){
   const D=M.data.things,P=W.ev||{},node=(id,c,n)=>`<button class="node ${c} ${sel===id?'on':''}" data-sel="${esc(id)}">${esc(T[id].name)}<span>${esc(n)}</span></button>`;
@@ -387,7 +391,7 @@ function vLog(){const js=W.things.job.filter(j=>recOf(j.id).length);return`${js.
 function drawSide(){
   if(!M){$('side').hidden=true;document.body.classList.remove('open');return}
   if(run&&(!W.ev||run.of!==W.ev))run=null;
-  $('side').hidden=!open;document.body.classList.toggle('open',open);if(!open)return;
+  if(!open&&!$('side').hidden)goOut($('side'),{z:11,to:innerWidth>820?'translateX(40px)':'translateY(60%)',ms:260});$('side').hidden=!open;document.body.classList.toggle('open',open);if(!open)return;
   $('tabs').innerHTML=(tab==='item'?`<button class="lnk" data-open="what">${W.ev?'Back to the problem':'Back to today'}</button>`:`<b>${W.ev?'The problem':done?'To do now':'Today'}</b>`)+'<button class="x" data-do="shut" aria-label="Close this panel">✕</button>';
   $('body').innerHTML=tab==='item'?sItem():W.ev?sWhat():done?sDone():sToday();
   $('foot').hidden=!(tab==='what'&&W.ev);if(!$('foot').hidden)$('foot').innerHTML=acts(true);
@@ -443,7 +447,7 @@ let gate=null;
 const GATE=[['Shops','A shop sends the fabric 5 days late.',-2.72,'#ff4254'],['People','So the seamstress starts late, and everything after it moves.',-1.57,'#f5b942'],['Parts','So 7 parts of the wedding miss their date.',-.42,'#ff4254']],onRing=a=>[1.72*Math.cos(a),0,-1.72*Math.sin(a)];
 function gateSpot(i){if(!gate?.eye)return;const g=GATE[i];gate.at=i;gate.since=performance.now()/1000;gate.eye.look(onRing(g[2]));$('gatesay').textContent=g[1];for(const b of document.querySelectorAll('.spot'))b.setAttribute('aria-pressed',+b.dataset.spot===i)}
 function gateLines(spot,t){
-  const c=$('gatelines');if(!c||!gate)return;const r=Math.min(devicePixelRatio||1,2),w=innerWidth,h=innerHeight;if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}
+  const c=$('gatelines');if(!c||!gate)return;const r=Math.min(devicePixelRatio||1,3),w=innerWidth,h=innerHeight;if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}
   const x=c.getContext('2d');x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);const still=matchMedia('(prefers-reduced-motion:reduce)').matches,grown=still?1:Math.min(1,(t-(gate.since||t))/.9);
   // The delay, along the ring from one point to the next.
   for(let i=1;i<=gate.at;i++){const a=GATE[i-1][2],b=GATE[i][2],k=i===gate.at?grown:1;x.beginPath();for(let n=0;n<=32;n++){const p=spot(onRing(a+(b-a)*k*n/32));n?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y)}x.strokeStyle=i===1?GATE[0][3]:GATE[1][3];x.lineWidth=2;x.stroke();if(!still){const p=spot(onRing(a+(b-a)*((t*.55+i*.4)%1)*k));x.fillStyle='#fff';x.beginPath();x.arc(p.x,p.y,2.4,0,6.3);x.fill()}}
@@ -456,7 +460,9 @@ function openGate(fresh){
   const eye=eyeGate(b,side,fresh?{follow:gateLines}:{});if(!eye&&!fresh)return;try{localStorage.setItem('tour-1','1')}catch{}
   gate={eye,first:fresh,at:-1};b.showModal();if(fresh&&eye)gate.play=setTimeout(function next(){if(!gate)return;gateSpot(gate.at+1);if(gate.at<2)gate.play=setTimeout(next,2800)},2600);if(!fresh)setTimeout(leaveGate,matchMedia('(prefers-reduced-motion:reduce)').matches?700:2300);
 }
-function leaveGate(){if(!gate)return;const g=gate;gate=null;clearTimeout(g.play);g.eye?.leave(document.body,()=>{});$('gate').close();$('gate').innerHTML='';comeIn($('main'),0)}
+function leaveGate(){if(!gate)return;const g=gate;gate=null;clearTimeout(g.play);goOut($('gate'),{z:31,clear:true,drop:'.gate-eye,.skip',to:'translateY(-14px)',ms:300});g.eye?.leave(document.body,()=>{});$('gate').close();$('gate').innerHTML='';
+  // The page behind the pupil comes closer while the eye flies towards it.
+  if(!matchMedia('(prefers-reduced-motion:reduce)').matches)($('stage')||$('main')).animate?.([{opacity:.2,transform:'scale(.86)'},{opacity:1,transform:'none'}],{duration:1150,easing:'cubic-bezier(.3,0,.2,1)',id:'in'})}
 $('gate').addEventListener('cancel',e=>{e.preventDefault();leaveGate()});
 const LEGS=[
   ['This is a wedding, four weeks before the day','Shops send things. People do the tasks. Every part must be ready in time. A line means one waits for the other.','Next'],
@@ -736,7 +742,7 @@ document.addEventListener('click',e=>{
   if(D.wk){wk=D.wk==='0'?0:wk+ +D.wk;return draw()}
   if(D.pick){said.path.push(+D.pick);$('sayout').innerHTML=sayHtml();return $('sayout').querySelector('button')?.focus()}
   if(D.spot){clearTimeout(gate?.play);return gateSpot(+D.spot)}
-  if(D.view){view=D.view;open=false;if(tour!==null)return;if(innerWidth<=820)scrollTo(0,0);return draw()}
+  if(D.view){view=D.view;open=false;if(tour!==null)return;draw();if(innerWidth<=820)scrollTo(0,0);return}
   if(D.flat){flat=D.flat==='true';return draw()}if(D.cam)return D.cam==='reset'?stage.reset():stage.zoom(D.cam==='in'?1.2:.83);if(D.ask){bad={k:D.ask,id:'',from:'',days:{order:5,crew:3,step:2}[D.ask]};wrong();return $('askwhat')?.focus()}if(D.days){bad.days=+D.days;wrong();return $('dlg').querySelector(`[data-days="${D.days}"]`).focus()}
   if(D.leg){if(D.leg==='end')return endTour();if(+D.leg>3){endTour();return DO.mine()}return leg(+D.leg)}if(D.open){tab=D.open;open=true;sel=tab==='what'?'':sel;return draw()}
   if(D.by){by=D.by;return draw()}if(D.zoom){zoom=+D.zoom;return draw()}if(D.kind){kind=D.kind;filter='';return draw()}

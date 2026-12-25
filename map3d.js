@@ -116,7 +116,7 @@ function createStage(onPick, onHover) {
     return on;
   }
   // On a slow device the picture is drawn a little softer while it moves, and sharp again when it stops. If a softer step turns out no faster, it goes back one step.
-  const full = () => Math.min(2, devicePixelRatio || 1), pace = { soft: 9, n: 0, sum: 0, was: 0, done: false };
+  const full = () => Math.min(3, devicePixelRatio || 1), pace = { soft: 9, n: 0, sum: 0, was: 0, done: false };
   const sharp = k => { const w = Math.round(W * k), h = Math.round(H * k); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } };
   function feel(dt) {
     if (pace.done || dt > 200 || ++pace.n < 4) return; pace.sum += dt; if (pace.n < 16) return;
@@ -124,11 +124,11 @@ function createStage(onPick, onHover) {
     if (pace.was && mean > pace.was * .93) { pace.soft = pace.prev; pace.done = true; } else if (mean > 22 && pace.soft > 1.25) { pace.was = mean; pace.prev = pace.soft; pace.soft = Math.max(1.2, Math.min(pace.soft, full()) * .75); } else pace.was = 0;
   }
   function loop(t) {
-    if (!cv.isConnected) { live = false; return; }
+    if (!cv.isConnected || !W || !H) { live = false; return; } // the size watcher wakes it
     const gap = t - (loop.t || t - 16), dt = Math.min(50, Math.max(1, gap)); loop.t = t;
     const turning = glide(dt) || held, lit = pulses.length && !document.hidden;
     if (dirty || turning || !base) {
-      const busy = turning || t - born < 3200; dirty = false; if (turning) feel(gap); else pace.n = pace.sum = 0; g = busy ? front : back; sharp(busy ? Math.min(full(), pace.soft) : full()); const more = paint(t, turning);
+      const busy = turning || t - born < 3200; dirty = false; if (turning) feel(gap); else pace.n = pace.sum = 0; g = busy ? front : back; sharp(busy ? Math.min(2, full(), pace.soft) : full()); const more = paint(t, turning);
       if (g === back) { front.setTransform(1, 0, 0, 1, 0, 0); front.drawImage(back.canvas, 0, 0); g = front; base = true; } else base = false;
       g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); if (!turning) lights(t); last = t; if (more) dirty = true;
     } else if (lit && t - last > 32) { last = t; g = front; g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(back.canvas, 0, 0); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); lights(t); }
@@ -136,7 +136,7 @@ function createStage(onPick, onHover) {
     if (dirty || turning || lit || !base) requestAnimationFrame(loop); else live = false;
   }
   const wake = () => { dirty = true; if (!live) { live = true; loop.t = 0; requestAnimationFrame(loop); } };
-  const size = new ResizeObserver(() => { const r = cv.getBoundingClientRect(); if (!r.width) return; W = r.width; H = r.height; if (!set) { set = true; cam = home(); goal = home(); } for (const c of [cv, back.canvas]) { c.width = Math.round(W * full()); c.height = Math.round(H * full()); } aim(); wake(); }); size.observe(cv);
+  const size = new ResizeObserver(() => { if (!cv.clientWidth) return; W = cv.clientWidth; H = cv.clientHeight; if (!set) { set = true; cam = home(); goal = home(); } for (const c of [cv, back.canvas]) { c.width = Math.round(W * full()); c.height = Math.round(H * full()); } aim(); wake(); }); size.observe(cv);
   const spot = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const find = e => { const { x, y } = spot(e), pad = e.pointerType === 'touch' ? 14 : 4; return hits.filter(h => x > h.a - pad && x < h.b + pad && y > h.c - pad && y < h.d + pad).sort((a, b) => b.depth - a.depth)[0]?.id || ''; };
   // What is under m stays under it while the zoom changes. from is the view it starts from, and m0 is where m was then.
