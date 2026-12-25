@@ -17,6 +17,5 @@
 @keyframes pulse{50%{transform:scale(1.22)}}
 @media(prefers-reduced-transparency:reduce){.glass{background:#14161b;-webkit-backdrop-filter:none;backdrop-filter:none}}
 html,body{overflow-x:clip}
-/* The 3D eye. The flat one shows until it is ready, and stays where the browser can't draw it. */
-.eye3{display:inline-grid;place-items:center;position:relative}.eye3>*{grid-area:1/1}.eye3 canvas{width:100%;height:100%;position:absolute;inset:0}.eye3.on .eyeball{visibility:hidden}
-.gate-eye{position:fixed;inset:0;width:100vw;height:100dvh;z-index:0;pointer-events:none}body>.gate-eye{z-index:30}
+/* The opening screen's eye. */
+.gate-eye{position:fixed;inset:0;width:100vw;height:100dvh;z-index:0;touch-action:none;cursor:grab}.gate-eye.held{cursor:grabbing}body>.gate-eye{z-index:30}

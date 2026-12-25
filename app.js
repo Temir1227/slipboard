@@ -26,7 +26,7 @@ const fresh1=!seen();
 let W,word,view='map',wk=0,flat=false,open=false,run=null,sel='',tab='what',M,M0,R,base,T,by='job',zoom=innerWidth<820?34:30,kind='job',filter='',weak=null,done=null,offers=[],doneMsg='',chain=new Set();
 
 const today=()=>W.today||localDay();
-const MARK=eyeMark();
+const MARK=EYE;
 // Messages from the loader use the plain names of the tables. The page says them in this schedule's own words.
 const term=s=>s.replace(/\b(job|step|crew|supplier|order)(s?)\b/gi,(m,k,p)=>{const w=word[k.toLowerCase()],t=p?plu(w):w;return m[0]===m[0].toUpperCase()?cap(t):t.toLowerCase()});
 // What is still to come. Finished tasks and things that have arrived stay in the lists, and leave the schedule.
@@ -439,14 +439,24 @@ function help(){
 // The opening screen: the eye opens, and going in flies through it to the map. The first time it waits for a choice. After that it
 // passes by itself, once for each time the page is opened, and any tap skips it.
 let gate=null;
+// Around the eye: what the example is made of. Each point tells its part of the story and the delay moves on to the next one.
+const GATE=[['Shops','A shop sends the fabric 5 days late.',-2.72,'#ff4254'],['People','So the seamstress starts late, and everything after it moves.',-1.57,'#f5b942'],['Parts','So 7 parts of the wedding miss their date.',-.42,'#ff4254']],onRing=a=>[1.72*Math.cos(a),0,-1.72*Math.sin(a)];
+function gateSpot(i){if(!gate?.eye)return;const g=GATE[i];gate.at=i;gate.since=performance.now()/1000;gate.eye.look(onRing(g[2]));$('gatesay').textContent=g[1];for(const b of document.querySelectorAll('.spot'))b.setAttribute('aria-pressed',+b.dataset.spot===i)}
+function gateLines(spot,t){
+  const c=$('gatelines');if(!c||!gate)return;const r=Math.min(devicePixelRatio||1,2),w=innerWidth,h=innerHeight;if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}
+  const x=c.getContext('2d');x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);const still=matchMedia('(prefers-reduced-motion:reduce)').matches,grown=still?1:Math.min(1,(t-(gate.since||t))/.9);
+  // The delay, along the ring from one point to the next.
+  for(let i=1;i<=gate.at;i++){const a=GATE[i-1][2],b=GATE[i][2],k=i===gate.at?grown:1;x.beginPath();for(let n=0;n<=32;n++){const p=spot(onRing(a+(b-a)*k*n/32));n?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y)}x.strokeStyle=i===1?GATE[0][3]:GATE[1][3];x.lineWidth=2;x.stroke();if(!still){const p=spot(onRing(a+(b-a)*((t*.55+i*.4)%1)*k));x.fillStyle='#fff';x.beginPath();x.arc(p.x,p.y,2.4,0,6.3);x.fill()}}
+  document.querySelectorAll('.spot').forEach((b,i)=>{const p=spot(onRing(GATE[i][2])),far=p.near<-.2,on=i<=gate.at&&(i<gate.at||grown>.8||i===0);b.hidden=false;b.style.transform=`translate(${Math.max(46,Math.min(w-46,p.x))}px,${p.y}px) translate(-50%,-9px)`;b.style.opacity=far?.35:1;b.style.setProperty('--c',on?GATE[i][3]:'#c3c9d1');b.classList.toggle('hit',on)});
+}
 function openGate(fresh){
   try{if(!fresh&&sessionStorage.getItem('in-1'))return;sessionStorage.setItem('in-1','1')}catch{if(!fresh)return}
-  const b=$('gate'),side=()=>{const w=innerWidth,h=innerHeight,m=Math.min(w,h);return w>820?{x:fresh?.235*w/m:0,y:fresh?0:.06,zoom:1.12}:{x:0,y:fresh?.2*h/m:.1*h/m,zoom:1.28}};
-  b.innerHTML=`<form method="dialog" class="help${fresh?'':' brief'}"><p class="name">${NAME}</p>${fresh?`<h2>One thing goes wrong.<br>See everything it touches.</h2><p>For any plan with a date: a wedding, a move, a launch.</p><div class="acts"><button type="button" class="b go mid" data-do="tour">Show me, in 4 steps</button><button type="button" class="b mid" data-do="enter">Look around</button><button type="button" class="b mid" data-do="mine">Make my own plan</button></div><p class="small soft">Your own work stays in your browser. The examples are made up.</p>`:'<button type="button" class="skip" data-do="enter" aria-label="Go in"></button>'}</form>`;
-  const eye=eyeGate(b,side);if(!eye&&!fresh)return;try{localStorage.setItem('tour-1','1')}catch{}
-  gate={eye,first:fresh};b.showModal();if(!fresh)setTimeout(leaveGate,matchMedia('(prefers-reduced-motion:reduce)').matches?700:2300);
+  const b=$('gate'),side=()=>{const w=innerWidth,h=innerHeight,m=Math.min(w,h);const z=Math.max(1.25,1.125*m/Math.max(200,w-Math.min(110,Math.max(28,w*.07))-540));return w>820?{x:fresh?(w/2-.5625*m/z-60)*z/m:0,y:fresh?0:.06,zoom:fresh?z:1.12}:{x:0,y:fresh?.2*h/m:.1*h/m,zoom:1.28}};
+  b.innerHTML=`<form method="dialog" class="help${fresh?'':' brief'}"><p class="name">${NAME}</p>${fresh?`<h2>One thing goes wrong.<br>See everything it touches.</h2><p id="gatesay">For any plan with a date: a wedding, a move, a launch.</p><div class="acts"><button type="button" autofocus class="b go mid" data-do="tour">Show me, in 4 steps</button><button type="button" class="b mid" data-do="enter">Look around</button><button type="button" class="b mid" data-do="mine">Make my own plan</button></div><p class="small soft">Drag the eye to turn it. Your own work stays in your browser. The example is made up.</p>`:'<button type="button" class="skip" data-do="enter" aria-label="Go in"></button>'}</form>${fresh?`<canvas id="gatelines" aria-hidden="true"></canvas>${GATE.map((g,i)=>`<button type="button" class="spot" data-spot="${i}" hidden><i></i>${g[0]}</button>`).join('')}`:''}`;
+  const eye=eyeGate(b,side,fresh?{follow:gateLines}:{});if(!eye&&!fresh)return;try{localStorage.setItem('tour-1','1')}catch{}
+  gate={eye,first:fresh,at:-1};b.showModal();if(fresh&&eye)gate.play=setTimeout(function next(){if(!gate)return;gateSpot(gate.at+1);if(gate.at<2)gate.play=setTimeout(next,2800)},2600);if(!fresh)setTimeout(leaveGate,matchMedia('(prefers-reduced-motion:reduce)').matches?700:2300);
 }
-function leaveGate(){if(!gate)return;const g=gate;gate=null;g.eye?.leave(document.body,()=>{});$('gate').close();$('gate').innerHTML='';comeIn($('main'),0)}
+function leaveGate(){if(!gate)return;const g=gate;gate=null;clearTimeout(g.play);g.eye?.leave(document.body,()=>{});$('gate').close();$('gate').innerHTML='';comeIn($('main'),0)}
 $('gate').addEventListener('cancel',e=>{e.preventDefault();leaveGate()});
 const LEGS=[
   ['This is a wedding, four weeks before the day','Shops send things. People do the tasks. Every part must be ready in time. A line means one waits for the other.','Next'],
@@ -721,10 +731,11 @@ const DO={
 };
 document.addEventListener('click',e=>{
   if(!e.target.closest('#find'))$('found').hidden=true;
-  const b=e.target.closest('[data-do],[data-view],[data-flat],[data-cam],[data-ask],[data-pick],[data-wk],[data-days],[data-leg],[data-open],[data-by],[data-zoom],[data-kind],[data-try],[data-got],[data-done],[data-list],[data-any],[data-fix],[data-unfix],[data-edit],[data-new],[data-say],[data-idea],[data-noidea],[data-back],[data-notes],[data-out],[data-why],[data-askwho],[data-delop],[data-sel]');if(!b||b.disabled)return;const D=b.dataset;
+  const b=e.target.closest('[data-do],[data-view],[data-flat],[data-cam],[data-ask],[data-pick],[data-wk],[data-days],[data-leg],[data-open],[data-by],[data-zoom],[data-kind],[data-try],[data-got],[data-done],[data-list],[data-any],[data-fix],[data-unfix],[data-edit],[data-new],[data-say],[data-idea],[data-noidea],[data-back],[data-notes],[data-out],[data-why],[data-askwho],[data-delop],[data-spot],[data-sel]');if(!b||b.disabled)return;const D=b.dataset;
   if(D.do)return DO[D.do]();
   if(D.wk){wk=D.wk==='0'?0:wk+ +D.wk;return draw()}
   if(D.pick){said.path.push(+D.pick);$('sayout').innerHTML=sayHtml();return $('sayout').querySelector('button')?.focus()}
+  if(D.spot){clearTimeout(gate?.play);return gateSpot(+D.spot)}
   if(D.view){view=D.view;open=false;if(tour!==null)return;if(innerWidth<=820)scrollTo(0,0);return draw()}
   if(D.flat){flat=D.flat==='true';return draw()}if(D.cam)return D.cam==='reset'?stage.reset():stage.zoom(D.cam==='in'?1.2:.83);if(D.ask){bad={k:D.ask,id:'',from:'',days:{order:5,crew:3,step:2}[D.ask]};wrong();return $('askwhat')?.focus()}if(D.days){bad.days=+D.days;wrong();return $('dlg').querySelector(`[data-days="${D.days}"]`).focus()}
   if(D.leg){if(D.leg==='end')return endTour();if(+D.leg>3){endTour();return DO.mine()}return leg(+D.leg)}if(D.open){tab=D.open;open=true;sel=tab==='what'?'':sel;return draw()}
@@ -782,7 +793,7 @@ const ro=new ResizeObserver(lines);ro.observe($('main'));let wide=innerWidth>820
 function sync(){if(tour!==null)return false;try{const s=localStorage.getItem(KEY),v=JSON.parse(s);if(!v?.spaces||JSON.stringify(v.spaces)===JSON.stringify(all.spaces))return false;const cur=all.cur;all=v;all.cur=cur;if(done&&view!=='quick')done=null;run=null;return true}catch{return false}}
 addEventListener('storage',e=>{if(e.key!==KEY||!sync())return;if($('dlg').open)return prep();quiet=true;draw();quiet=false});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();if(!document.hidden&&!W.today&&!$('dlg').open&&view!=='data')draw()});
-$('brand').innerHTML=MARK+`<span>${NAME}</span>`;if(all.cur==='mine')view='week';draw();eyesInDepth({busy:()=>!!run&&!run.done,pause:()=>!!gate});document.fonts?.ready.then(lines);
+$('brand').innerHTML=MARK+`<span>${NAME}</span>`;if(all.cur==='mine')view='week';draw();eyes();document.fonts?.ready.then(lines);
 for(const k of['dragover','drop'])document.addEventListener(k,e=>{if(!$('plan'))return;e.preventDefault();if(k==='drop'&&e.dataTransfer.files[0])takeFile(e.dataTransfer.files[0])});
 addEventListener('hashchange',readLink);
 if(/^#plan=/.test(location.hash))readLink();
