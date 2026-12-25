@@ -254,7 +254,7 @@
     if (wiki) { const cell = s => s.replace(/!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1').replace(/\[([^\]]{2,})\]/g, '$1').replace(/\*\*|__|`|<br ?\/?>/g, ' ').replace(/\s+/g, ' ').trim(); rows = text.split('\n').map((t, i) => i === lines[bar].n - 1 || !t.includes('|') ? [] : t.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(cell)); }
     const r = rows ? table(rows, o) : list(lines, o); r.goals ??= {}; r.off ??= [];
     // 'Wednesday 27th February' in a year when that is a Tuesday: one of the two is wrong, and only the writer knows which.
-    if (root.checkWeekdays && text.length < 2e5) { const l = root.checkWeekdays(text, o.today, o.dates).slice(0, 20); r.wrong = l; if (l.length) r.notes.unshift(...l.slice(0, 3).map(x => `Line ${x.line}: "${x.said}" can't be right. ${say(x.date)} is a ${x.day}. I used ${say(x.date)}.`), ...(l.length > 3 ? [`${l.length - 3} more dates have a weekday that does not fit.`] : [])); }
+    if (root.checkWeekdays && text.length < 2e5) { const l = root.checkWeekdays(text, o.today, o.dates).slice(0, 20); r.wrong = l; if (l.length) r.notes.unshift(...l.slice(0, 3).map(x => `Line ${x.line}: ${oddDay(x)} I used ${say(x.date)}, ${x.date.slice(0, 4)}.`), ...(l.length > 3 ? [`${l.length - 3} more dates have a weekday that does not fit.`] : [])); }
     // Most dates long past: an old plan. The page asks if it should start again.
     const days = r.items.flatMap(x => [x.start, x.end]).filter(Boolean).sort(); if (days.length && days[Math.floor(days.length * .8)] < iso(utc(o.today) - 45 * DAY)) r.old = days[0];
     if (r.items.length > 600) r.odd ||= 'This is far longer than a plan. It may be data and not a list of tasks.';
@@ -377,6 +377,12 @@
   }
   const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s, say = s => new Date(s + 'T00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
 
+  // What is wrong with 'Thursday, May 14'. Without a year it may just be from the year before, and then that is what it says.
+  function oddDay(x) {
+    const y = +x.date.slice(0, 4), want = (x.said.match(new RegExp(W, 'i')) || [''])[0].slice(0, 3).toLowerCase(), fits = /\b(?:19|20)\d\d\b/.test(x.said) ? [] : [y - 1, y + 1].filter(Y => WEEK[new Date(utc(Y + x.date.slice(4))).getUTCDay()] === want);
+    return fits.length ? `"${x.said}" fits ${fits[0]}, not ${y}. In ${y} it is a ${x.day}.` : `"${x.said}" can't be right. ${say(x.date)}, ${y} is a ${x.day}.`;
+  }
+
   // An .xlsx file is a zip with XML inside. This reads the cells and turns date numbers into dates.
   async function readXlsx(buffer) {
     const u = new Uint8Array(buffer), v = new DataView(u.buffer, u.byteOffset, u.byteLength), files = {}; let at = u.length - 22; while (at >= 0 && v.getUint32(at, true) !== 0x06054b50) at--; if (at < 0) throw new Error('not a zip');
@@ -408,6 +414,6 @@
   // Rows as text with tabs, the way a copy from a spreadsheet looks.
   const toText = rows => rows.map(r => r.map(c => /[\t\n"]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c).join('\t')).join('\n');
 
-  Object.assign(root, { readPlan, makePlan, readXlsx, toText, PLAN_KINDS: KINDS, planTests: { readDate, DATE } });
+  Object.assign(root, { readPlan, makePlan, readXlsx, toText, PLAN_KINDS: KINDS, oddDay, planTests: { readDate, DATE, spanOf } });
   if (typeof module !== 'undefined') module.exports = { readPlan, makePlan, readXlsx, toText, readDate, readDays, guess };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

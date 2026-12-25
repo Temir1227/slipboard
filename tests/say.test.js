@@ -70,3 +70,8 @@ test('only the day a goal is about moves its due date', () => {
   check(bath, [['Set toilet moved to Jan 25', 'Set toilet 5 later'], ['City inspection moved to Jan 21', 'City inspection 6 later']]);
   const r = readSay('City inspection moved to Jan 13', { things: bath, today, week: 7 }); assert.equal(r.keep, true); assert.equal(readSay('fair moved to the 30th', { things: fair, today, week: 7 }).keep, undefined);
 });
+
+test('things on the same day are offered to move along, as people do in real plans', () => {
+  const k = things('| What | Who | When |\n|---|---|---|\n| Code freeze | Lead | Jan 12, 2027 |\n| rc.0 released | Branch Manager | Jan 19, 2027 |\n| Branch created | Branch Manager | Jan 19, 2027 |\n| Jobs created | Branch Manager | Jan 19, 2027 |\n| Docs freeze | Docs | Jan 26, 2027 |');
+  const r = readSay('rc.0 released moved to Jan 21', { things: k, today, week: 7 }), n = Object.fromEntries(k.step.map(s => [s.id, s.name])); assert.equal(r.promised[1], '2027-01-21'); assert.deepEqual(r.also.map(x => n[x]).sort(), ['Branch created', 'Jobs created']);
+});

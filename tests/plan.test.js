@@ -128,9 +128,14 @@ test('real tables: a wiki table, two time zones in a cell, a stretch of days, an
 | Code Freeze | Branch Manager | Wednesday 23rd July 2024 | week 11 |`;
   const o = { today: '2024-05-13', week: 7 }, r = readPlan(text, o), m = makePlan(r, o), at = Object.fromEntries(m.tasks.map(t => [t.name, [t.who, t.start, t.end]]));
   assert.deepEqual(at, { 'Start of Release Cycle': ['Lead', '2024-05-13', '2024-05-13'], 'Schedule finalized': ['Lead', '2024-05-17', '2024-05-17'], 'Team finalized': ['Lead', '2024-05-17', '2024-05-17'], 'Begin Enhancements Freeze': ['Enhancements Lead', '2024-06-13', '2024-06-13'], Meetup: ['Comms', '2024-06-17', '2024-06-21'], 'Code Freeze': ['Branch Manager', '2024-07-23', '2024-07-23'] });
-  assert.ok(r.notes.some(n => /Line 8: "Wednesday 23rd July 2024" can't be right. Jul 23 is a Tuesday/.test(n)), r.notes.join('\n')); assert.ok(m.notes.some(n => /Lead has several things on one day/.test(n))); assert.equal(m.things.crew.find(c => c.name === 'Lead').many, true);
+  assert.ok(r.notes.some(n => /Line 8: "Wednesday 23rd July 2024" can't be right. Jul 23, 2024 is a Tuesday/.test(n)), r.notes.join('\n')); assert.ok(m.notes.some(n => /Lead has several things on one day/.test(n))); assert.equal(m.things.crew.find(c => c.name === 'Lead').many, true);
 });
 test('real lists: the comma before a year, and a remark in brackets', () => {
   const o = { today: '2014-09-24', week: 7 }, r = readPlan('- 3.5.0 beta 1: May 24, 2015\n- 3.5.0 beta 2: July 5, 2015\n- 3.5.0 final: Sunday, September 13, 2015\n(No new features beyond this point.)', o);
   assert.deepEqual(r.items.map(x => [x.name, x.start]), [['3.5.0 beta 1', '2015-05-24'], ['3.5.0 beta 2', '2015-07-05'], ['3.5.0 final', '2015-09-13']]);
+});
+
+test('a weekday without a year may be from the year before, and is not called wrong', () => {
+  const { oddDay } = globalThis; assert.equal(oddDay({ said: 'Thursday, May 14', date: '2027-05-14', day: 'Friday' }), '"Thursday, May 14" fits 2026, not 2027. In 2027 it is a Friday.');
+  assert.equal(oddDay({ said: 'Monday, January 27, 2026', date: '2026-01-27', day: 'Tuesday' }), '"Monday, January 27, 2026" can\'t be right. Jan 27, 2026 is a Tuesday.');
 });
