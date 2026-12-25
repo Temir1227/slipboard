@@ -102,7 +102,7 @@ const flows = {
   async wedding(p, t) {
     asked.add(p);
     assert.match(await t('#say'), /7 parts will be late White fabric is 5 days late\.$/); await p.click('#hero [data-do=plan]'); await p.click('#hero [data-do=skip]', { timeout: 2000 }).catch(() => {}); /* or the search is over already */ assert.match(await t('#say'), /Every part is on time again 2 changes. Costs \$85/);
-    await p.click('#hero [data-do=commit]'); assert.match(await t('#body'), /Tell Mom: .*starts May 23/); await p.click('#body [data-do=notes]'); await p.waitForFunction(() => /is ready/.test(document.getElementById('nreader').textContent)); await p.click('[data-do=noteex]'); await p.waitForFunction(() => /out of date/.test(document.getElementById('nout').innerText)); assert.match(await t('#nout'), /tailor measures.*Read by Six Eyes/); await p.click('.notes .b:text-is("Close")');
+    await p.click('#hero [data-do=commit]'); assert.match(await t('#body'), /Tell Mom: .*starts May 23/); await p.click('#body [data-do=notes]'); await p.waitForFunction(() => /is ready/.test(document.getElementById('nreader').textContent)); await p.click('[data-do=noteex]'); await p.waitForFunction(() => /out of date/.test(document.getElementById('nout').innerText)); assert.match(await t('#nout'), /boys get measured.*Read by Six Eyes/); await p.click('.notes .b:text-is("Close")');
     await go(p, 'data'); assert.match(await t('#main'), /No person is booked twice/); await go(p, 'records'); assert.match(await t('#main'), /Parts 13 Tasks 27 Deliveries 11 Shops 10 People 8/); assert.doesNotMatch(await t('body'), /machine|crew|workday|\bjob|\border/i);
   },
   // Any other plan, in the person's own words.

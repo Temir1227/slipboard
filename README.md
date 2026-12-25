@@ -39,7 +39,7 @@ You can type your own word for each of the five kinds, and say whether weekends 
 - **How it works**: a tour in four steps. It opens the first time, and it uses a copy of the example, so it never changes your work.
 - **Map**: shops, people and parts in 3D. A problem spreads over it from where it starts. Red is late, gold has moved. Drag to turn it. Use two fingers, or the wheel and Shift with a drag, to zoom and move it. There is a flat version too.
 - **Find a way to catch up**: the page shows its search one step at a time, with the real numbers from each step.
-- **Check my notes**: after a save, paste notes, messages or emails. It marks the lines that still state the old date, person or shop. When a line does not name the step in its own words ("boxes go out Feb 1"), the small model works out which step it is, and its answer counts only if that step really had that date. It can miss lines. A weekday alone is read as the next one and is never called certain.
+- **Check my notes**: after a save, paste notes, messages or emails. It marks the lines that still state the old date, person or shop. When a line does not name the step in its own words ("boxes go out Feb 1"), the small model works out which step it is, and its answer counts only if that step really had that date. It can miss lines. In a pasted chat or email, "tomorrow" counts from the day of the message. In plain notes it counts from today and is never called certain.
 - **Schedule**: every task on a board, by part or by person, with deliveries and promised dates.
 - **Lists**: tables of the five kinds. Add, edit and delete. When dates clash, it says why and offers to move them.
 - **More**: add a list, compare plans, share and save the plan, and a history with a way back.
@@ -53,7 +53,7 @@ A step starts when its material has landed, the step before it is done, any othe
 | `load.js` | reads and checks tables, and writes them |
 | `plan.js` | reads a plain list, a table with any headings or an Excel file, and sets the dates |
 | `notes.js` | finds lines in notes that still state the old plan |
-| `model.js` | the small model, 4.9 MB, loaded only when Check my notes opens |
+| `model.js` | the small model, 5.2 MB, loaded only when Check my notes opens |
 | `map3d.js` | draws the 3D map on a plain canvas, with no library |
 | `app.js`, `app.css`, `page.template.html` | the page |
 | `build.py` | puts it all in one file, `docs/index.html` |
@@ -66,7 +66,7 @@ python3 build.py
 node --test tests/*.test.js
 node tests/page.check.js <path to playwright> <path to chrome>
 ```
-The tests compare 14,314 cases with a second, separate day-by-day program in Python, read 3,000 messy made-up lists and tables, save 1,502 changed schedules and check that each one holds together, and try 26 broken sets of tables that must be refused. The note checker was scored on 58 out-of-date lines it had not seen, in made-up shop notes: it found 56, with no wrong flags. That is not proof on real notes.
+The tests compare 14,314 cases with a second, separate day-by-day program in Python, read 3,000 messy made-up lists and tables, save 1,502 changed schedules and check that each one holds together, and try 26 broken sets of tables that must be refused. An earlier version of the note rules was scored on 58 out-of-date lines it had not seen, in made-up shop notes: it found 56, with no wrong flags. That is not proof on real notes.
 
 ## Limits
 - It plans in whole days, with or without weekends. No hours, no shifts, no holidays.
@@ -74,7 +74,9 @@ The tests compare 14,314 cases with a second, separate day-by-day program in Pyt
 - It guesses what each column of a table is. The page shows the guess, and you can change it.
 - It is not connected to any other system. A shared link is a copy, so two people do not see each other's changes. Up to 600 steps.
 - It has not been used on a real plan yet.
-- On 74 made-up everyday notes it had not seen, the small model named the right step for 40 of the 55 notes that have one. Of the 42 steps it named, 40 were right. It mixes up steps that are close to each other, such as sewing a dress and altering it.
+- On 53 made-up notes about a step, written before the model was changed, it was sure and right on 41. On 23 notes about nothing in the plan, it was wrongly sure once. The notes were written by the same AI that built it, and it has not seen a real plan with its own real notes. English only.
 - The rule behind it was tested on 337,886 real flights that followed a late plane. It found 74% of the late ones, and 90% of its warnings were right. It beat a simpler model by 3.5 points. The mark set in advance was 10, so that test was missed.
 
 The fonts are Inter and Oxanium, under the SIL Open Font License (`FONT_LICENSE.txt`). The word vectors inside the small model come from potion-base-8M by MinishLab, under the MIT license (`MODEL_LICENSE.txt`).
+
+Six Eyes was also trained on to-do titles from Microsoft MS-LaTTE (CDLA-Permissive-2.0), sentences from Tatoeba (CC BY 2.0) and messages from OpenAssistant oasst1 (Apache 2.0). None of their text is in the file.

@@ -19,3 +19,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+----
+The license above is for the word vectors, potion-base-8M by MinishLab.
+
+The model was also trained on these sources. None of their text is in the file.
+- To-do titles: MS-LaTTE by Microsoft, CDLA-Permissive-2.0, https://github.com/microsoft/MS-LaTTE
+- Sentences: Tatoeba, CC BY 2.0, https://tatoeba.org
+- Messages: OpenAssistant oasst1, Apache 2.0, https://huggingface.co/datasets/OpenAssistant/oasst1

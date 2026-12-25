@@ -16,5 +16,11 @@ const notes=[
   ['Table plan: work out who sits where May 13',null],
 ];
 for(const [text,want] of notes)test(text,()=>assert.deepEqual(sure(text),want?[want]:[]));
-// Known miss: the model isn't sure here, so the line goes under "Check these" with the right new date.
-test('a loose flower note is shown, but not as sure',()=>{const f=checkNotes(plan.before,plan.after,'Flowers: go see roses and tulips May 28',{reader});assert.equal(f.length,1);assert.equal(f[0].now,'2027-05-29');assert.equal(f[0].sure,false)});
+test('a loose flower note is read',()=>assert.deepEqual(sure('Flowers: go see roses and tulips May 28'),['2027-05-29']));
+// Pasted chats and emails: 'tomorrow' counts from the day the message was written.
+test('a pasted chat uses its own dates',()=>{
+  assert.deepEqual(sure('[5/23/27, 6:02:11 PM] Leo: the boys get measured for the suits tomorrow at 4'),['2027-05-25']);
+  assert.deepEqual(sure('5/21/27, 18:30 - Mom: gift bags: candy goes in on Wednesday'),['2027-05-27']);
+  assert.deepEqual(checkNotes(plan.before,plan.after,'[5/18/27, 9:14:02 AM] Mom: hello everybody',{reader}),[]);
+  assert.deepEqual(checkNotes(plan.before,plan.after,'Sent: Tuesday, May 18, 2027 9:00 AM',{reader}),[])});
+test('without a written day, tomorrow is never sure',()=>assert.deepEqual(sure('Suits: the boys get measured tomorrow'),[]));

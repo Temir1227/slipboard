@@ -1067,8 +1067,14 @@ function createStage(onPick, onHover) {
   const MOVED = /\b(moved|pushed|slid|bumped)\b.*\b(from|off|back|out)\b|\b(supposed to|was going to|were going to|originally|used to|instead of|no longer|old date|cancel+ed)\b/i;
   // 'assembly', 'assembled' and 'assemble' share a stem. So do 'packing' and 'pack'.
   const stem = w => /\d/.test(w) ? w : w.replace(/(ing|ed|er|es|e|y|s)$/, m => w.length - m.length >= 3 ? '' : m).replace(/(.)\1$/, '$1');
+  // Small words never name a step: 'on Monday' is not the step 'Test on phones'.
+  const FILLER = new Set('a an and at be by do for from get go in is it its make of off on or our out put set take that the them this to up us we will with'.split(' '));
   const words = s => (plain(s).match(/[\p{L}\p{N}]+/gu) || []);
   const stems = s => words(s).filter(w => !SMALL.has(w)).map(w => stem(SHORT[w] || w));
+
+  // Pasted chats and emails say when they were written: '[3/1/27, 9:14 AM] Mom: tomorrow works' or 'Sent: March 1, 2027'.
+  const CHAT = /^\s*\[?(\d{1,4}[\/.-]\d{1,2}[\/.-]\d{2,4}),?\s+\d{1,2}:\d\d(?::\d\d)?\s*(?:[ap]\.?m\.?)?\]?\s*(?:-\s*)?(?:[^:]{1,40}:\s)?/i;
+  const MAIL = /^[>\s]*(?:on\b.{5,90}\bwrote:\s*$|(?:sent|date|received):\s)/i;
 
   // The last workday of a step.
   function endOf(step, week) {
@@ -1086,20 +1092,34 @@ function createStage(onPick, onHover) {
       if (!fits.length) return false;
       dates.push(fits[0]); return true;
     };
+    text = text.replace(/[\u2012-\u2015]/g, '-').replace(/\u202f|\u00a0/g, ' ');
+    // 'Mar 12-14' and '3/12-3/14' are two dates.
+    text = text.replace(new RegExp(`\\b${M}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:-|to|until|through)\\s*(\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\s*(?:am|pm|:|\\/|days|people))`, 'gi'), (m, mo, a, b) => +b > +a && +b < 32 ? `${mo} ${a} ; ${mo} ${b}` : m)
+      .replace(/(?<![\d/.-])(\d{1,2})\/(\d{1,2})\s*(?:-|to|until|through)\s*(\d{1,2})\/(\d{1,2})(?![\d/])/gi, '$1/$2 ; $3/$4')
+      .replace(/(?<![\d/.-])(\d{1,2})\/(\d{1,2})-(\d{1,2})(?![\d/:-]|\s*(?:am|pm|"|in\b|inch))/gi, (m, a, b, c) => order === 'dmy' || +c <= +b || +c > 31 ? m : `${a}/${b} ; ${a}/${c}`);
     const month = s => MONTHS.indexOf(s.slice(0, 3).toLowerCase()) + 1;
     const cut = (re, take) => { text = text.replace(re, (...m) => take(...m) ? ' ; ' : m[0]); };
     cut(/\b(\d{4})-(\d\d)-(\d\d)\b/g, (_, y, m, d) => add(+y, +m, +d));
     cut(new RegExp(`\\b${M}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4})\\b)?`, 'gi'), (_, m, d, y) => add(+y || 0, month(m), +d));
     cut(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${M}(?![a-z])(?:\\s+(\\d{4})\\b)?`, 'gi'), (_, d, m, y) => add(+y || 0, month(m), +d));
-    cut(/(?<![\d/.-])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d\d))?(?![\d/]|\s*(?:"|”|in\b|inch|ply|mm|x\b))/g, (_, a, b, y) => order === 'dmy' ? add(+y || 0, +b, +a) : add(+y || 0, +a, +b));
+    cut(/(?<![\d/.-])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d\d))?(?![\d/]|\s*(?:"|”|in\b|inch|ply|mm|x\b|cups?\b|tsp|tbsp|lbs?\b|oz\b|hours?\b|day\b))/g, (_, a, b, y) => order === 'dmy' ? add(+y || 0, +b, +a) : add(+y || 0, +a, +b));
+    // 'Sat 13': the nearest Saturday that is a 13th.
+    cut(/\b(sun|mon|tue|wed|thu|fri|sat)(?:day|s|sday|nesday|r|rs|rsday|urday)?\.?,?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*(?:am\b|pm\b|a\.m|p\.m|:|-|\/|\.\d|x\b|h\b|o'clock))/gi, (_, w, d) => {
+      const n = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(w.toLowerCase());
+      for (let i = 0; i < 90; i++) for (const k of [i, -i]) { const at = new Date(utc(today) + k * DAY); if (at.getUTCDay() === n && at.getUTCDate() === +d) { dates.push(iso(+at)); return true; } }
+      return false;
+    });
     // 'the 19th' has no month. It is the next 19th.
     cut(/\bthe (\d{1,2})(?:st|nd|rd|th)\b/gi, (_, d) => { for (let i = 0; i < 40; i++) { const s = iso(utc(today) + i * DAY); if (+s.slice(8) === +d) { dates.push(s); return true; } } return false; });
-    // 'Wednesday' alone is the next one from today. Nobody wrote down which week, so these are never sure.
+    // 'Wednesday', 'tomorrow' and 'in 3 days' depend on when the note was written.
     let loose = false;
-    if (!dates.length) cut(/(?<!\b(?:last|next|first|every|second|third) )\b(sun|mon|tues|wednes|thurs|fri|satur)day\b/gi, (_, w) => {
-      const n = ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur'].indexOf(w.toLowerCase()), d = new Date(utc(today)).getUTCDay();
-      dates.push(iso(utc(today) + (n - d + 7) % 7 * DAY)); return loose = true;
-    });
+    if (!dates.length) {
+      const say = ms => { dates.push(iso(ms)); return loose = true; }, now = utc(today), wd = new Date(now).getUTCDay();
+      cut(/\b(today|tonight|tomorrow|tmrw|tmw)\b/gi, (_, w) => say(now + (/^tod|^ton/i.test(w) ? 0 : DAY)));
+      cut(/\bin (\d{1,2}|two|three|four|five|six|ten|a) (day|week)s?\b/gi, (_, n, u) => say(now + (+n || { a: 1, two: 2, three: 3, four: 4, five: 5, six: 6, ten: 10 }[n.toLowerCase()]) * (/week/i.test(u) ? 7 : 1) * DAY));
+      if (!dates.length) for (const re of [/(?<!\b(?:last|first|every|second|third|each) )\b(next )?(sun|mon|tues|wednes|thurs|fri|satur)day\b/gi, /(?<!\b(?:last|first|every|second|third|each) )\b(next )?(Sun|Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat)\b/g])
+        cut(re, (_, next, w) => { const n = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(w.slice(0, 3).toLowerCase()), k = (n - wd + 7) % 7; return say(now + (next && k + (wd + 6) % 7 < 7 ? k + 7 : k) * DAY); });
+    }
     return { dates, text, loose };
   }
 
@@ -1133,6 +1153,11 @@ function createStage(onPick, onHover) {
       }
       return found;
     }
+    // 'Maya' is enough for 'Maya's birthday' when no other job has that word. The step still has to be clear.
+    function nearJob(t) {
+      const has = new Set(stems(t)), l = B.job.filter(j => jobWords.get(j).some(w => w.length > 2 && count[w] === 1 && !shop.has(w) && !FILLER.has(w) && has.has(w)));
+      return l.length === 1 ? l[0] : null;
+    }
     // 'bench 2' is enough for 'Assembly bench 2'.
     const saysCrew = (t, c) => { const flat = ' ' + words(t).join(' ') + ' ', w = words(c.name); return flat.includes(` ${w.join(' ')} `) || w.length > 2 && flat.includes(` ${w.slice(-2).join(' ')} `); };
     const saysSupplier = (t, s) => { const w = words(s.name)[0]; return words(t).includes(w) && B.supplier.filter(x => words(x.name)[0] === w).length === 1; };
@@ -1141,6 +1166,7 @@ function createStage(onPick, onHover) {
       // The job's own words don't count once: in 'bench frames', 'frames' is not the step 'Weld frames'.
       const left = stems(t); if (jobsIn(t).includes(job)) for (const w of jobWords.get(job)) if (left.includes(w)) left.splice(left.indexOf(w), 1);
       const has = new Set(left), list = stepsOf(job);
+      for (const w of FILLER) has.delete(w);
       const seen = {}; for (const s of list) for (const w of new Set(stems(s.name))) seen[w] = (seen[w] || 0) + 1;
       const score = s => {
         const name = stems(s.name).filter(w => has.has(w));
@@ -1163,7 +1189,29 @@ function createStage(onPick, onHover) {
     }
     const finish = (T, j) => T.step.filter(s => s.job === j.id).map(lastDay).sort().pop();
 
-    function check(part, dates, job, named, loose) {
+    // What the model thinks, together with the date. A note that gives a step's own date is far more likely to be about that step.
+    // Returns the share of belief for every step, and for 'not about a step'.
+    function weigh(part, dates, list) {
+      const skip = new Set(list.flatMap(s => { const j = id(B.job, s.job); return [...words(j.name), ...words(j.customer || '')]; }));
+      const text = words(part).filter(w => !/^\d/.test(w) && !skip.has(w) && !skip.has(w + 's')).join(' ');
+      const said = options.reader.whichStep(text, list.map(s => s.name));
+      if (!said.all) return null;
+      const days = new Set(), fit = list.map(s => { const n = id(A.step, s.id), l = [s.start, lastDay(s), ...(n ? [n.start, lastDay(n)] : [])]; l.forEach(d => days.add(d)); return dates.includes(l[0]) || dates.includes(l[2]) ? 1 : dates.some(d => l.includes(d)) ? .7 : .04; });
+      const raw = [said.all[0] * Math.min(.5, Math.max(.15, days.size / 45)), ...list.map((s, i) => said.all[i + 1] * fit[i])], sum = raw.reduce((x, y) => x + y) || 1;
+      return { steps: list.map((s, i) => [s, raw[i + 1] / sum]), said: Object.fromEntries(list.map((s, i) => [s.id, said.all[i + 1]])), not: said.all[0] };
+    }
+    // The old date this note still gives for a step, or null.
+    const staleDay = (s, dates) => { const n = id(A.step, s.id); if (!n) return null; for (const [was, now] of [[s.start, n.start], [lastDay(s), lastDay(n)]]) if (dates.includes(was)) return dates.includes(now) || was === now ? null : was + now; return null; };
+    // The step the model is sure of. Steps that move from the same day to the same day count together.
+    function readStep(part, dates, list) {
+      const w = weigh(part, dates, list); if (!w) return null;
+      const by = {}; for (const [s, p] of w.steps) { const k = staleDay(s, dates); if (k) (by[k] = by[k] || []).push([s, p]); }
+      const best = Object.values(by).map(l => ({ p: l.reduce((n, x) => n + x[1], 0), alone: l.reduce((n, x) => n + w.said[x[0].id], 0), step: l.sort((a, b) => b[1] - a[1])[0][0] })).sort((a, b) => b.p - a.p)[0];
+      // The date can't talk the model into a step when the words alone say 'not a step'.
+      return { p: best ? best.p : 0, step: best && best.step, sure: !!best && best.p >= options.reader.cut && best.alone * 1.25 >= w.not };
+    }
+
+    function check(part, dates, job, named, loose, near = false) {
       // An order is named by its number, or by what is in it: 'the white fabric gets here May 12'.
       const flat = ` ${words(part).join(' ')} `, called = B.order.filter(o => { const w = words(o.name || ''); return w.length > 1 && flat.includes(` ${w.join(' ')} `) && !B.job.some(j => words(j.name).join(' ') === w.join(' ')); });
       const out = [], byId = B.order.find(o => flat.includes(` ${words(o.id).join(' ')} `)) || called.length === 1 && dates.some(d => d === called[0].due) && (!job || id(B.step, called[0].step).job === job.id) && called[0] || undefined;
@@ -1184,17 +1232,19 @@ function createStage(onPick, onHover) {
       }
 
       const all = factsOf(job, stepsOf(job), mine);
-      if (!steps.length && !orders.length && dates.length && options.reader && !MOVED.test(part)) {
-        const list = stepsOf(job).sort((a, b) => a.no - b.no), skip = new Set([...words(job.name), ...words(job.customer || '')]);
-        const said = options.reader.whichStep(words(part).filter(w => !skip.has(w) && !skip.has(w + 's')).join(' '), list.map(s => s.name));
-        const pick = said.step >= 0 && said.sure >= options.reader.cut && list[said.step];
-        // The model only counts when the date agrees with it: that step had this very date in the old plan.
-        if (pick && dates.includes(pick.start) && id(A.step, pick.id)?.start !== pick.start) { steps = [pick]; by = 'model'; }
+      let quiet = false;
+      // Words that only look like a step ('shops' in 'copy shop') don't count when that step has another date.
+      const dated = f => dates.includes(f.old) || dates.includes(f.now);
+      if (options.reader && !orders.length && dates.length && !MOVED.test(part) && !(steps.length && factsOf(job, steps, []).some(dated))) {
+        const r = readStep(part, dates, stepsOf(job).sort((a, b) => a.no - b.no));
+        if (r && r.sure) { steps = [r.step]; by = 'model'; }
+        else if (r) { steps = []; quiet = r.p < options.reader.low; }
       }
-      const near = steps.length || orders.length ? factsOf(job, steps, orders) : all;
+      if (near && !steps.length || quiet) return out;
+      const facts = steps.length || orders.length ? factsOf(job, steps, orders) : all;
       for (const date of new Set(dates)) {
-        const fits = near.filter(f => f.old === date);
-        if (!fits.length || fits.some(f => f.now === date) || near.some(f => f.now === date && (near !== all || f.what !== 'end'))) continue;
+        const fits = facts.filter(f => f.old === date);
+        if (!fits.length || fits.some(f => f.now === date) || facts.some(f => f.now === date && (facts !== all || f.what !== 'end'))) continue;
         const f = fits.find(x => x.what !== 'end') || fits[0];
         if (dates.includes(f.now) || out.some(x => x.step && x.step === f.step?.id)) continue;
         if (new Set(fits.filter(x => x.what === f.what).map(x => x.now)).size > 1) continue;
@@ -1212,31 +1262,49 @@ function createStage(onPick, onHover) {
       return out;
     }
 
+    // The line names no job. With one job in the plan it can only be that one. Otherwise the step has to say it.
+    function noJob(read) {
+      const plain = check(read.text, read.dates, null, false, read.loose);
+      if (plain.length || !read.dates.length || !options.reader || MOVED.test(read.text)) return plain;
+      const one = B.job.length === 1 ? B.job[0] : nearJob(read.text);
+      if (one) return check(read.text, read.dates, one, false, read.loose, true);
+      const r = readStep(read.text, read.dates, B.step); if (!r || !r.sure) return [];
+      return check(read.text, read.dates, id(B.job, r.step.job), false, true, true);
+    }
+
     const out = [], seen = new Set();
-    let head = null;
+    let head = null, base = before.today, dated = false;
     text.replace(/\r\n?/g, '\n').split('\n').forEach((line, i) => {
       if (!line.trim()) { head = null; return; }
-      const read = readDates(line, before.today, options.dates), jobs = jobsIn(read.text);
+      const full = line, stamp = line.match(CHAT);
+      if (stamp || MAIL.test(line)) {
+        const at = readDates(stamp ? stamp[1].replace(/[.-]/g, m => /^\d{4}/.test(stamp[1]) ? '-' : '/') : line, before.today, options.dates);
+        base = at.dates[0] && !at.loose ? at.dates[0] : before.today; dated = base === at.dates[0];
+        if (!stamp) return;
+        line = line.slice(stamp[0].length); if (!line.trim()) return;
+      }
+      const day = t => { const r = readDates(t, base, options.dates); if (dated) r.loose = false; return r; };
+      const read = day(line), jobs = jobsIn(read.text);
       let found = [];
       if (jobs.length > 1) {
         // Two jobs in one line: each part of the line speaks for its own job.
         let last = null;
         for (const part of line.split(/[;,]\s+(?!\d{4}\b)|\.\s+(?=[A-Z])|\s+(?:and|then|but)\s+/)) {
-          const r = readDates(part, before.today, options.dates), j = jobsIn(r.text);
+          const r = day(part), j = jobsIn(r.text);
           if (j.length) last = j.length === 1 ? j[0] : null;
           if (last) found.push(...check(r.text, r.dates, last, true, r.loose));
         }
       } else {
         const bare = !read.dates.length && jobs.length === 1 && words(line).length <= jobWords.get(jobs[0]).length + 3;
         if (jobs.length) head = bare ? jobs[0] : null;
-        const job = jobs[0] || head, parts = line.split(/[;,]\s+(?!\d{4}\b)/).map(p => readDates(p, before.today, options.dates));
+        const job = jobs[0] || head, parts = line.split(/[;,]\s+(?!\d{4}\b)/).map(p => day(p));
         // 'weld 1/29, coat 2/2, pack 2/10': each date belongs to the step beside it.
         if (job && parts.filter(p => p.dates.length).length > 1 && parts.every(p => !p.dates.length || stepsIn(p.text, job).length)) for (const p of parts) found.push(...check(p.text, p.dates, job, jobs.length > 0, p.loose));
-        else found = check(read.text, read.dates, job, jobs.length > 0, read.loose);
+        else found = job ? check(read.text, read.dates, job, jobs.length > 0, read.loose) : noJob(read);
       }
       for (const f of found) {
         const key = [i, f.kind, f.step, f.order, f.old].join('|');
-        if (!seen.has(key)) { seen.add(key); out.push({ line: i + 1, text: line.trim(), ...f }); }
+        if (!seen.has(key)) { seen.add(key); out.push({ line: i + 1, text: full.trim(), ...f }); }
       }
     });
     return out;
@@ -1659,10 +1727,10 @@ function loadReader(){
   if(reader||readerJob)return readerJob||Promise.resolve();
   return readerJob=new Promise(ok=>{const s=document.createElement('script'),end=()=>{clearTimeout(late);reader=globalThis.NoteReader||null;if(!reader){readerJob=null;s.remove()}readerLine();ok()},late=setTimeout(end,25000);s.src='model.js';s.onload=s.onerror=end;document.head.append(s)});
 }
-const readerLine=()=>{if($('nreader'))$('nreader').textContent=reader?`${MODEL||'The model'} is ready. ${MODEL?'It is a small model that':'It'} helps read loosely worded lines. It runs in your browser, and your notes stay there.`:readerJob?`Loading ${MODEL?MODEL+', ':''}the small model that helps read your notes. About 3 MB, once.`:(MODEL||'The model')+' did not load, so only the fixed rules read your notes. Your notes stay in your browser.'};
+const readerLine=()=>{if($('nreader'))$('nreader').textContent=reader?`${MODEL||'The model'} is ready. ${MODEL?'It is a small model that':'It'} helps read loosely worded lines. It runs in your browser, and your notes stay there.`:readerJob?`Loading ${MODEL?MODEL+', ':''}the small model that helps read your notes. About 3.5 MB, once.`:(MODEL||'The model')+' did not load, so only the fixed rules read your notes. Your notes stay in your browser.'};
 function notes(before,after){
   nb={before,after,said:[]};const ex=all.cur!=='mine';
-  $('dlg').innerHTML=`<form method="dialog" class="notes"><h2>Check my notes</h2><p>Paste notes, messages or emails. The lines that still state the old plan come out below.</p><label>Your notes<textarea id="ntext" maxlength="100000" spellcheck="false" style="white-space:pre-wrap;height:150px"></textarea></label><div class="row"><button type="button" class="b go" data-do="notecheck">Check them</button>${ex?'<button type="button" class="b" data-do="noteex">Fill in example notes</button>':''}<button class="b">Close</button></div><p id="nreader" class="small soft" role="status"></p><div id="nout" role="status"></div><label>Dates like 1/12 are<select id="ndates"><option value="mdy">Month first</option><option value="dmy" ${W.rawDates==='dmy'?'selected':''}>Day first</option></select></label><p class="small soft">It can miss lines, so still read the important ones. A weekday such as Thursday counts as the next one, so check those lines yourself. It does not read “tomorrow” or “next week”. Your notes are not saved.</p></form>`;
+  $('dlg').innerHTML=`<form method="dialog" class="notes"><h2>Check my notes</h2><p>Paste notes, messages or emails. The lines that still state the old plan come out below.</p><label>Your notes<textarea id="ntext" maxlength="100000" spellcheck="false" style="white-space:pre-wrap;height:150px"></textarea></label><div class="row"><button type="button" class="b go" data-do="notecheck">Check them</button>${ex?'<button type="button" class="b" data-do="noteex">Fill in example notes</button>':''}<button class="b">Close</button></div><p id="nreader" class="small soft" role="status"></p><div id="nout" role="status"></div><label>Dates like 1/12 are<select id="ndates"><option value="mdy">Month first</option><option value="dmy" ${W.rawDates==='dmy'?'selected':''}>Day first</option></select></label><p class="small soft">It can miss lines, so still read the important ones. In a pasted chat or email, “tomorrow” counts from the day of the message. In plain notes, “tomorrow” and “Thursday” count from today, so check those lines yourself. Your notes are not saved.</p></form>`;
   $('dlg').showModal();loadReader();readerLine();$('ntext').focus();
 }
 const noteSays=f=>{const A=nb.after.things,B=nb.before.things,j=B.job.find(x=>x.id===f.job)?.name||'',s=B.step.find(x=>x.id===f.step)?.name,x=j+(s?`, ${s}`:f.order?`, ${lw('order')} ${f.order}`:'');
@@ -1682,7 +1750,7 @@ async function noteCheck(){
 function noteExample(){
   const B=nb.before.things,A=nb.after.things,name=(k,id)=>B[k].find(x=>x.id===id).name,mv=B.step.filter(s=>{const n=A.step.find(x=>x.id===s.id);return n&&n.start!==s.start}),same=B.step.find(s=>s.start>=nb.before.today&&A.step.find(x=>x.id===s.id)?.start===s.start),o=B.order.find(x=>{const n=A.order.find(y=>y.id===x.id);return n&&n.due!==x.due}),l=['Notes, made up'];
   for(const s of mv.filter((s,i)=>mv.findIndex(x=>x.job===s.job)===i).slice(0,3))l.push(`${name('job',s.job)}: ${s.name} starts ${day(s.start)} on ${name('crew',s.crew)}`);
-  const suit=W.words==='wedding'&&mv.find(s=>s.name==='Fit the suits');if(suit)l.push(`Suits: tailor measures the boys ${day(suit.start)}`);
+  const suit=W.words==='wedding'&&mv.find(s=>s.name==='Fit the suits');if(suit){const[y,m,t]=new Date(Date.parse(suit.start)-864e5).toISOString().slice(0,10).split('-').map(Number);l.push(`[${m}/${t}/${y%100}, 6:02 PM] Leo: the boys get measured for the suits tomorrow at 4`)}
   const pk=W.words==='floor'&&mv.find(s=>/^pack/i.test(s.name)&&!l.some(x=>x.includes(name('job',s.job))));if(pk)l.push(`${name('job',pk.job)}: boxes go out ${day(pk.start)}`);
   if(o)l.push(`${o.id} lands ${day(o.due)}`);if(same)l.push(`${name('job',same.job)}: ${same.name} starts ${day(same.start)}`);l.push('Buy more tape');
   $('ntext').value=l.join('\n');noteCheck();

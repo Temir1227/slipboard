@@ -38,3 +38,6 @@ test('the model: loose words get the right step, and other events stay unsure',(
 for(const c of cases)test(`${c.name}: the model adds no wrong sure flag`,()=>{const f=checkNotes(c.before,c.after,c.lines.map(l=>l.text).join('\n'),{reader});
   c.lines.forEach((l,i)=>{if(!l.want)assert.deepEqual(f.filter(x=>x.line===i+1&&x.sure),[],l.text)})});
 test('a weekday alone is never sure',()=>{const c=cases[1],f=checkNotes(c.before,c.after,'Bench frames hit powder Thursday',{reader});assert.equal(f.length,1);assert.equal(f[0].sure,false)});}
+
+test('dates people write: ranges, weekdays with a number, and words that only look like dates',()=>{const {readDates}=require(near('notes.js')),d=t=>readDates(t,'2027-03-01');
+  for(const [t,want,loose=false] of [['pack Mar 12-14',['2027-03-12','2027-03-14']],['3/12-3/14 paint',['2027-03-12','2027-03-14']],['3/12-14 paint',['2027-03-12','2027-03-14']],['sat 13 move',['2027-03-13']],['Mon 8 paint',['2027-03-08']],['tomorrow',['2027-03-02'],true],['in two weeks',['2027-03-15'],true],['Fri paint',['2027-03-05'],true],['mon 8am call',[]],['the sun is out',[]],['sat down with Ben',[]],['3/4 cup sugar',[]],['every Monday',[]],['May 3 to 4 people',['2027-05-03']]]){const r=d(t);assert.deepEqual([r.dates,r.loose],[want,loose],t)}});
