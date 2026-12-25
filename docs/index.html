@@ -72,6 +72,7 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
 .quick{grid-template-columns:minmax(0,1fr)}#plan{min-height:200px;font-size:16px}.b,input,select{min-height:44px}.b.tiny{min-height:38px}input,select,textarea,label>input,label>select{font-size:16px}#toast{bottom:auto;top:8px;width:max-content}#brand:has(~#undo:not([hidden])) span{display:none}.hideS{display:none}th,td{padding:7px 8px}.op{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) 44px;border-bottom:1px solid var(--line);padding-bottom:10px}.op [data-f=crew]{grid-column:2/-1}.dn{position:relative}.dn::after{content:attr(data-u);position:absolute;right:10px;top:13px;font-size:13px;color:var(--soft);pointer-events:none}.dn input{appearance:textfield}.op.h{display:none}#map{gap:0 18px;padding:10px}.node{padding:5px 6px}.help,.ask{padding:20px!important}.help h2{font-size:24px}}
 @media(prefers-reduced-motion:no-preference){.blk,.drop{transition:left .25s,width .25s}}
 .plainlist{margin:0;padding:0 0 0 18px;display:grid;gap:4px}
+.ask .heard{display:grid;gap:2px}.ask .heard b{font-size:17px}#sayout{display:grid;gap:10px}#sayout:empty{display:none}.opts{display:flex;flex-wrap:wrap;gap:8px}.ask textarea{min-height:64px;font-family:inherit}.byform>div,.byform>label,.byform>button{margin-top:10px}
 
 </style></head><body>
 <header id="top"><button id="brand" data-view="map" aria-label="Argus, back to the map"></button><nav id="rail" aria-label="Pages"></nav><span class="grow"></span><span id="today" class="soft small"></span><div id="find"><input id="q" type="search" placeholder="Find anything" aria-label="Find anything" autocomplete="off"><div id="found" hidden></div></div><button class="b" data-do="undo" id="undo">Undo</button><select id="space" aria-label="Which schedule"></select><button class="b" data-do="help" id="help" aria-label="How it works"><span>How it works</span></button></header>
@@ -86,7 +87,9 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
   const DAY = 86400000;
   const utc = iso => Date.UTC(+iso.slice(0, 4), iso.slice(5, 7) - 1, +iso.slice(8, 10));
 
-  // A step can also wait for steps of other jobs: step.after is a list of step ids.
+  // A step can also wait for steps of other jobs: step.after is a list of step ids. step.with names more crews that must be there too.
+  // crew.off is a list of [first day, last day] when nobody of that crew works. step.days are days of work, so a step pauses on those days.
+  // A job with free: true has no due date and is never late.
   function createMap(data) {
     // Days are counted from the Monday of today's week. Weekends are skipped, unless data.week is 7. Holidays are not modelled.
     const todayUtc = utc(data.today), monday = todayUtc - ((new Date(todayUtc).getUTCDay() + 6) % 7) * DAY;
@@ -100,12 +103,18 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
     const thing = {};
     for (const kind of Object.values(data.things)) for (const t of kind) thing[t.id] = t;
     const { supplier: suppliers, order: orders, step: steps, crew: crews, job: jobs } = data.things;
-    const group = (list, key) => { const m = {}; for (const x of list) (m[x[key]] ??= []).push(x.id); return m; };
+    const group = (list, key) => { const m = {}; for (const x of list) for (const k of [].concat(key(x))) (m[k] ??= []).push(x.id); return m; };
+    const team = s => s.with?.length ? [s.crew, ...s.with.filter(c => c !== s.crew && thing[c])] : [s.crew];
     const planned = {}, locked = {}, due = {};
     for (const s of steps) { planned[s.id] = toDay(s.start); locked[s.id] = planned[s.id] < now && !s.held; } // already started: it stays put, unless a person says it is still waiting
     for (const o of orders) due[o.id] = toDay(o.due);
     const byStart = (a, b) => planned[a] - planned[b] || (a < b ? -1 : 1);
-    const stepsOf = group(steps, 'job'), line0 = group(steps, 'crew'), needs = group(orders, 'step'), ships = group(orders, 'supplier');
+    const stepsOf = group(steps, s => s.job), line0 = group(steps, team), needs = group(orders, o => o.step), ships = group(orders, o => o.supplier);
+    const offDays = l => { const out = new Set(); for (const [a, b] of l || []) for (let t = utc(a); t <= utc(b) && out.size < 4000; t += DAY) if (all || (new Date(t).getUTCDay() + 6) % 7 < 5) out.add(toDay(new Date(t).toISOString().slice(0, 10))); return out; };
+    const off0 = Object.fromEntries(crews.filter(c => c.off?.length).map(c => [c.id, offDays(c.off)]));
+    // The day after n days of work that start on day at, when some days are off.
+    const walk = (at, n, offs) => { if (!offs.length) return at + n; while (n) { if (!offs.some(o => o.has(at))) n--; at++; } return at; };
+    const planEnd = {}; for (const s of steps) planEnd[s.id] = walk(planned[s.id], s.days, team(s).map(c => off0[c]).filter(Boolean));
     for (const l of [...Object.values(stepsOf), ...Object.values(line0)]) l.sort(byStart);
     const before = {};
     // The steps of a job run one after another, unless the job says any: true.
@@ -120,7 +129,7 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
     //   {kind:'standin', step}           hire a stand-in crew for one step
     //   {kind:'give', step, to}          somebody else takes the step over. Only a person knows who can do it, so plan() never picks this one.
     function play(problem = {}, fixes = []) {
-      const late = new Set(problem.orders), line = { ...line0 }, bought = {}, standin = new Set(), given = {}, crewOf = id => given[id] ?? thing[id].crew;
+      const late = new Set(problem.orders), line = { ...line0 }, bought = {}, standin = new Set(), given = {}, crewOf = id => given[id] ?? thing[id].crew, teamOf = id => team(thing[id]).map((c, i) => i ? c : standin.has(id) ? null : crewOf(id)).filter(c => c !== null);
       let cost = 0;
       for (const f of fixes) {
         cost += fixCost(f);
@@ -128,7 +137,7 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
         const crew = crewOf(f.step), l = line[crew].filter(s => s !== f.step);
         if (f.kind === 'give') { const to = (line[f.to] || []).slice(), k = to.findIndex(x => !locked[x] && byStart(f.step, x) < 0); to.splice(k < 0 ? to.length : k, 0, f.step); line[f.to] = to; line[crew] = l; given[f.step] = f.to; continue; }
         if (f.kind === 'standin') standin.add(f.step);
-        else l.splice(l.indexOf(f.before), 0, f.step);
+        else { for (const c of teamOf(f.step)) if (c !== crew && line[c].includes(f.before)) { const m = line[c].filter(s => s !== f.step); m.splice(m.indexOf(f.before), 0, f.step); line[c] = m; } if (l.includes(f.before)) l.splice(l.indexOf(f.before), 0, f.step); else continue; }
         line[crew] = l;
       }
       const lands = {};
@@ -136,30 +145,32 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
         : late.has(o.id) ? Math.max(due[o.id], now) + problem.days : due[o.id];
       const ahead = {};
       // A crew with many: true can do several things at once, so nothing waits for it.
-      for (const [c, l] of Object.entries(line)) if (!thing[c]?.many) for (let i = 1; i < l.length; i++) ahead[l[i]] = l[i - 1];
+      for (const [c, l] of Object.entries(line)) if (!thing[c]?.many) for (let i = 1; i < l.length; i++) (ahead[l[i]] ??= []).push([c, l]);
 
-      const gone = problem.crew && problem.from ? Math.max(now, toDay(problem.from)) : now, backAt = gone + problem.days;
+      const gone = problem.crew && problem.from ? Math.max(now, toDay(problem.from)) : now, backAt = gone + problem.days, off = { ...off0 };
+      if (problem.crew && problem.days) { const o = new Set(off0[problem.crew]); for (let i = gone; i < backAt; i++) o.add(i); off[problem.crew] = o; }
       const start = {}, end = {}, because = {}, busy = new Set();
       const place = id => {
         if (id in end) return true;
         if (busy.has(id)) return false; // two steps each wait for the other
-        const s = thing[id], who = crewOf(id);
+        const s = thing[id], with_ = teamOf(id), offs = with_.map(c => off[c]).filter(Boolean);
         let at = planned[id], why = { kind: 'plan' };
         if (!locked[id]) {
           busy.add(id);
           for (const o of needs[id] || []) if (lands[o] + 1 > at && (late.has(o) || bought[o])) { at = lands[o] + 1; why = { kind: 'order', id: o }; }
-          if (who === problem.crew && !standin.has(id) && gone === now && backAt > at) { at = backAt; why = { kind: 'out', id: who }; }
+          const rest = () => { const from = at; let by = null; while (offs.some(o => o.has(at))) { by = with_.find(c => off[c]?.has(at)); at++; } if (at > from && (at > planned[id] || why.kind === 'plan')) why = { kind: 'out', id: by }; };
+          rest();
           // A step that started stays where it is, so one before it can still be running. That is why this looks back past every started step.
           for (let p = before[id]; p; p = locked[p] ? before[p] : null) { if (!place(p)) return false; if (end[p] > at) { at = end[p]; why = { kind: 'step', id: p }; } }
-          for (let q = ahead[id]; q; q = locked[q] ? ahead[q] : null) { if (!place(q)) return false; if (end[q] > at) { at = end[q]; why = { kind: 'crew', id: q }; } }
+          for (const [c, l] of ahead[id] || []) for (let i = l.indexOf(id) - 1; i >= 0; i--) { const q = l[i]; if (!place(q)) return false; if (end[q] > at) { at = end[q]; why = { kind: 'crew', id: q, crew: c }; } if (!locked[q]) break; }
           for (const w of thing[id].after || []) if (thing[w]) { if (!place(w)) return false; if (end[w] > at) { at = end[w]; why = { kind: 'wait', id: w }; } }
-          if (who === problem.crew && !standin.has(id) && at >= gone && at < backAt) { at = backAt; why = { kind: 'out', id: who }; }
+          rest();
           busy.delete(id);
         }
-        start[id] = at; end[id] = at + s.days;
+        start[id] = at; end[id] = walk(at, s.days, offs);
         // A crew that goes away in the middle of a step finishes it after it comes back.
-        if ((locked[id] || at < gone) && who === problem.crew && !standin.has(id) && end[id] > gone) { end[id] += problem.days; if (problem.days) why = { kind: 'out', id: who }; }
-        if (id === problem.step && problem.days) { end[id] = Math.max(end[id], now) + problem.days; if (why.kind === 'plan') why = { kind: 'slow', id }; }
+        if (problem.crew && problem.days && with_.includes(problem.crew) && at < gone && end[id] > walk(at, s.days, with_.map(c => off0[c]).filter(Boolean))) why = { kind: 'out', id: problem.crew };
+        if (id === problem.step && problem.days) { end[id] = walk(Math.max(end[id], now), problem.days, offs); if (why.kind === 'plan') why = { kind: 'slow', id }; }
         because[id] = why;
         return true;
       };
@@ -168,14 +179,14 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
       const out = {}, total = { moved: 0, late: 0, lateDays: 0, fees: 0, slip: 0 };
       for (const j of jobs) {
         const mine = stepsOf[j.id];
-        const finish = Math.max(...mine.map(s => end[s])) - 1, plan = Math.max(...mine.map(s => planned[s] + thing[s].days)) - 1, promised = toDay(j.promised), over = Math.max(0, finish - promised);
+        const finish = Math.max(...mine.map(s => end[s])) - 1, plan = Math.max(...mine.map(s => planEnd[s])) - 1, promised = toDay(j.promised), over = j.free ? 0 : Math.max(0, finish - promised);
         // The fee runs per calendar day, weekends included.
         const fee = over ? Math.round((utc(toDate(finish)) - utc(j.promised)) / DAY) * j.fee : 0;
-        const moved = mine.some(s => end[s] > planned[s] + thing[s].days);
-        out[j.id] = { finish, plan, promised, slip: finish - plan, late: over, fee, moved };
+        const moved = mine.some(s => end[s] > planEnd[s]);
+        out[j.id] = { finish, plan, promised, slip: finish - plan, late: over, free: !!j.free, fee, moved };
         total.moved += moved; total.late += over > 0; total.lateDays += over; total.fees += fee; total.slip += Math.max(0, finish - plan);
       }
-      return { start, end, because, lands, jobs: out, cost, total, given };
+      return { start, end, because, lands, jobs: out, cost, total, given, away: problem.crew && problem.days ? [gone, backAt - 1] : null, work: id => { const o = teamOf(id).map(c => off[c]).filter(Boolean); let n = 0; for (let d = start[id]; d < end[id]; d++) n += !o.some(x => x.has(d)); return Math.max(1, n); } };
     }
 
     const known = Number.isFinite;
@@ -213,14 +224,14 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
       for (const s of steps) {
         const id = s.id, b = now_.because[id];
         if (now_.start[id] <= planned[id] || chosen.some(f => f.step === id)) continue;
-        if (b.kind === 'crew' && !locked[b.id]) tries.push({ kind: 'first', step: id, before: b.id });
-        if ((b.kind === 'crew' || b.kind === 'out') && canHire(id)) tries.push({ kind: 'standin', step: id });
+        const mine = b.kind === 'out' ? b.id === thing[id].crew : b.crew === thing[id].crew; if (b.kind === 'crew' && !locked[b.id]) tries.push({ kind: 'first', step: id, before: b.id });
+        if (mine && (b.kind === 'crew' || b.kind === 'out') && canHire(id)) tries.push({ kind: 'standin', step: id });
       }
       return better_(tries, problem, chosen, now_, until);
     }
     // Who could take a step over? Every step that waits for its own person, with every other person, played forward.
     function helpers(problem, chosen = [], now_ = play(problem, chosen)) {
-      const tries = []; for (const s of steps) { const b = now_.because[s.id]; if (locked[s.id] || now_.start[s.id] <= planned[s.id] || !['crew', 'out'].includes(b.kind) || chosen.some(f => f.step === s.id)) continue; for (const c of crews) if (c.id !== s.crew && c.id !== problem.crew && c.name !== 'Nobody yet') tries.push({ kind: 'give', step: s.id, to: c.id }); }
+      const tries = []; for (const s of steps) { const b = now_.because[s.id]; if (locked[s.id] || now_.start[s.id] <= planned[s.id] || !['crew', 'out'].includes(b.kind) || (b.crew ?? b.id) !== s.crew || chosen.some(f => f.step === s.id)) continue; for (const c of crews) if (c.id !== s.crew && !s.with?.includes(c.id) && c.id !== problem.crew && c.name !== 'Nobody yet') tries.push({ kind: 'give', step: s.id, to: c.id }); }
       return better_(tries, problem, chosen, now_, Date.now() + 400);
     }
     function better_(tries, problem, chosen, now_, until) {
@@ -282,7 +293,9 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
     function apply(problem, chosen = [], extra = 'stand-in') {
       const r = play(problem, chosen), copy = l => l.map(x => ({ ...x })), T = Object.fromEntries(Object.entries(data.things).map(([k, l]) => [k, copy(l)]));
       const at = (k, id) => T[k].find(x => x.id === id), late = new Set(problem.orders);
-      for (const s of T.step) { if (r.start[s.id] !== planned[s.id]) { s.start = toDate(r.start[s.id]); delete s.held; } s.days = r.end[s.id] - r.start[s.id]; }
+      for (const s of T.step) { if (r.start[s.id] !== planned[s.id]) { s.start = toDate(r.start[s.id]); delete s.held; } s.days = r.work(s.id); }
+      for (const s of T.step) if (s.with) { s.with = s.with.filter(c => c !== s.crew); if (!s.with.length) delete s.with; }
+      if (r.away) { const c = at('crew', problem.crew); c.off = [...c.off || [], r.away.map(toDate)]; }
       for (const o of T.order) if (late.has(o.id)) o.due = toDate(r.lands[o.id]);
       for (const f of chosen) {
         if (f.kind === 'swap') { const o = at('order', f.order); o.cost += fixCost(f); o.supplier = f.supplier; o.due = toDate(r.lands[o.id]); }
@@ -296,7 +309,7 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
       return { ...data, things: T };
     }
 
-    return { data, thing, apply, planned, locked, due, now, open, stepsOf, lineUp: line0, needs, ships, toDay, toDate, play, why, fixes, helpers, plan, weakSpots, fixCost };
+    return { data, thing, team, apply, planned, planEnd, locked, due, now, open, stepsOf, lineUp: line0, needs, ships, toDay, toDate, play, why, fixes, helpers, plan, weakSpots, fixCost };
   }
 
   root.createMap = createMap;
@@ -309,11 +322,11 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
 (function (root) {
   'use strict';
   const TABLES = {
-    jobs: { need: ['Job', 'Promised finish'], can: ['Late fee per day', 'Address', 'Customer', 'Any order'] },
-    steps: { need: ['Job', 'Step no', 'Step', 'Crew', 'Start', 'Workdays'], can: ['Waits for'] },
+    jobs: { need: ['Job', 'Promised finish'], can: ['Late fee per day', 'Address', 'Customer', 'Any order', 'No due date'] },
+    steps: { need: ['Job', 'Step no', 'Step', 'Crew', 'Start', 'Workdays'], can: ['Waits for', 'Also there', 'Fixed day'] },
     orders: { need: ['Order', 'Supplier', 'Job', 'Step no', 'Due'], can: ['Item', 'Cost'], optional: true },
     suppliers: { need: ['Supplier', 'Sells', 'Lead time', 'Price against usual'], can: [], optional: true },
-    crews: { need: ['Crew', 'Stand-in cost per day'], can: ['Several at once'], optional: true },
+    crews: { need: ['Crew', 'Stand-in cost per day'], can: ['Several at once', 'Days off'], optional: true },
   };
   const LIMIT = { jobs: 600, steps: 600, orders: 1000 };
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -480,7 +493,7 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
 
     unique('jobs', read.jobs, 'Job', 'Job');
     const jobs = read.jobs.map(r => ({ id: 'job:' + r.Job.toLowerCase(), name: text('jobs', r, 'Job'), promised: date('jobs', r, 'Promised finish'),
-      fee: number('jobs', r, 'Late fee per day', { blank: 0 }), address: r.Address, customer: r.Customer, ...(yes(r['Any order']) && { any: true }), row: r.row }));
+      fee: number('jobs', r, 'Late fee per day', { blank: 0 }), address: r.Address, customer: r.Customer, ...(yes(r['Any order']) && { any: true }), ...(yes(r['No due date']) && { free: true }), row: r.row }));
     const jobList = read.jobs.filter(r => r.Job).map(r => ({ id: 'job:' + r.Job.toLowerCase(), name: r.Job, text: [r.Job, r.Address, r.Customer].join(' ') }));
 
     unique('suppliers', read.suppliers, 'Supplier', 'Supplier');
@@ -489,8 +502,10 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
       ? read.suppliers.map(r => ({ id: 'sup:' + r.Supplier.toLowerCase(), name: text('suppliers', r, 'Supplier'), sells: flat(r.Sells),
         lead: number('suppliers', r, 'Lead time', { whole: true, max: 400, blank: undefined }), price: number('suppliers', r, 'Price against usual', { min: 0.01, max: 100, blank: undefined }) }))
       : listFrom(read.orders, 'Supplier', 'sup:').map(({ id, name }) => ({ id, name }));
+    // Days off: '2027-01-05 to 2027-01-09; 2027-01-20'.
+    const offs = r => { const l = []; for (const p of r['Days off'].split(';').map(s => s.trim()).filter(Boolean)) { const [a, b = a] = p.split(/ +to +/i), ok = x => /^\d{4}-\d\d-\d\d$/.test(x) && !isNaN(Date.parse(x)); if (ok(a) && ok(b) && a <= b) l.push([a, b]); else bad('crews', r.row, `Days off "${p}" has to look like 2027-01-05 to 2027-01-09.`); } return l.length ? { off: l } : {}; };
     const crews = read.crews.length
-      ? read.crews.map(r => ({ id: 'crew:' + r.Crew.toLowerCase(), name: text('crews', r, 'Crew'), standin: number('crews', r, 'Stand-in cost per day', { blank: undefined }), ...(yes(r['Several at once']) && { many: true }) }))
+      ? read.crews.map(r => ({ id: 'crew:' + r.Crew.toLowerCase(), name: text('crews', r, 'Crew'), standin: number('crews', r, 'Stand-in cost per day', { blank: undefined }), ...(yes(r['Several at once']) && { many: true }), ...(r['Days off'] && offs(r)) }))
       : listFrom(read.steps, 'Crew', 'crew:').map(({ id, name }) => ({ id, name }));
     const named = list => list.map(x => ({ ...x, text: x.name }));
 
@@ -503,7 +518,8 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
       if (!job || no === null || !crew || !start || !name || !days) continue;
       const id = job + '/' + no;
       if (stepAt[id]) { bad('steps', r.row, `Step ${no} of this job is already on row ${stepAt[id].row}.`); continue; }
-      steps.push(stepAt[id] = { id, no, name, job, crew, start, days, row: r.row });
+      const also = (r['Also there'] || '').split(';').map(s => s.trim()).filter(Boolean).map(n => { const c = crews.find(c => c.name.toLowerCase() === n.toLowerCase()); if (!c) bad('steps', r.row, `Also there: "${n}" is nobody in these tables.`); return c?.id; }).filter(c => c && c !== crew);
+      steps.push(stepAt[id] = { id, no, name, job, crew, start, days, ...(also.length && { with: also }), ...(yes(r['Fixed day']) && { on: true }), row: r.row });
     }
     // 'Waits for' names steps of other jobs, with ; between them: 'Load the truck', or 'Moving day / 2' when a name is used twice.
     // A job's name alone means the whole job. Names may hold a ; themselves, so the longest piece that fits is taken.
@@ -558,7 +574,7 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
         state[id] = 1; for (const w of prior(id)) visit(w, [...path, id]); state[id] = 2;
       };
       for (const s of steps) visit(s.id, []);
-      const T = map.thing, say = id => `${T[id].name} at ${T[T[id].job].name}`, end = id => map.planned[id] + T[id].days, last = id => map.toDate(end(id) - 1);
+      const T = map.thing, say = id => `${T[id].name} at ${T[T[id].job].name}`, end = id => map.planEnd[id], last = id => map.toDate(end(id) - 1);
       // What started already is a fact, so two started steps may overlap. Anything later has to wait for the longest one.
       const clash = (l, say2) => { for (let i = 1, top = l[0]; i < l.length; i++) { if (map.planned[l[i]] < end(top) && !(map.locked[l[i]] && map.locked[top])) say2(l[i], top); if (end(l[i]) > end(top)) top = l[i]; } };
       for (const j of jobs) {
@@ -595,13 +611,13 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
     const cell = v => { v = v === undefined || v === null ? '' : String(v); return /[",;\t\n]/.test(v) || v !== v.trim() ? '"' + v.replace(/"/g, '""') + '"' : v; };
     const csv = (k, rows) => [[...TABLES[k].need, ...TABLES[k].can], ...rows].map(r => r.map(cell).join(',')).join('\n') + '\n';
     const name = k => Object.fromEntries(things[k].map(x => [x.id, x.name])), job = name('job'), crew = name('crew'), sup = name('supplier'), no = {}, steps = [];
-    for (const j of things.job) things.step.filter(s => s.job === j.id).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)).forEach((s, i) => { no[s.id] = [j.name, i + 1]; steps.push([j.name, i + 1, s.name, crew[s.crew], s.start, s.days, s.after]); });
+    for (const j of things.job) things.step.filter(s => s.job === j.id).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)).forEach((s, i) => { no[s.id] = [j.name, i + 1]; steps.push([j.name, i + 1, s.name, crew[s.crew], s.start, s.days, s.after, (s.with || []).map(c => crew[c]).join('; '), s.on ? 'yes' : '']); });
     for (const r of steps) r[6] = (r[6] || []).filter(w => no[w]).map(w => no[w].join(' / ')).join('; ');
     return {
-      jobs: csv('jobs', things.job.map(j => [j.name, j.promised, j.fee || '', j.address, j.customer, j.any ? 'yes' : ''])), steps: csv('steps', steps),
+      jobs: csv('jobs', things.job.map(j => [j.name, j.promised, j.fee || '', j.address, j.customer, j.any ? 'yes' : '', j.free ? 'yes' : ''])), steps: csv('steps', steps),
       orders: things.order.length ? csv('orders', things.order.map(o => [o.id, sup[o.supplier], ...(no[o.step] || ['', '']), o.due, o.name, o.cost])) : '',
       suppliers: things.supplier.length ? csv('suppliers', things.supplier.map(s => [s.name, s.sells, s.lead, s.price])) : '',
-      crews: things.crew.length ? csv('crews', things.crew.map(c => [c.name, c.standin, c.many ? 'yes' : ''])) : '',
+      crews: things.crew.length ? csv('crews', things.crew.map(c => [c.name, c.standin, c.many ? 'yes' : '', (c.off || []).map(o => o[0] === o[1] ? o[0] : o.join(' to ')).join('; ')])) : '',
     };
   }
 
@@ -715,15 +731,26 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
   const BULLET = /^\s*(?:[-*•–▪◦‣·]|\d{1,3}[.)])\s+/, BOX = /^\s*(?:[-*•]\s*)?\[( |x|X|✓)?\]\s*/;
   const GROUP = /^(everyone|everybody|all of us|all|the team|team|whole team|us|we)$/i;
   const TITLE = s => /^(me|i|us|we|my \w+|mom|dad)$/i.test(s) || /^(\p{Lu}[\p{L}.'’-]*)( (\p{Lu}[\p{L}.'’-]*|and|&|\+|of|the)){0,4}$/u.test(s) && s.length < 40;
+  // 'Cabinets delivered Jan 8 from Lowe's', 'Tile arrives Friday': something that comes. It is no task of a person.
+  const LANDS = new RegExp(`^(.+?),? +(?:(?:is|are|gets?|will be|will|to be|should) +)?(?:delivered|delivery|arriv(?:es?|ing|al)|comes?|coming|due in|lands?|shows? up)(?: in)?,?(?: (?:from|by|via) ((?!the \\d)[^,]+?))?,?(?: +(?:on|by))? *(${DATE})(?:,? +(?:from|by|via) (.+))?$`, 'i');
+  const DAYNAME = '(?:sun|mon|tues?|wednes|thurs?|fri|satur)day', WEEKLY = new RegExp(`^(I|\\p{L}[\\p{L} .'-]{0,30}?)(?: is| are| am|'s|’s|'m|’m)?,? +(?:away|off|out|gone|busy|unavailable|not available|not working|not here|doesn['’]?t work|does not work|don['’]?t work|do not work|never works?|can['’]?t work|cannot work)(?: on)? +(?:every +(${DAYNAME}(?:(?:,| and| &) *${DAYNAME})*)|(${DAYNAME}s(?:(?:,| and| &) *${DAYNAME}s)*))$`, 'iu');
+  const WAITING = new RegExp(`^(?:wait(?:ing)?|allow|let|leave|drying|curing|dry|cure)\\b(.*)$`, 'i');
+  const FETCH = /^(order|buy|pick|choose|call|measure|get|book|pay|confirm|cancel|return|select|find|reserve|design|track|chase|receive|unload)\b/i;
   function list(lines, o) {
     const notes = [], seen = {}, items = [], goals = {}, date = v => readDate(v, o.today, o.dates, seen);
     const marked = lines.filter(l => BULLET.test(l.text) || BOX.test(l.text)).length, one = new RegExp(`^(?:${DATE})$`, 'i');
-    const isGoal = (l, i) => { const t = l.text.trim(); if (/^#+\s/.test(t) || /:$/.test(t)) return true; if (BULLET.test(l.text) || BOX.test(l.text) || /^\s/.test(l.text)) return false; const n = lines[i + 1]?.text; return !!n && (marked ? BULLET.test(n) || BOX.test(n) : /^\s+\S/.test(n)); };
-    let goal = '', numbered = 0, solid = 0; const off = [];
+    const isGoal = (l, i) => { const t = l.text.trim(); if (/^#+\s/.test(t) || /:$/.test(t)) return true; if (BULLET.test(l.text) || BOX.test(l.text) || /^\s/.test(l.text)) return false; const n = lines[i + 1]?.text; return !!n && (marked ? BULLET.test(n) || BOX.test(n) : /^\s+\S/.test(n) || block(i)); };
+    // Blocks with an empty line between them: a first line without any details is the goal of the lines under it.
+    const bare = t => !/[,;|\t]|\d/.test(t.replace(new RegExp(`,? *(?:by|due(?: on)?|on)? *(?:${DATE})\\.?$`, 'i'), '')), parts = t => /[,;|\t]/.test(t);
+    const block = i => { const l = lines[i], n = lines[i + 1]; if (i && l.n === lines[i - 1].n + 1 || !n || n.n !== l.n + 1 || !bare(l.text.trim()) || LANDS.test(l.text.trim())) return false; const under = []; for (let k = i + 1; k < lines.length && lines[k].n === lines[k - 1].n + 1; k++) under.push(lines[k].text); return under.filter(parts).length >= under.length * .6 && !lines.every((x, k) => k === 0 || x.n !== lines[k - 1].n + 1); };
+    let goal = '', numbered = 0, solid = 0; const off = [], lands = [], doubt = [];
     lines.forEach((l, i) => {
       // 'Ana is on vacation Jan 5 to Jan 9' is no task. Those days stay free.
       const gone = l.text.replace(BULLET, '').trim().replace(/[.!]$/, '').match(new RegExp(`^(I|[\\p{L}][\\p{L} .'-]{0,30}?)(?: is| are| am| will be|'s|’s|'m|’m)?,? +(?:gone|away|off|out|sick|ill|busy|travell?ing|unavailable|not available|not here|(?:on|has|have|having) (?:a |an )?(?:vacation|holiday|leave|trip|day off|days off)|on (?:his|her|their|my) (?:vacation|holiday))(?: from| on| until| till| through)?,? +(${DATE})(?: *(?:-|–|to|until|till|through|and) *(${DATE}|\\d{1,2}))?$`, 'iu'));
       if (gone && date(gone[2])) { const a = date(gone[2]), b = gone[3] ? /^\d+$/.test(gone[3]) ? a.slice(0, 8) + gone[3].padStart(2, '0') : date(gone[3]) : a, till = /\b(until|till|through) +\S+( \S+)?$/i.test(l.text) && !gone[3]; if (b && b >= a) { off.push({ who: /^(i|me)$/i.test(gone[1]) ? 'Me' : gone[1].trim(), from: till ? o.today : a, to: b, line: l.n }); return; } }
+      const clean = l.text.replace(BOX, '').replace(BULLET, '').trim().replace(/[.!]$/, ''), weekly = clean.match(WEEKLY);
+      if (weekly) { const days = (weekly[2] || weekly[3]).toLowerCase().match(/sun|mon|tue|wed|thu|fri|sat/g).map(d => WEEK.indexOf(d)), who = /^(i|me)$/i.test(weekly[1]) ? 'Me' : weekly[1].trim(); for (let d = utc(o.today), n = 0; n < 366; n++, d += DAY) if (days.includes(new Date(d).getUTCDay())) off.push({ who, from: iso(d), to: iso(d), line: l.n, weekly: clean }); return; }
+      const comes = clean.match(LANDS); if (comes && !isGoal(l, i) && !FETCH.test(comes[1]) && !/[,;]/.test(comes[1]) && date(comes[3])) { const it = { line: l.n, name: cap(clean.replace(new RegExp(`,?(?: +(?:on|by))? *${comes[3].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i'), '')).slice(0, 120), thing: cap(comes[1].trim()), from: (comes[2] || comes[4] || '').trim(), due: date(comes[3]), goal }; lands.push(it); solid++; return; }
       const head = isGoal(l, i), done = /^\s*(?:[-*•]\s*)?\[[xX✓]\]/.test(l.text) || /[✓✔✅]\s*$/.test(l.text) || /[,(]\s*done\)?\s*$/i.test(l.text);
       let t = l.text.replace(BOX, '').replace(BULLET, '').replace(/^#+\s*/, '').replace(/[✓✔✅]\s*$/, '').replace(/[,(]\s*done\)?\s*$/i, '').trim().replace(/:$/, '').trim(); if (!t) return;
       const it = { line: l.n, name: '', goal, who: '', days: null, start: null, end: null, done, after: '', needs: [], no: '' };
@@ -733,6 +760,8 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
         let m;
         if ((m = p.match(new RegExp(`^needs? (.+?)(?: from (.+?))?,? (?:by|on|due|arriv\\w+(?: on)?|comes?(?: on)?) (${DATE})$`, 'i'))) && date(m[3])) { it.needs.push({ name: m[1], from: m[2] || '', due: date(m[3]) }); continue; }
         if ((m = p.match(new RegExp(`^(?:by|due(?: on| by)?|before|until|deadline:?|ends?(?: on)?|finish(?: by)?) +(${DATE})$`, 'i'))) && date(m[1])) { it.end = date(m[1]); continue; }
+        if ((m = p.match(new RegExp(`^(.*?)(?:^|\\s)(?:(?:can['’]?t|cannot|can not|do not|don['’]?t) (?:start|begin) (?:before|until|till)|not (?:before|until|till)|no (?:earlier|sooner) than|earliest(?: on)?:?) +(${DATE})$`, 'i'))) && date(m[2])) { it.min = date(m[2]); if (!m[1].trim()) continue; p = m[1].trim(); }
+        if ((m = p.match(/^before +(.+)$/i)) && rest.length && !date(m[1])) { it.before = m[1]; continue; }
         if ((m = p.match(new RegExp(`^(?:starts?(?: on)?|from|on) +(${DATE})$`, 'i'))) && date(m[1])) { it.start = date(m[1]); it.on = /^on /i.test(p); continue; }
         if ((m = p.match(new RegExp(`^(?:from +)?(${DATE}) +(?:to|until|through) +(${DATE})$`, 'i'))) && date(m[1]) && date(m[2])) { it.start = date(m[1]); it.end = date(m[2]); continue; }
         // 'by Jan 9' is a deadline. 'on Jan 9', or the date alone, is the day itself.
@@ -749,7 +778,7 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
         }
         rest.push(p);
       }
-      it.rest = rest; it.name = rest[0] || t;
+      it.rest = rest; it.name = rest[0] || t; const w = clean.match(WAITING), span = w && w[1].match(new RegExp(LONG, 'i')); if (span && !head && rest.length < 2) { it.wait = true; it.days = readDays(span[0], 7); it.rest = rest.length > 1 ? rest : [clean.replace(/\s+/g, ' ')]; it.who = 'Waiting'; }
       if (head) { goal = rest.join(', ') || t; const e = it.end || it.on && it.start; goals[goal] = { ...goals[goal], ...(e && { end: e }) }; return; }
       if (it.on && !it.end && !(it.days > 1)) it.end = it.start; if (/^\s*\d{1,3}[.)]\s/.test(l.text)) numbered++; if (it.on || it.end || it.days || it.start || BULLET.test(l.text) || BOX.test(l.text)) solid++;
       items.push(it);
@@ -762,7 +791,21 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
     // 'after ...' without a comma counts only when it names another line.
     for (const it of items) if (!it.after) { const m = it.name.match(/^(.+?) +(?:after|once) +(.+)$/i); if (m && find(m[2], items.filter(x => x !== it)).length) { it.name = m[1]; it.after = m[2]; } }
     const chat = items.filter(x => /^(hi|hey|hello|thanks?|thank you|ok|okay|yes|no|how|what|why|who|when|where|is|are|do|does|can|could|would|i|we|you|he|she|it|they|this|that|there|the|a|an|<|\{|\/\/|[-\d.,;]+$)(?=\b|$|\W)/i.test(x.name)).length;
-    return { columns: [], items, goals, notes, off, numbered: numbered > items.length / 2, either: !!seen.either, table: false, odd: items.length && !solid && !Object.keys(goals).length && !items.some(x => x.who) && chat >= items.length / 2 ? 'This does not look like a list of tasks.' : '' };
+    // Something that comes belongs to the tasks that name it. When none does, it is a fixed day of its own.
+    const stem = s => flat(s).split(' ').filter(w => w.length > 3 && !/^(from|with|new|the|delivery|order|some|more)$/.test(w)).map(w => w.replace(/(es|s)$/, '')), named = new RegExp(`\\b(delivered|delivery|arrives?|arrived?|arrival|comes?|came|here|in|lands?|is|are)\\b`, 'gi');
+    for (const g of lands) {
+      const key = stem(g.thing), has = s => { const w = stem(s); return key.length && key.every(k => w.includes(k)); }, users = [];
+      for (const it of items) {
+        const keep = [], hit = []; for (const p of (it.after || '').split(';').filter(Boolean)) (!items.some(x => x !== it && flat(x.name) === flat(p)) && (has(p) || flat(p.replace(named, '')) === flat(g.thing)) ? hit : keep).push(p);
+        if (hit.length) it.after = keep.join(';'); if (hit.length || !FETCH.test(it.name) && (!g.goal || it.goal === g.goal) && has(it.name)) { it.needs.push({ name: g.thing, from: g.from, due: g.due }); users.push(it.name); }
+      }
+      if (users.length) notes.push(`${g.thing} ${/s$/i.test(g.thing) ? 'come' : 'comes'} ${say(g.due)}, so ${users.slice(0, 3).map(u => `"${u}"`).join(' and ')} ${users.length === 1 ? 'waits' : 'wait'} for that.`);
+      else items.push({ line: g.line, name: g.name, goal: g.goal, who: '', days: null, start: g.due, end: g.due, on: true, done: false, after: '', needs: [], no: '', event: true });
+    }
+    items.sort((a, b) => a.line - b.line);
+    // Words that change a date and that nothing here used. They are shown, never passed over.
+    for (const it of items) { const m = !it.wait && it.name.match(new RegExp(`\\b(?:not before|unless|except|only (?:on|after|if)|every|weekly|daily|(?:after|before|until|once) .+|${M} \\d{1,2}|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?)`, 'i')); if (m) doubt.push({ line: it.line, text: m[0] }); }
+    return { columns: [], items, goals, notes, doubt, off, numbered: numbered > items.length / 2, either: !!seen.either, table: false, odd: items.length && !solid && !Object.keys(goals).length && !items.some(x => x.who) && chat >= items.length / 2 ? 'This does not look like a list of tasks.' : '' };
   }
 
   const words = s => flat(s).split(' ').filter(w => w && !['the', 'a', 'an', 'of', 'to', 'is', 'are', 'done', 'finished'].includes(w));
@@ -814,10 +857,11 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
     // People. The first name of several does the task, because one task has one person here.
     // A list with its own dates and no names at all doesn't say that one person does everything, so its tasks may overlap.
     const alone = !items.some(x => x.who) && !old.step.length && items.length > 1 && items.filter(x => x.start || x.end).length >= items.length * .6; if (alone) notes.push('Nobody is named, so tasks may run at the same time.');
-    const crews = {}; for (const c of things.crew) crews[c.name.toLowerCase()] = c; let shared = 0, nobody = 0;
-    const person = raw => { let l = raw.split(/\s*(?:,|;|\/|&|\+|\band\b)\s*/i).map(s => s.replace(/^@/, '').trim()).filter(Boolean); if (l.length > 1) shared++; let n = l[0] || ''; if (/^(i|myself|my ?self)$/i.test(n)) n = 'Me'; if (/^me$/i.test(n)) n = 'Me';
+    const crews = {}; for (const c of things.crew) crews[c.name.toLowerCase()] = c; let nobody = 0;
+    const team = raw => raw.split(/\s*(?:,|;|\/|&|\+|\band\b)\s*/i).map(s => s.replace(/^@/, '').trim()).filter(Boolean).slice(0, 6);
+    const person = raw => { let l = raw.split(/\s*(?:,|;|\/|&|\+|\band\b)\s*/i).map(s => s.replace(/^@/, '').trim()).filter(Boolean); let n = l[0] || ''; if (/^(i|myself|my ?self)$/i.test(n)) n = 'Me'; if (/^me$/i.test(n)) n = 'Me';
       if (!n || /^(tbd|tba|\?|-|n\/a|none|nobody|unassigned|open)$/i.test(n)) { nobody++; n = items.some(x => x.who) ? 'Nobody yet' : options.me || 'Me'; }
-      if (GROUP.test(n)) n = 'Everyone';
+      if (GROUP.test(n)) n = 'Everyone'; if (n === 'Waiting') { const c = crews.waiting ??= { id: 'crew:waiting', name: 'Waiting', many: true }; if (!things.crew.includes(c)) things.crew.push(c); return c.id; }
       n = cap(n).slice(0, 60); return (crews[n.toLowerCase()] ??= (() => { const c = { id: 'crew:' + n.toLowerCase(), name: n, ...((/^(Nobody yet|Everyone)$/.test(n) || alone) && { many: true }) }; things.crew.push(c); return c; })()).id; };
     // Goals. A task without a goal is its own goal, so its own date is kept.
     const jobs = {}; for (const j of things.job) jobs[j.name.toLowerCase()] = { j, own: false, last: null };
@@ -826,17 +870,22 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
       const k = name.toLowerCase(); let g = jobs[k];
       if (!g) { const j = { id: 'job:' + k, name, promised: '', fee: 0, address: '', customer: '', ...(x.goal && loose && { any: true }) }; things.job.push(j); g = jobs[k] = { j, own: true, last: null }; }
       const no = count[g.j.id] = (count[g.j.id] ?? Math.max(0, ...things.step.filter(s => s.job === g.j.id).map(s => +s.id.split('/').pop() || 0))) + 1;
-      const t = { x, g, id: `${g.j.id}/${no}`, crew: person(x.who || ''), days: x.days || (x.start && x.end && x.end >= x.start ? Math.max(1, Math.min(400, dayOf(x.end) - dayOf(x.start) + (off(x.end) ? 0 : 1))) : 1), pre: [], got: null };
+      const t = { x, g, id: `${g.j.id}/${no}`, crew: person(x.event ? 'Nobody yet' : x.who || ''), with: x.wait ? [] : team(x.who || '').slice(1).map(person), days: x.days || (x.start && x.end && x.end >= x.start ? Math.max(1, Math.min(400, dayOf(x.end) - dayOf(x.start) + (off(x.end) ? 0 : 1))) : 1), pre: [], got: null };
       if (!g.j.any) { if (g.last) { t.pre.push(g.last); t.chain = g.last; } else if (!g.own) t.floor = Math.max(now, ...things.step.filter(s => s.job === g.j.id && !s.done).map(s => cal.toDay(s.start) + s.days)); }
       g.last = t; return t;
     });
     if (!grouped && !loose) tasks.forEach((t, i) => { if (i) { t.pre.push(tasks[i - 1]); t.chain = tasks[i - 1]; } });
+    for (const t of tasks) { t.with = [...new Set(t.with)].filter(c => c !== t.crew); t.team = [t.crew, ...t.with]; }
     const of = new Map(tasks.map(t => [t.x, t])), lost = [];
     for (const t of tasks) for (const p of (t.x.after || '').split(/\s*[;]\s*|,\s*(?=#?\d)|\s+and\s+(?=#?\d+\b)/).filter(s => s.trim())) {
       const near = all.filter(x => x !== t.x); let l = find(p, near.filter(x => x.goal === t.x.goal)); if (!l.length || /\//.test(p)) l = find(p, near); if (!l.length && /[, ]/.test(p)) l = p.split(/\s*,\s*|\s+and\s+/i).flatMap(q => find(q, near));
       if (!l.length) lost.push(`"${t.x.name}" waits for "${p.trim().slice(0, 50)}", and no task has that name.`);
       for (const x of l) { const w = of.get(x); if (w && w !== t && !t.pre.includes(w)) t.pre.push(w); if (w && w !== t && !(t.chain === w)) (t.waits ??= new Set()).add(w); }
     }
+    const link = (t, w) => { if (!t.pre.includes(w)) t.pre.push(w); if (t.chain !== w) (t.waits ??= new Set()).add(w); };
+    for (const t of tasks) if (t.x.before) { const near = all.filter(x => x !== t.x); let l = find(t.x.before, near.filter(x => x.goal === t.x.goal)); if (!l.length) l = find(t.x.before, near); if (!l.length) lost.push(`"${t.x.name}" comes before "${t.x.before.slice(0, 50)}", and no task has that name.`); for (const x of l) if (of.get(x)) link(of.get(x), t); }
+    // 'Wait 7 days' stands between the task above it and whatever comes after that task.
+    tasks.forEach((t, i) => { if (!t.x.wait || !i || tasks[i - 1].g !== t.g && t.x.goal) return; const p = tasks[i - 1], later = tasks.slice(i + 1).filter(x => x.waits?.has(p)); link(t, p); if (later.length) for (const x of later) link(x, t); else if (tasks[i + 1] && (tasks[i + 1].g === t.g || !t.x.goal)) link(tasks[i + 1], t); });
     notes.push(...lost.slice(0, 4)); if (lost.length > 4) notes.push(`${lost.length - 4} more like that.`);
     // Tasks that wait for each other can't start. The wait that closes the ring is dropped, and said.
     // The order inside a goal is never the one to go: only a wait somebody wrote.
@@ -851,27 +900,28 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
     const goalEnd = g => { const own = read.goals?.[g.j.name] ?? Object.entries(read.goals || {}).find(([k]) => k.toLowerCase() === g.j.name.toLowerCase())?.[1]; const l = tasks.filter(t => t.g === g).map(t => t.x.end).filter(Boolean).sort(); return own?.end || l.at(-1) || null; };
     for (const g of new Set(tasks.map(t => t.g))) g.end = goalEnd(g);
     const latest = new Map(), last = t => { if (!latest.has(t)) { const mine = [t.x.end, t.g.end].filter(Boolean).map(s => cal.toDay(s)); latest.set(t, Math.min(...post.get(t).map(p => last(p) - p.days), ...mine, 1e6)); } return latest.get(t); };
-    const base = {}; for (const s of old.step) if (!s.done) (base[s.crew] ??= []).push([cal.toDay(s.start), cal.toDay(s.start) + s.days]);
+    const base = {}, was = old.step.length && root.createMap({ today, week, things: old }).planEnd; for (const s of old.step) if (!s.done) for (const c of [s.crew, ...(s.with || [])]) (base[c] ??= []).push([cal.toDay(s.start), was[s.id]]);
     const many = Object.fromEntries(things.crew.map(c => [c.id, !!c.many]));
+    for (const t of tasks) if (t.x.min) t.land = Math.max(t.land ?? -1e9, dayOf(t.x.min));
     const wants = t => { if (!t.x.start) return null; const s = dayOf(t.x.start); return s >= now || s + t.days > now ? s : null; };
     // Days somebody is away. They stay free when the dates are set.
     const away = {}; for (const c of things.crew) for (const [a, b] of c.off || []) (away[c.id] ??= []).push([cal.toDay(a), cal.toDay(b) + 1]);
-    for (const x of read.off || []) { const id = person(x.who), c = things.crew.find(c => c.id === id); (c.off = [...(c.off || [])]).push([x.from, x.to]); (away[id] ??= []).push([cal.toDay(x.from), cal.toDay(x.to) + 1]); notes.push(`${c.name === 'Me' ? 'You are' : c.name + ' is'} away ${x.from === x.to ? 'on ' + say(x.from) : `from ${say(x.from)} to ${say(x.to)}`}. Those days stay free.`); }
+    const weekly = new Set(); for (const x of read.off || []) { const id = person(x.who), c = things.crew.find(c => c.id === id); (c.off = [...(c.off || [])]).push([x.from, x.to]); (away[id] ??= []).push([cal.toDay(x.from), cal.toDay(x.to) + 1]); if (x.weekly) { if (!weekly.has(x.weekly)) notes.push(`${x.weekly}. Those days stay free for a year.`); weekly.add(x.weekly); } else notes.push(`${c.name === 'Me' ? 'You are' : c.name + ' is'} away ${x.from === x.to ? 'on ' + say(x.from) : `from ${say(x.from)} to ${say(x.to)}`}. Those days stay free.`); }
     const spot = new Map(tasks.map((t, i) => [t, i]));
     function lay(rule) {
       // Taken days for each person. A place only ever moves later, so each task keeps its last try.
       const busy = {}, take = (c, a, z) => { const k = busy[c] ??= new Set(); for (let d = a; d < z; d++) k.add(d); }; for (const c in base) for (const [a, z] of base[c]) take(c, a, z); for (const c in away) for (const [a, z] of away[c]) take(c, a, z);
       const at = new Map(), wait = new Map(tasks.map(t => [t, t.pre.length])), ready = [];
       const hit = (c, a, n) => { const k = busy[c]; if (many[c] || !k) return -1; for (let d = a + n - 1; d >= a; d--) if (k.has(d)) return d; return -1; };
-      const push = (t, a) => { for (let d; (d = hit(t.crew, a, t.days)) >= 0;) a = d + 1; return a; };
-      const soon = t => { const w = wants(t); let a = Math.max(now, t.land ?? now, t.floor ?? now, ...t.pre.map(p => at.get(p) + p.days)); if (w !== null) { if (w < now && !t.pre.length && !t.land && hit(t.crew, w, t.days) < 0) return w; a = Math.max(a, w); } return push(t, a); };
+      const clash = (t, a) => Math.max(...t.team.map(c => hit(c, a, t.days))), push = (t, a) => { for (let d; (d = clash(t, a)) >= 0;) a = d + 1; return a; };
+      const soon = t => { const w = wants(t); let a = Math.max(now, t.land ?? now, t.floor ?? now, ...t.pre.map(p => at.get(p) + p.days)); if (w !== null) { if (w < now && !t.pre.length && !t.land && clash(t, w) < 0) return w; a = Math.max(a, w); } return push(t, a); };
       const add = t => ready.push({ t, a: soon(t), l: last(t) - t.days, i: spot.get(t) }); for (const t of tasks) if (!t.pre.length) add(t);
       // Work that is under way comes first, because it already has its place.
       const first = (x, y) => (y.a < now) - (x.a < now) || rule(x, y) || x.i - y.i;
       while (ready.length) {
         let k = 0; for (let i = 1; i < ready.length; i++) if (first(ready[i], ready[k]) < 0) k = i;
-        const { t, a } = ready[k]; ready[k] = ready.at(-1); ready.pop(); at.set(t, a); take(t.crew, a, a + t.days);
-        if (!many[t.crew]) for (const x of ready) if (x.t.crew === t.crew && x.a < a + t.days && a < x.a + x.t.days) x.a = x.a < now ? soon(x.t) : push(x.t, x.a);
+        const { t, a } = ready[k]; ready[k] = ready.at(-1); ready.pop(); at.set(t, a); for (const c of t.team) take(c, a, a + t.days);
+        for (const x of ready) if (x.t.team.some(c => !many[c] && t.team.includes(c)) && x.a < a + t.days && a < x.a + x.t.days) x.a = x.a < now ? soon(x.t) : push(x.t, x.a);
         for (const p of post.get(t)) { const n = wait.get(p) - 1; wait.set(p, n); if (!n) add(p); }
       }
       let late = 0, end = 0; for (const t of tasks) { const e = at.get(t) + t.days - 1, by = t.x.end ? cal.toDay(t.x.end) : null; if (by !== null) late += Math.max(0, e - by); if (t.g.end) late += Math.max(0, e - cal.toDay(t.g.end)); end += e; }
@@ -883,17 +933,16 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
       const a = at.get(t), e = cal.toDate(a + t.days - 1); t.start = cal.toDate(a); t.end = e;
       if (t.x.start) { if (wants(t) === null) past++; else if (a !== wants(t)) moved++; } else if (t.x.end && t.x.end < today) past++;
       if (t.x.end && e > t.x.end && t.x.end >= today) tight.push(`"${t.x.name}" is planned to end ${say(e)}. It is due ${say(t.x.end)}.`);
-      things.step.push({ id: t.id, no: +t.id.split('/').pop(), name: t.x.name, job: t.g.j.id, crew: t.crew, start: t.start, days: t.days, ...(t.waits?.size || !grouped && !loose && t.pre.length ? { after: [...new Set([...(t.waits || []), ...(!grouped && !loose ? t.pre : [])])].filter(p => t.pre.includes(p)).map(p => p.id) } : {}) });
+      things.step.push({ id: t.id, no: +t.id.split('/').pop(), name: t.x.name, job: t.g.j.id, crew: t.crew, start: t.start, days: t.days, ...(t.with.length && { with: t.with }), ...(t.x.on && { on: true }), ...(t.waits?.size || !grouped && !loose && t.pre.length ? { after: [...new Set([...(t.waits || []), ...(!grouped && !loose ? t.pre : [])])].filter(p => t.pre.includes(p)).map(p => p.id) } : {}) });
     }
-    for (const g of new Set(tasks.map(t => t.g))) { const e = tasks.filter(t => t.g === g).map(t => t.end).sort().at(-1); if (g.end && (g.own || g.end > g.j.promised)) g.j.promised = g.end; else if (g.own) { g.j.promised = e; open++; } else if (e > g.j.promised && !g.end) g.j.promised = e; }
+    for (const g of new Set(tasks.map(t => t.g))) { const e = tasks.filter(t => t.g === g).map(t => t.end).sort().at(-1); if (g.end && (g.own || g.end > g.j.promised)) { g.j.promised = g.end; delete g.j.free; } else if (g.own) { g.j.promised = e; g.j.free = true; open++; } else if (e > g.j.promised && !g.end) g.j.promised = e; }
     if (past) notes.push(`${past} ${past === 1 ? 'task was' : 'tasks were'} due before today and not marked done. ${past === 1 ? 'It is' : 'They are'} planned again from today.`);
     if (moved) notes.push(`${moved} start ${moved === 1 ? 'date' : 'dates'} moved, because someone was busy or another task had to end first.`);
     notes.push(...tight.slice(0, 4)); if (tight.length > 4) notes.push(`${tight.length - 4} more tasks end after their date.`);
-    if (open) notes.push(open === things.job.length - old.job.length ? 'There are no due dates, so everything is due on the day it is planned to end.' : `${open} without a due date ${open === 1 ? 'is' : 'are'} due on the day ${open === 1 ? 'it is' : 'they are'} planned to end.`);
-    if (shared) notes.push(`${shared} ${shared === 1 ? 'task has' : 'tasks have'} more than one person. The first one is used.`);
+    if (open) notes.push(open === things.job.length - old.job.length ? 'There are no due dates, so nothing can be late.' : `${open} ${open === 1 ? 'has' : 'have'} no due date, so ${open === 1 ? 'it' : 'they'} can’t be late.`);
     if (nobody && items.some(x => x.who)) notes.push(`${nobody} ${nobody === 1 ? 'task has' : 'tasks have'} nobody yet. ${nobody === 1 ? 'It is' : 'They are'} under "Nobody yet".`);
     const names = things.crew.map(c => c.name); for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (root.planParse.typo(names[i], names[j]) && flat(names[i]) !== flat(names[j])) notes.push(`"${names[i]}" and "${names[j]}" look like the same person. They are planned as two.`);
-    return { things, notes, loose, grouped, due: tasks.some(t => t.x.end || t.g.end), tasks: tasks.map(t => ({ id: t.id, name: t.x.name, goal: t.g.j.name, who: things.crew.find(c => c.id === t.crew).name, ask: !t.x.who && items.some(x => x.who), start: t.start, end: t.end, days: t.days, due: t.x.end, late: !!(t.g.j.promised && t.end > t.g.j.promised), line: t.x.line })) };
+    return { things, notes, loose, grouped, due: tasks.some(t => t.x.end || t.g.end), tasks: tasks.map(t => ({ id: t.id, name: t.x.name, goal: t.g.j.name, who: t.team.map(id => things.crew.find(c => c.id === id).name).join(' and '), ask: !t.x.who && !t.x.event && items.some(x => x.who), start: t.start, end: t.end, days: t.days, due: t.x.end, late: !!(t.g.j.promised && t.end > t.g.j.promised), line: t.x.line })) };
   }
   const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s, say = s => new Date(s + 'T00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
 
@@ -928,8 +977,118 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
   // Rows as text with tabs, the way a copy from a spreadsheet looks.
   const toText = rows => rows.map(r => r.map(c => /[\t\n"]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c).join('\t')).join('\n');
 
-  Object.assign(root, { readPlan, makePlan, readXlsx, toText, PLAN_KINDS: KINDS });
+  Object.assign(root, { readPlan, makePlan, readXlsx, toText, PLAN_KINDS: KINDS, planTests: { readDate, DATE } });
   if (typeof module !== 'undefined') module.exports = { readPlan, makePlan, readXlsx, toText, readDate, readDays, guess };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+// Reads one sentence about what happened to a plan: "Ana is sick till Thursday", "the paint comes Monday", "posters are done".
+//   readSay(text, {things, today, week, dates, now, end, due})   gives one of
+//     {event: {crew|step|orders, days, from}}   {done: step}   {got: order}   {promised: [job, date]}   {give: [step, crew]}   {link: id, note}
+//     {ask: question, options: [[words, answer], ...]}   {no: why it could not be used}
+// Fixed rules. It never guesses between two things that fit equally well: it asks.
+(function (root) {
+  'use strict';
+  const DAY = 864e5, utc = s => Date.parse(s + 'T00:00:00Z'), iso = t => new Date(t).toISOString().slice(0, 10);
+  const flat = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’']s\b/g, '').replace(/n[’']t\b/g, 'nt').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const DULL = new Set('the a an of to is are was be been my our your his her their for on in at and or it its this that with from by up out we you they he she as so but now will wont not nt all some more new get got do does did done finished ready late early take takes took longer day days week weeks need needs come comes coming arrive arrives arrived delivery delivered order until till still yet'.split(' '));
+  const stem = w => w.length > 4 ? w.replace(/(ing|ers|er|ed|es|s)$/, '') : w.replace(/s$/, '');
+  const keys = s => flat(s).split(' ').filter(w => w.length > 1 && !DULL.has(w)).map(stem);
+  const same = (a, b) => a === b || Math.min(a.length, b.length) > 3 && (a.startsWith(b) || b.startsWith(a));
+  const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, another: 1, 'a couple of': 2, 'a few': 3 };
+
+  function readSay(raw, c) {
+    const { things: T, today, week } = c, tests = root.planTests || {}, read = tests.readDate, DATE = tests.DATE;
+    // One thing at a time. The rest is handed back, so that it can be said next.
+    const parts = raw.trim().split(/(?<=[.!?;])\s+|\n+/).map(s => s.trim()).filter(Boolean), text = (parts[0] || '').replace(/[.!?;]+$/, ''), rest = parts.slice(1).join(' ');
+    const t = text.toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' '), out = x => ({ ...x, ...(rest && { rest }) });
+    if (!t) return { no: '' };
+    const open = T.step.filter(s => !s.done), me = T.crew.find(x => x.name === 'Me'), name = Object.fromEntries([...T.step, ...T.job, ...T.crew, ...T.supplier, ...T.order].map(x => [x.id, x.name]));
+    const label = s => name[s.job] && flat(name[s.job]) !== flat(s.name) ? `${s.name}, ${name[s.job]}` : s.name;
+
+    // Dates and lengths.
+    const found = []; let left = t;
+    const nice = s => new Date(s + 'T00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
+    const wd = new Date(utc(today)).getUTCDay(), monday = utc(today) - ((wd + 6) % 7) * DAY;
+    left = left.replace(/\b(?:the |rest of )*(next|this|all) week\b/, (_, k) => { const a = k === 'next' ? monday + 7 * DAY : utc(today); found.push({ from: iso(a), to: iso(monday + (k === 'next' ? 13 : 6) * DAY), span: true }); return ' '; });
+    if (DATE) left = left.replace(new RegExp(`(?<![\\p{L}\\p{N}])(until|till|til|through|thru|by|on|from|since|before|to|after)? ?(?:the )?(${DATE})(?![\\p{L}\\p{N}])`, 'giu'), (m, how, v) => { const d = read(v, today, c.dates); if (!d) return m; found.push({ on: d, how: (how || '').toLowerCase() }); return ' '; });
+    left = left.replace(/\b(until|till|til|through|thru|by|on|from|to|before|after)? ?the (\d{1,2})(?:st|nd|rd|th)\b/g, (m, how, n) => { let [y, mo] = today.split('-').map(Number); for (let i = 0; i < 3; i++) { const x = new Date(Date.UTC(y, mo - 1 + i, +n)); if (x.getUTCDate() === +n && x.getTime() >= utc(today)) { found.push({ on: iso(x), how: how || '' }); return ' '; } } return m; });
+    left = left.replace(/\b(?:the )?weekend\b/, () => { found.push({ from: iso(monday + 5 * DAY), to: iso(monday + 6 * DAY), span: true }); return ' '; });
+    let days = 0; const LEN = new RegExp(`\\b(\\d+|${Object.keys(NUM).sort((a, b) => b.length - a.length).join('|')})(?: (?:more|extra|other|whole|full|additional))* (day|week|month)s?\\b`);
+    const len = left.match(LEN); if (len) { days = (NUM[len[1]] ?? +len[1]) * (len[2] === 'week' ? week === 5 ? 5 : 7 : len[2] === 'month' ? week === 5 ? 21 : 30 : 1); left = left.replace(LEN, ' '); }
+    days = Math.min(400, days);
+    const work = (a, b) => { let n = 0; for (let x = utc(a); x < utc(b); x += DAY) if (week !== 5 || ![0, 6].includes(new Date(x).getUTCDay())) n++; return n; };
+
+    // Who and what is it about?
+    const words = flat(left).split(' '), people = T.crew.filter(p => p.name !== 'Me' && p.name !== 'Nobody yet' && p.name !== 'Waiting' && (n => words.join(' ').includes(n) && new RegExp(`(^| )${n.replace(/[^\p{L}\p{N} ]/gu, '')}( |$)`, 'u').test(words.join(' ')) || n.split(' ')[0].length > 2 && words.includes(n.split(' ')[0]))(flat(p.name)));
+    const mine = /(^|\W)(i|i'm|i've|i'll|me|myself)(\W|$)/.test(t), said = keys(left).filter(k => !people.some(p => flat(p.name).split(' ').map(stem).includes(k)));
+    const score = s => { const k = [...new Set(keys(s))]; return k.length ? said.filter(w => k.some(x => same(x, w))).length + (k.every(x => said.some(w => same(x, w))) ? .5 : 0) : 0; };
+    const best = (l, f) => { const s = l.map(x => [f(x), x]).filter(x => x[0] >= 1).sort((a, b) => b[0] - a[0]); return s.length ? s.filter(x => x[0] === s[0][0]) : []; };
+    const jobHint = new Set(best(T.job, j => score(j.name)).map(x => x[1].id));
+    let steps = best(open, s => { const n = score(s.name); return n && n + (flat(name[s.job]) !== flat(s.name) && jobHint.has(s.job) ? .4 : 0) + (people.some(p => p.id === s.crew) || mine && s.crew === me?.id ? .3 : 0); });
+    const lists = best(T.order.filter(o => !o.arrived), o => Math.max(score(o.name), score(o.id), T.supplier.length > 1 || T.order.length < 3 ? score(name[o.supplier]) - .2 : 0) + (jobHint.has(T.step.find(s => s.id === o.step)?.job) ? .2 : 0));
+    // One truck can serve several tasks. It is one delivery to people.
+    const orders = Object.values(lists.reduce((m, x) => { const o = x[1]; (m[[o.name, o.supplier, o.due].join()] ??= [x[0], { ...o, ids: [] }])[1].ids.push(o.id); return m; }, {}));
+    const jobs = best(T.job.filter(j => open.some(s => s.job === j.id)), j => score(j.name));
+    const at = l => l[0]?.[0] || 0; const pickStep = f => steps.length === 1 ? f(steps[0][1]) : steps.length ? { ask: 'Which one do you mean?', options: steps.slice(0, 6).map(([, s]) => [label(s), f(s)]) } : null;
+    const pickOrder = f => orders.length === 1 ? f(orders[0][1]) : orders.length ? { ask: 'Which delivery do you mean?', options: orders.slice(0, 6).map(([, o]) => [`${o.name}, from ${name[o.supplier]}, due ${nice(o.due)}`, f(o)]) } : null;
+    const howMany = f => ({ ask: `How many ${week === 5 ? 'workdays' : 'days'}?`, options: [1, 2, 3, 5, 7, 14].map(n => [String(n), f(n)]) });
+
+    const no = /\b(not|isn't|aren't|hasn't|haven't|wasn't|won't|never|didn't|no)\b/.test(t), yet = /\b(yet|still)\b/.test(t);
+    const landed = /\b(arrived|came|is here|are here|has come|have come|showed up|were delivered|was delivered|got delivered|delivered|landed|received|got the|picked up)\b/.test(t), coming = /\b(com(e|es|ing)|arriv\w*|deliver\w*|land(s|ing)?|ship\w*|show(s|ing)? up|here)\b/.test(t);
+    const doneWord = /\b(done|finished|complete|completed|ready|did|all set|wrapped up|over with)\b/.test(t), bad = /\b(damaged|broken|wrong|defective|cracked|missing|short|faulty)\b/.test(t);
+    const away = /\b(sick|ill|away|out|off|gone|vacation|holiday|leave|unavailable|not available|busy|travel\w*|flu|covid|hospital|hurt|injured|stuck|not coming in|not coming|can'?t (make it|come|work|be there|help)|cannot (make it|come|work)|won'?t (make it|be there|be here|come|be in)|isn'?t (coming|here|available|in)|called in|day off|days off|no show|no-show)\b/.test(t);
+    const slow = /\b(longer|more|another|extra|late|behind|delay\w*|slip\w*|push\w*|still needs?|additional|over ?run\w*|held up|set back|back ?ordered)\b/.test(t), moved = /\b(moved|changed|now|instead|new date|reschedul\w*|postpon\w*|push\w*|bumped|brought forward|delay\w*)\b/.test(t);
+    const end = found.find(f => f.on), back = found.find(f => /^(until|till|til)$/.test(f.how || '')), thru = found.find(f => /^(through|thru)$/.test(f.how || '') || f.how === 'to' && found.length > 1), from = found.find(f => f.on && /^(from|on|since|)$/.test(f.how || ''));
+
+    if (/\b(cancel\w*|called off|dropped out|quit|no longer (need|happening))\b/.test(t)) {
+      const x = steps[0]?.[1] || (jobs[0] && open.find(s => s.job === jobs[0][1].id)); return out(x && steps.length < 2 ? { link: x.id, note: `Open ${label(x)} and press Edit. There you can delete it or change it to what comes instead.` } : { no: 'Something is cancelled. Open the task on the schedule and press Edit to delete it or to change it.' });
+    }
+    // Somebody else does it now: "Sam will do the drinks instead of me", "Tom can't do the posters anymore".
+    const cant = /\b(can'?t|cannot|won'?t|not able to|no longer)\b.*\b(do|finish|make|handle|help with)\b/.test(t), takes = /\b(instead of|take\w* over|taking over|will do|is doing|does|will handle|can do|goes to|give \w+ to|swap)\b/.test(t);
+    if (steps.length && !doneWord && !slow && (cant || takes && people.length)) {
+      const over = t.search(/\binstead of\b/), to = cant && !/\bso\b|\binstead\b/.test(t) ? null : people.find(p => over < 0 || t.indexOf(flat(p.name).split(' ')[0]) < over);
+      if (cant && !to && people.length) steps = steps.filter(x => x[1].crew === people[0].id || !steps.some(y => y[1].crew === people[0].id));
+      const r = pickStep(s => to ? to.id === s.crew ? { no: `${label(s)} is with ${to.name} already.` } : { give: [s.id, to.id] } : { ask: `Who does ${s.name} instead?`, options: T.crew.filter(p => p.id !== s.crew && !['Nobody yet', 'Waiting'].includes(p.name)).slice(0, 12).map(p => [p.name === 'Me' ? 'I do' : p.name, { give: [s.id, p.id] }]) });
+      if (r) return out(r);
+    }
+    // A person is away.
+    const everyone = /\b(everyone|everybody|nobody|no one|all of us|the crew|snowed|rained|closed)\b/.test(t), who = people[0] || (mine && me) || (everyone && T.crew.find(p => p.name === 'Everyone'));
+    if (away && who && !(orders.length && at(orders) > 1) && !(slow && steps.length && !/\b(sick|ill|away|vacation|holiday)\b/.test(t))) {
+      const span = found.find(f => f.span), make = (a, n) => n < 1 ? { no: 'That day is not a workday in this plan.' } : { event: { crew: who.id, days: Math.min(400, n), ...(a > today && { from: a }) } };
+      if (/\b(back|better)\b/.test(t) && !back && !thru && end && !no) return out(make(today, work(today, end.on)));
+      if (thru) { const a = from && from !== thru ? from.on : today; return out(make(a, work(a, iso(utc(thru.on) + DAY)))); }
+      if (back) { const a = found.find(f => f.on && f !== back)?.on || today; const to = back.on; return out({ ask: `Is ${who.name === 'Me' ? 'that day, ' : who.name + ' back on '}${nice(to)}${who.name === 'Me' ? ', a day you are back' : ''}, or still away that day?`, options: [[`Back on ${nice(to)}`, make(a, work(a, to))], [`Away on ${nice(to)} too`, make(a, work(a, iso(utc(to) + DAY)))]] }); }
+      if (span) return out(make(span.from, work(span.from, iso(utc(span.to) + DAY))));
+      const a = end && end.on >= today ? end.on : today; if (days) return out(make(a, days)); if (end) return out(make(a, work(a, iso(utc(a) + DAY)))); if (/\btoday\b/.test(t)) return out(make(today, 1));
+      return out(howMany(n => make(today, n)));
+    }
+    if (people.length && /\bback\b/.test(t)) { const p = people[0]; return out({ link: p.id, note: `Open ${p.name}, press Edit, and take the days off away.` }); }
+    // Something was delivered, or it comes on another day.
+    const stuff = orders.length && at(orders) >= at(steps) - .45 && (coming || landed || bad || at(orders) > at(steps) + .3 && !doneWord);
+    if (stuff) {
+      const later = o => { const d = end && end.on, base = o.due > today ? o.due : today; if (d) return d > base ? { event: { orders: o.ids, days: work(base, d) } } : d === o.due ? { no: `${o.name} was planned for ${nice(d)} already. Nothing changes.` } : { ordered: [o.ids, d] }; return days ? { event: { orders: o.ids, days } } : null; };
+      if (landed && !bad && !no && !yet && (!end || end.on <= today)) return out(pickOrder(o => ({ got: o.ids })));
+      if (end || days) return out(pickOrder(o => later(o)));
+      if (no || yet || slow || bad || moved || coming) return out(pickOrder(o => howMany(n => ({ event: { orders: o.ids, days: n } }))));
+    }
+    // A goal has to be ready on another day.
+    const fixed = steps.filter(x => x[1].on); if (end && fixed.length === 1 && fixed.length === steps.length && moved) return out({ promised: [fixed[0][1].job, end.on], day: fixed[0][1].id });
+    if (end && jobs.length && (at(jobs) >= at(steps) || !steps.length) && /\b(by|due|deadline|needs? it|wants? it|moved|is now|postponed|rescheduled|brought forward)\b/.test(t)) { const f = j => ({ promised: [j.id, end.on] }); return out(jobs.length === 1 ? f(jobs[0][1]) : { ask: 'Which one do you mean?', options: jobs.slice(0, 6).map(([, j]) => [j.name, f(j)]) }); }
+    if (steps.length) {
+      if (doneWord && !no && !yet && !days && (!end || end.on <= today)) return out(pickStep(s => ({ done: s.id })));
+      const slower = n => s => ({ event: { step: s.id, days: n } }), last = s => c.end?.(s.id) || s.start;
+      if (days && (slow || no || yet || /\b(need|takes?|took|will|gonna|going to)\b/.test(t))) return out(pickStep(slower(days)));
+      if (end) return out(pickStep(s => { const base = last(s) > iso(utc(today) - DAY) ? last(s) : iso(utc(today) - DAY), n = work(iso(utc(base) + DAY), iso(utc(end.on) + DAY)); return n > 0 ? { event: { step: s.id, days: n } } : { no: `${label(s)} is planned to end ${nice(last(s))}, so that still works.` }; }));
+      if (no || yet || slow || bad || /\b(half|failed|stuck|started)\b/.test(t)) return out(pickStep(s => howMany(n => ({ event: { step: s.id, days: n } }))));
+      return out(pickStep(s => ({ ask: `What about ${label(s)}?`, options: [['It is done', { done: s.id }], ['It takes longer', howMany(n => ({ event: { step: s.id, days: n } }))]] })));
+    }
+    if (days && (slow || yet) && open.length) { const near = open.filter(s => s.start <= today).slice(0, 6), l = near.length ? near : open.slice().sort((a, b) => a.start < b.start ? -1 : 1).slice(0, 6); return out({ ask: `Which task takes ${days} ${days === 1 ? 'day' : 'days'} longer?`, options: l.map(s => [label(s), { event: { step: s.id, days } }]) }); }
+    if (who && !people.length && !away) return out({ no: 'I did not find a task, a delivery or a person of this plan in that.' });
+    if (who) return out({ ask: `What about ${who.name === 'Me' ? 'you' : who.name}?`, options: [[`${who.name === 'Me' ? 'I am' : who.name + ' is'} away`, howMany(n => ({ event: { crew: who.id, days: n } }))]] });
+    if (/\b(\d{1,2} ?(am|pm)|\d{1,2}:\d\d|noon|morning|afternoon|hour)\b/.test(t)) return out({ no: 'This plan counts whole days, not hours. Nothing was changed.' });
+    return out({ no: 'I did not find a task, a delivery or a person of this plan in that.' });
+  }
+  root.readSay = readSay;
+  if (typeof module !== 'undefined') module.exports = { readSay };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 </script>
 <script>// The 3D map: suppliers, machines and jobs as solids on a floor, joined by lifted lines. Plain canvas, no library.
@@ -1116,7 +1275,7 @@ function createStage(onPick, onHover) {
 // sure is false when the line doesn't say which step or order the date is for, or reads like it already talks about the change.
 (function (root) {
   'use strict';
-  const VETO = .4, NEAR = .25, DAY = 864e5, utc = iso => Date.parse(iso + 'T00:00:00Z'), iso = ms => new Date(ms).toISOString().slice(0, 10);
+  const VETO = .4, ALONE = .8, NEAR = .25, DAY = 864e5, utc = iso => Date.parse(iso + 'T00:00:00Z'), iso = ms => new Date(ms).toISOString().slice(0, 10);
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
   const SMALL = new Set(['co', 'inc', 'llc', 'ltd', 'the', 'and', 'group', 'supply', 'of', 'to', 'in', 'for', 'list', 'crew', 'cell', 'line', 'st', 'rd', 'ct', 'ln', 'ave', 'way', 'row']);
   const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’']s\b/g, '');
@@ -1127,9 +1286,11 @@ function createStage(onPick, onHover) {
     ['it says the date has moved', MOVED],
     ['it says "not"', /\b(?:is|are|was|were|will|does|did|could|would)(?:n['’]?t| not)\b|\bcan(?:not|['’]?t)\b|\bwon['’]?t\b|\bno go\b|\bis off\b|\bnot (?:on|happening|doing|until|till|ready)\b|\bskip(?:ped|ping)?\b/i],
     ['it sounds finished', /\b(?:went|looks|looked|turned out|came out) (?:great|good|well|fine|ok|okay|amazing|perfect|awesome|smooth\w*|bad\w*|terrible)\b|\b(?:already|yesterday|last (?:night|week|month|year)|years? ago|back then)\b|\b(?:all|is|are|it['’]?s|got it|now) (?:done|finished)\b(?! (?:by|on|before))|[-,!.]\s*(?:done|finished)\b(?! (?:by|on|before))|\b(?:we|i|he|she|they) (?:did|finished|went|had|got)\b|✅|☑|\[x\]/iu],
-    ['it may be about another event', /\b(?:on sale|(?:store|shop) (?:sale|closes?|closed)|sale (?:ends?|starts?|at)|free samples?|samples are|tickets? (?:are|on|go|left)|out sick|on vacation|(?:a )?different (?:one|wedding|project|job|event|house|team)|not ours|someone else['’]?s|another (?:one|wedding|project|team))\b/i],
+    ['it may be about another event', /\bthat other \w+\b|\b(?:expires?|retires?)\b|\b(?:on sale|(?:store|shop) (?:sale|closes?|closed)|sale (?:ends?|starts?|at)|free samples?|samples are|tickets? (?:are|on|go|left)|out sick|on vacation|(?:a )?different (?:one|wedding|project|job|event|house|team)|not ours|someone else['’]?s|another (?:one|wedding|project|team))\b/i],
   ];
   // 'What if tile starts 3/15 instead' asks, it doesn't state.
+  // 'The ballet has their rehearsal on 8 April too' is somebody else's plan.
+  const PARALLEL = /\b(?:i have an?|i['’]ve got an?|too|as well|(?:the|that|their|this) other|another|theirs|other (?:show|team|group|project|one|people)|the (?:\w+ ){1,2}(?:has|have|holds?) (?:its|their|his|her)|(?<!\b(?:and|with) )(?:my|his|her) (?:own|cousin|sister|brother|boss|friend|neighbou?r|work)\w*)\b/i;
   const NOWORDS = 'only the date fits, not the words';
   const ASKS = /\b(?:what if|(?:can|could|should) (?:we|you|they|i) .*\bor\b|too (?:soon|early|late)|or is (?:that|it)|(?:if|in case|unless) .{0,40}\b(?:slips?|moves?|late|delay\w*|runs over|falls through)|any chance|would it be ok|how about|maybe we (?:can|could|should))\b/i;
   // Dates are already cut out and stand as ' ; '. Only the words right around the date count: 'measuring 3/24. They won't do it without a sink' is still the plan.
@@ -1149,6 +1310,9 @@ function createStage(onPick, onHover) {
 
   // Pasted chats and emails say when they were written: '[3/1/27, 9:14 AM] Mom: tomorrow works' or 'Sent: March 1, 2027'.
   const CHAT = /^\s*\[?(\d{1,4}[\/.-]\d{1,2}[\/.-]\d{2,4}),?\s+\d{1,2}:\d\d(?::\d\d)?\s*(?:[ap]\.?m\.?)?\]?\s*(?:-\s*)?(?:[^:]{1,40}:\s)?/i;
+  // Slack and phones copy a chat as 'Walt  10:12 AM' with the message on the next line.
+  const NAME = /^\s*[\p{L}][\p{L}\p{M} .'’-]{0,30}\s+\[?\d{1,2}:\d\d\s*(?:[ap]\.?m\.?)?\]?\s*$/iu;
+  const YES = /^\W*(?:yes|yep|yeah|yup|ya|correct|right|exactly|confirmed|ok(?:ay)?|sure|perfect|works(?: for me)?|see you then|that works|sounds good|i(?:'|’)?ll be there|agreed)(?:\s+(?:yes|please|pls|mom|dad|thanks|then|see you then|works|correct))*\W*$/iu;
   const MAIL = /^[>\s]*(?:on\b.{5,90}\bwrote:\s*$|(?:sent|date|received):\s)/i;
 
   // The last workday of a step.
@@ -1159,7 +1323,7 @@ function createStage(onPick, onHover) {
   }
 
   // Finds the dates in a line and takes them out, so that a '26' in a date can't be read as part of a name.
-  function readDates(text, today, order) {
+  function readDates(text, today, order, planned) {
     const dates = [], year = +today.slice(0, 4), M = '(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\\.?';
     const add = (y, m, d) => {
       const make = yy => { const s = `${yy}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; return m >= 1 && m <= 12 && d >= 1 && !isNaN(utc(s)) && iso(utc(s)) === s ? s : null; };
@@ -1170,6 +1334,7 @@ function createStage(onPick, onHover) {
     text = text.replace(/[\u2012-\u2015]/g, '-').replace(/\u202f|\u00a0/g, ' ');
     // 'Mar 12-14' and '3/12-3/14' are two dates.
     text = text.replace(new RegExp(`\\b${M}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:-|to|until|through)\\s*(\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\s*(?:am|pm|:|\\/|days|people))`, 'gi'), (m, mo, a, b) => +b > +a && +b < 32 ? `${mo} ${a} ; ${mo} ${b}` : m)
+      .replace(new RegExp(`\\b(\\d{1,2})\\.\\s?(?=${M}(?![a-z]))`, 'gi'), '$1 ')
       .replace(/(?<![\d/.-])(\d{1,2})\/(\d{1,2})\s*(?:-|to|until|through)\s*(\d{1,2})\/(\d{1,2})(?![\d/])/gi, '$1/$2 ; $3/$4')
       .replace(/(?<![\d/.-])(\d{1,2})\/(\d{1,2})-(\d{1,2})(?![\d/:-]|\s*(?:am|pm|"|in\b|inch))/gi, (m, a, b, c) => order === 'dmy' || +c <= +b || +c > 31 ? m : `${a}/${b} ; ${a}/${c}`);
     const ORD = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth'];
@@ -1186,16 +1351,22 @@ function createStage(onPick, onHover) {
     cut(/\b(\d{4})-(\d\d)-(\d\d)\b/g, (_, y, m, d) => add(+y, +m, +d));
     cut(new RegExp(`\\b${M}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4})\\b)?`, 'gi'), (_, m, d, y) => add(+y || 0, month(m), +d));
     cut(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${M}(?![a-z])(?:\\s+(\\d{4})\\b)?`, 'gi'), (_, d, m, y) => add(+y || 0, month(m), +d));
-    cut(/(?<![\d/.-])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d\d))?(?![\d/]|\s*(?:"|”|in\b|inch|ply|mm|x\b|cups?\b|tsp|tbsp|lbs?\b|oz\b|hours?\b|day\b))/g, (_, a, b, y) => order === 'dmy' ? add(+y || 0, +b, +a) : add(+y || 0, +a, +b));
+    cut(/(?<![\d/.-])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d\d))?(?![\d/]|\s*(?:in\b(?!\s+(?:the|a|an|my|our|your|his|her|their|town|person|case|front|time|class|\d+ (?:days?|weeks?)|[A-Z]))|inch|ply|mm|x\b|cups?\b|tsp|tbsp|lbs?\b|oz\b|hours?\b|day\b))/g, (_, a, b, y, at, all) => /^\s*["”]/.test(all.slice(at + _.length)) && (all.slice(0, at).match(/["“”]/g) || []).length % 2 === 0 ? false : (order === 'dmy' || +a > 12 && +a < 32 && b.length < 3 && +b < 13) && !(order === 'dmy' && +b > 12) ? add(+y || 0, +b, +a) : add(+y || 0, +a, +b));
     // 'Sat 13': the nearest Saturday that is a 13th.
     cut(/\b(sun|mon|tue|wed|thu|fri|sat)(?:day|s|sday|nesday|r|rs|rsday|urday)?\.?,?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*(?:am\b|pm\b|a\.m|p\.m|:|-|\/|\.\d|x\b|h\b|o'clock))/gi, (_, w, d) => {
       const n = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(w.toLowerCase());
       for (let i = 0; i < 90; i++) for (const k of [i, -i]) { const at = new Date(utc(today) + k * DAY); if (at.getUTCDay() === n && at.getUTCDate() === +d) { dates.push(iso(+at)); return true; } }
       return false;
     });
+    cut(/\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\.?,?\s+(\d{1,2})\.(\d{1,2})\b\.?(?!\d|\s*(?:am|pm)\b)/gi, (_, w, a, b) => { const n = dates.length; if (!add(0, +b, +a)) return false; if (new Date(utc(dates[n])).getUTCDay() === ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(w.toLowerCase())) return true; dates.length = n; return false; });
     if (order === 'dmy') cut(/(?<![\d/.,$€£-])(\d{1,2})\.(\d{1,2})(?:\.(\d{4}|\d\d)?)?(?![\d%]|\s*(?:am\b|pm\b|uhr\b|h\b|kg|km|cm|mm|m\b|l\b|eur|€|\$|x\b|million|hours?))/gi, (_, a, b, y) => add(+y || 0, +b, +a));
     // 'the 19th' has no month. It is the next 19th.
-    cut(/\bthe (\d{1,2})(?:st|nd|rd|th)\b/gi, (_, d) => { for (let i = 0; i < 40; i++) { const s = iso(utc(today) + i * DAY); if (+s.slice(8) === +d) { dates.push(s); return true; } } return false; });
+    // When the next one is no day of the plan but a later one is, the later one is meant, though not for sure.
+    let far = false;
+    const bare = (d, must) => { let first; for (let i = 0; i < 75; i++) { const s = iso(utc(today) + i * DAY); if (+s.slice(8) !== +d) continue; first = first || s; if (planned && planned.has(s)) { if (s !== first || must) far = true; dates.push(s); return true; } } if (first && !must) { dates.push(first); return true; } return false; };
+    cut(/\bthe (\d{1,2})(?:st|nd|rd|th)\b/gi, (_, d) => bare(d));
+    // '16th' alone, or 'tiles 12th and counter 18th': only when the plan has such a day.
+    if (planned) cut(/(?<![\d/.-])\b(\d{1,2})(?:st|nd|rd|th)\b(?!\s*(?:floor|grade|grader|birthday|bday|time|street|st\b|ave|avenue|anniversary|century|place|round|draft|version|one|person|of\b))/gi, (_, d) => bare(d, true));
     // '3-19' can be a date, a range or a score. It counts only when the line has no other date, and it is never sure.
     let dash = false;
     if (!dates.length) cut(/(?<![\d/.$:-]\s?)\b(\d{1,2})-(\d{1,2})\b(?![\d/.:%-]|\s*(?:am\b|pm\b|people|ppl|days?\b|hours?\b|hrs?\b|weeks?\b|min|times|pcs|kids|guests|inch|ft\b|x\b))/gi, (_, a, b) => order === 'dmy' ? +a > 12 && add(0, +b, +a) && (dash = true) : +b > 12 && add(0, +a, +b) && (dash = true));
@@ -1208,7 +1379,7 @@ function createStage(onPick, onHover) {
       if (!dates.length) for (const re of [/(?<!\b(?:last|first|every|second|third|each) )\b(next )?(sun|mon|tues|wednes|thurs|fri|satur)day\b/gi, /(?<!\b(?:last|first|every|second|third|each) )\b(next )?(Sun|Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat)\b/g])
         cut(re, (_, next, w) => { const n = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(w.slice(0, 3).toLowerCase()), k = (n - wd + 7) % 7; return say(now + (next && k + (wd + 6) % 7 < 7 ? k + 7 : k) * DAY); });
     }
-    return { dates, text, loose: loose || dash, dash };
+    return { dates, text, loose: loose || dash || far, dash: dash || far };
   }
 
   // '13/3' and '13.03.27' put the day first. The whole text decides, so that '3/4' next to them is read the same way.
@@ -1219,7 +1390,11 @@ function createStage(onPick, onHover) {
     return day && !month ? 'dmy' : undefined;
   }
 
+  // Phone exports hide direction marks at the start of some lines.
+  const clear = t => t.replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
+
   function checkNotes(before, after, text, options = {}) {
+    text = clear(text);
     const lastDay = s => endOf(s, before.week);
     const B = before.things, A = after.things, id = (l, x) => l.find(y => y.id === x);
     const stepsOf = j => B.step.filter(s => s.job === j.id);
@@ -1340,7 +1515,10 @@ function createStage(onPick, onHover) {
         else if (r) { steps = []; maybe = r.p >= options.reader.low; seen = near && (r.p >= NEAR || r.bare); quiet = r.p < options.reader.low && !r.bare; }
       }
       // The line shares a word with the step, but the model reads it as something else: 'board meeting' is not the step 'Lay boards'.
-      else if (options.reader && steps.length && dates.length && !steps.some(s => fullName(part, s))) { const w = weigh(part, dates, stepsOf(job)); shaky = !!w && w.not >= VETO; }
+      else if (options.reader && steps.length && dates.length && !steps.some(s => fullName(part, s))) { const w = weigh(part, dates, stepsOf(job)); shaky = !!w && (w.not >= VETO || !named && B.job.length > 1 && w.steps.filter(x => steps.includes(x[0])).reduce((n, x) => n + x[1], 0) < ALONE); }
+      const apart = !named && !!options.reader && PARALLEL.test(part);
+      // 'my van fails its test' in the plan of a band with the step 'Rent van'.
+      if (!named && !byId && by !== 'model' && steps.length === 1 && !fullName(part, steps[0])) { const own = part.match(/\b(?:my|his|her) (\p{L}+)/iu); if (own && stems(steps[0].name).includes(stem(own[1].toLowerCase()))) shaky = true; }
       if (near && !steps.length && !seen || quiet) return out;
       const facts = steps.length || orders.length ? factsOf(job, steps, orders) : all;
       for (const date of new Set(dates)) {
@@ -1349,7 +1527,7 @@ function createStage(onPick, onHover) {
         const f = fits.find(x => x.what !== 'end') || fits[0];
         if (dates.includes(f.now) || out.some(x => x.step && x.step === f.step?.id)) continue;
         if (new Set(fits.filter(x => x.what === f.what).map(x => x.now)).size > 1) continue;
-        const why = doubt(part) || (!steps.length && !orders.length ? (maybe ? 'it may be this step, and the date is the old one' : NOWORDS) : shaky ? 'it shares a word with this step, but may be about something else' : loose ? 'the date is written loosely' : '');
+        const mine = steps.length === 1 && fullName(part, steps[0]) ? stems(steps[0].name) : [], why = doubt(mine.length ? part.replace(/\b(?:sale|tickets?)\b/gi, w => mine.includes(stem(w.toLowerCase())) ? '' : w) : part) || (!steps.length && !orders.length ? (maybe ? 'it may be this step, and the date is the old one' : NOWORDS) : apart ? SAYS[3][0] : shaky ? 'it shares a word with this step, but may be about something else' : typeof loose === 'string' ? loose : loose ? 'the date is written loosely' : '');
         out.push({ sure: !why, why: why || (by ? 'it reads like this step, and the date is the old one' : 'it names this step, and the date is the old one'), ...(by && { by }), kind: 'date', what: f.what, job: job.id, step: f.step?.id, order: f.order?.id, old: f.old, now: f.now });
       }
 
@@ -1369,11 +1547,13 @@ function createStage(onPick, onHover) {
       const plain = check(read.text, read.dates, null, false, read.loose);
       if (plain.length || !read.dates.length || !options.reader || MOVED.test(read.text)) return plain;
       const one = B.job.length === 1 ? B.job[0] : nearJob(read.text);
-      if (one) return check(read.text, read.dates, one, false, read.loose, true);
+      if (one) { const l = check(read.text, read.dates, one, false, read.loose, true); if (l.length || B.job.length === 1) return l; }
       const r = readStep(read.text, read.dates, B.step); if (!r || !r.sure) return [];
       // Sure only when the line says the step's own words and no other project has such a step.
       const job = id(B.job, r.step.job), own = fullName(read.text, r.step) && !B.step.some(s => s.job !== job.id && fullName(read.text, s));
-      return check(read.text, read.dates, job, false, read.loose || !own, true);
+      // The words fit and only this one step had that day: that is enough too, unless the line points at something else.
+      const only = B.step.filter(s => read.dates.includes(s.start) || read.dates.includes(lastDay(s))).length === 1 && r.p >= ALONE && !PARALLEL.test(read.text);
+      return check(read.text, read.dates, job, false, read.loose || (own || only ? false : 'no project is named'), true);
     }
 
     // Cuts a line into parts that each hold their own dates and words. 'tape, boxes, 3/9' stays one part.
@@ -1428,22 +1608,24 @@ function createStage(onPick, onHover) {
     }
 
     const out = [], seen = new Set();
-    let head = null, base = before.today, dated = false, before1 = null, close = null;
-    const order = options.dates || dateOrder(text);
+    let head = null, base = before.today, dated = false, before1 = null, close = null, under = false;
+    const claimed = {};
+    const order = options.dates || dateOrder(text), olds = new Set(B.step.filter(s => (id(A.step, s.id) || s).start !== s.start).map(s => s.start));
     text.replace(/\r\n?/g, '\n').split('\n').forEach((line, i) => {
-      if (!line.trim()) { head = close = before1 = null; return; }
-      const full = line, stamp = line.match(CHAT);
+      if (!line.trim()) { head = close = before1 = null; under = false; return; }
+      if (NAME.test(line)) { under = true; return; }
+      const full = line, stamp = line.match(CHAT), said = stamp || under;
       if (stamp || MAIL.test(line)) {
         const at = readDates(stamp ? stamp[1].replace(/[.-]/g, m => /^\d{4}/.test(stamp[1]) ? '-' : '/') : line, before.today, order);
         base = at.dates[0] && !at.loose ? at.dates[0] : before.today; dated = base === at.dates[0];
         if (!stamp) return;
         line = line.slice(stamp[0].length); if (!line.trim()) return;
       }
-      const day = t => { const r = readDates(t, base, order); if (dated) r.loose = r.dash; return r; };
+      const day = t => { const r = readDates(t, base, order, olds); if (dated) r.loose = r.dash; return r; };
       const read = day(line), jobs = jobsIn(read.text);
       let found = readLine(line, read, jobs, day, h => head = h, head);
       // In a chat the topic often stands one message earlier: 'when does Lucia do the wall?' and then '3/25'.
-      if (stamp) {
+      if (said) {
         const say = words(read.text).filter(w => !FILLER.has(w)).length;
         if (!found.length && read.dates.length && !jobs.length && !doubt(read.text)) {
           const same = close && i - close.i < 4 && say < 5 && close.found.filter(f => read.dates.includes(f.old) && !read.dates.includes(f.now));
@@ -1453,7 +1635,12 @@ function createStage(onPick, onHover) {
             found = readLine(t, r, jobsIn(r.text), day, () => {}, head).filter(f => f.kind === 'date' && f.why !== NOWORDS).map(f => ({ ...f, sure: false, why: 'the topic comes from the message above', from: before1.i + 1 }));
           }
         }
-        if (found.some(f => f.kind === 'date')) close = { i, found: found.filter(f => f.kind === 'date') };
+        // 'Correct' right under an old date keeps that date alive.
+        if (!found.length && !read.dates.length && !jobs.length && close && i - close.i <= (under ? 2 : 1) && close.sure && YES.test(line)) found = close.found.map(f => ({ ...f, sure: false, why: 'it agrees with the message above', from: close.i + 1 }));
+        // A second message on the same day as a step already found needs the step's own words to be sure.
+        found = found.map(f => f.kind === 'date' && f.sure && f.by && claimed[f.step] !== undefined && !fullName(read.text, id(B.step, f.step)) && !jobs.length && PARALLEL.test(read.text) ? { ...f, sure: false, why: 'it may be about another event' } : f);
+        for (const f of found) if (f.kind === 'date' && f.sure) claimed[f.step] = i;
+        if (found.some(f => f.kind === 'date')) close = { i, sure: !!read.dates.length, found: found.filter(f => f.kind === 'date') };
         if (say > 1) before1 = read.dates.length ? null : { i, line };
       }
       for (const f of found) {
@@ -1467,6 +1654,7 @@ function createStage(onPick, onHover) {
   // Every step whose start moved, with the lines that still give its old date, and the dated lines nobody could place.
   // {steps: [{step, name, job, old, now, lines, ask}], rest: [{line, text, old}]}
   function reviewNotes(before, after, text, options = {}) {
+    text = clear(text);
     const found = checkNotes(before, after, text, options), now = Object.fromEntries(after.things.step.map(s => [s.id, s.start]));
     const steps = before.things.step.filter(s => now[s.id] && now[s.id] !== s.start).map(s => {
       const mine = found.filter(f => f.kind === 'date' && f.step === s.id), pick = v => [...new Set(mine.filter(f => f.sure === v).map(f => f.line))];
@@ -1478,7 +1666,7 @@ function createStage(onPick, onHover) {
       const stamp = line.match(CHAT), t = stamp ? line.slice(stamp[0].length) : line;
       if (stamp) base = readDates(stamp[1].replace(/[.-]/g, m => /^\d{4}/.test(stamp[1]) ? '-' : '/'), before.today, order).dates[0] || base;
       if (told.has(i + 1) || MAIL.test(t)) return;
-      const r = readDates(t, base, order), old = r.dates.find(d => olds.has(d));
+      const r = readDates(t, base, order, olds), old = r.dates.find(d => olds.has(d) && !steps.some(s => s.old === d && r.dates.includes(s.now)));
       if (old && !(r.loose && !stamp)) rest.push({ line: i + 1, text: line.trim(), old });
     });
     return { found, steps, rest };
@@ -1526,7 +1714,7 @@ const rest=(th,next)=>{for(const k of['job','step','order']){const ids=new Set(n
 // Tasks that should be finished by now, though nobody said they are. Only in real work: the examples stand still on one day.
 const overdue=()=>!M0||W.today?[]:M0.data.things.step.filter(s=>M0.planned[s.id]+s.days<=M0.now).sort((a,b)=>M0.planned[a.id]-M0.planned[b.id]);
 const d=n=>day(M.toDate(n)),iso=n=>M.toDate(n);
-const jobOf=s=>T[T[s].job],stepName=s=>`${T[s].name}, ${jobOf(s).name}`;
+const jobOf=s=>T[T[s].job],stepName=s=>T[s].name===jobOf(s).name?T[s].name:`${T[s].name}, ${jobOf(s).name}`;
 const kindOfId=id=>{for(const k in KIND)if(W.things[k].some(x=>x.id===id))return k;return''};
 const orderName=o=>o.name.startsWith('Order ')?o.name:`${o.name} (${o.id})`;
 const kindWord=k=>word[k];
@@ -1548,7 +1736,7 @@ function vQuick(){
   return`<div class="quick"><div class="card pad qleft"><h1>${adding?'Add to your plan':'What do you have to get done?'}</h1><p>Write it the way you would tell a friend, one line for each task. Or paste a table, or open an Excel or CSV file with any headings.</p>
   <textarea id="plan" class="${isTab()?'tab':''}" spellcheck="false" aria-label="Your list" placeholder="Pack the boxes, me, 3 days&#10;Load the truck, Sam&#10;Clean the old place, Dana, by Friday">${esc(D.text||'')}</textarea>
   <div class="row"><label class="b filebtn">Open a file<input type="file" id="planfile" accept=".xlsx,.csv,.tsv,.txt,.json"></label>${D.text?'<button class="b" data-do="cleardraft">Clear</button>':'<button class="b" data-do="sample">Show me an example</button>'}</div><p id="plansaid" class="small bad" role="status"></p>
-  <details data-fold="how" ${folds.how?'open':''}><summary>What you can write on a line</summary><ul class="small how"><li><b>Pack the boxes, me, 3 days</b>: the task, who does it, how long it takes</li><li><b>by Jan 12</b>: the last day for it. <b>on Jan 12</b>: that very day</li><li><b>after Load the truck</b>: what has to end first</li><li><b>needs boxes from U-Haul on Jan 6</b>: something that has to arrive</li><li><b>Sam is away Jan 5 to Jan 9</b>: days that stay free</li><li><b>1. 2. 3.</b> in front of the lines: one after another</li><li><b>Moving out, by Jan 12:</b> a goal, with its tasks below it as - lines</li></ul><p class="small soft">Only the task itself is needed. Without a person it is you, and without a length it is one day.</p></details>
+  <details data-fold="how" ${folds.how?'open':''}><summary>What you can write on a line</summary><ul class="small how"><li><b>Pack the boxes, me, 3 days</b>: the task, who does it, how long it takes</li><li><b>by Jan 12</b>: the last day for it. <b>on Jan 12</b>: that very day</li><li><b>after Load the truck</b>: what has to end first</li><li><b>needs boxes from U-Haul on Jan 6</b>: something that has to arrive</li><li><b>Sam is away Jan 5 to Jan 9</b>: days that stay free</li><li><b>not before Jan 6</b>, <b>wait 7 days</b>, <b>tile arrives Jan 8</b>, <b>Ana and Tom</b></li><li><b>1. 2. 3.</b> in front of the lines: one after another</li><li><b>Moving out, by Jan 12:</b> a goal, with its tasks below it as - lines</li></ul><p class="small soft">Only the task itself is needed. Without a person it is you, and without a length it is one day.</p></details>
   <details data-fold="opts" ${folds.opts?'open':''}><summary>Weekends${adding?' and adding':''}</summary><div class="f2" style="padding-bottom:10px">${adding?'':`<label>Do weekends count?<select data-opt="week"><option value="7">Yes, every day counts</option><option value="5" ${W.week===7?'':'selected'}>No, Monday to Friday</option></select></label>`}<label>The tasks in a goal<select data-opt="any"><option value="">Decide from my list</option><option value="false" ${D.any===false?'selected':''}>One after another</option><option value="true" ${D.any===true?'selected':''}>In any order</option></select></label></div>${adding?`<label class="tick"><input type="checkbox" data-opt="replace" ${D.replace?'checked':''}> Replace my whole plan instead of adding to it</label>`:''}</details>
   </div><div id="readout" class="card pad" aria-live="polite">${readHtml()}</div>${adding?'':byHand()}</div>`;
 }
@@ -1559,7 +1747,10 @@ function readHtml(){
   const adding=W.things.job.length>0&&!D.replace,late=new Set(m.tasks.filter(t=>t.late).map(t=>t.goal)).size,when=t=>t.start===t.end?day(t.start):`${day(t.start)} to ${day(t.end)}`;
   const pick=r.table?`<details data-fold="cols" ${folds.cols!==false?'open':''}><summary>What each column is</summary><div class="cols">${book&&book.length>1?`<label>Sheet<select id="sheet">${book.map((s,i)=>`<option value="${i}" ${i===D.sheet?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>`:''}${r.columns.map(c=>`<label>${esc(c.name)}<select data-col="${c.i}">${Object.entries(PLAN_KINDS).map(([k,v])=>`<option value="${k}" ${k===c.role?'selected':''}>${v}</option>`).join('')}</select><span class="small soft">${esc(c.sample.slice(0,40))}</span></label>`).join('')}</div><label class="tick"><input type="checkbox" data-opt="heading" ${r.heading?'checked':''}> The first line holds the headings</label></details>`:'';
   const dates=r.either?`<label>Dates like 1/9 are<select data-opt="dates"><option value="mdy">Month first: 1/9 is Jan 9</option><option value="dmy" ${o.dates==='dmy'?'selected':''}>Day first: 1/9 is Sep 1</option></select></label>`:'';
-  return`<h3>${m.things?`I read ${pl(m.tasks.length,lw('step'))}${m.grouped?` in ${pl(groups.size,lw('job'))}`:''}`:'No tasks to plan yet'}</h3>${m.things?`${r.odd?`<p class="warn"><b>${esc(r.odd)}</b> You can still try it.</p>`:`<p class="${late?'bad':m.due?'good':'soft'}">${late?`${pl(late,m.grouped?lw('job'):lw('step'))} can’t make the date.`:m.due?'Every date can be met.':'There are no due dates yet, so nothing can be late. Add “by Jan 12” to a line, or go on.'}</p>`}<div class="qgo"><button class="b ${r.odd?'':'go '}mid" data-do="makeplan">${adding?'Add this to my plan':'Make this plan'}</button></div><details><summary>What it doesn’t know</summary><ul class="plainlist small soft"><li>Who is able to do a task. You decide that.</li><li>Hours. It counts whole days, so two tasks of one person never share a day.</li><li>More than one person on a task, except “everyone”.</li><li>Changes on another phone. Each copy stands alone.</li></ul></details>`:''}
+  // What the text says and the plan does not use. Then no green line.
+  const unused=[...(r.doubt||[]).map(x=>`Line ${x.line}: “${esc(x.text)}”`),...r.columns.filter(c=>!c.role&&c.name&&/date|deliver|arriv|material|off|due|start|finish|when|wait|need/i.test(c.name)).map(c=>`Column ${esc(c.name)}`)];
+  const calm=late&&!D.any&&!m.loose&&!r.odd?makePlan(r,{today:today(),week:W.week,begin,any:true,things:adding?active(W.things):undefined}):null,ease=calm&&calm.tasks.filter(t=>t.late).length<late;
+  return`<h3>${m.things?`I read ${pl(m.tasks.length,lw('step'))}${m.grouped?` in ${pl(groups.size,lw('job'))}`:''}`:'No tasks to plan yet'}</h3>${m.things?`${r.odd?`<p class="warn"><b>${esc(r.odd)}</b> You can still try it.</p>`:`<p class="${late?'bad':m.due?'good':'soft'}">${late?`${pl(late,m.grouped?lw('job'):lw('step'))} can’t make the date.`:m.due?unused.length?'<span class="warn">Every date I used can be met. Look at what I did not use.</span>':'Every date can be met.':'There are no due dates yet, so nothing can be late. Add “by Jan 12” to a line, or go on.'}</p>`}<div class="qgo"><button class="b ${r.odd?'':'go '}mid" data-do="makeplan">${adding?'Add this to my plan':'Make this plan'}</button></div>${ease?`<div class="look"><b>Do the numbers mean an order?</b><p>I plan numbered lines one after another. Side by side, ${calm.tasks.some(t=>t.late)?'fewer dates are missed':'every date can be met'}.</p><div><button class="b" data-any="true">Plan them side by side</button></div></div>`:''}${unused.length?`<div class="look"><b>I did not use this</b><ul>${unused.slice(0,6).map(x=>`<li>${x}</li>`).join('')}</ul></div>`:''}<details><summary>What it doesn’t know</summary><ul class="plainlist small soft"><li>Who is able to do a task. You decide that.</li><li>Hours. It counts whole days, so two tasks of one person never share a day.</li><li>Changes on another phone. Each copy stands alone.</li></ul></details>`:''}
   ${r.old?`<div class="look"><b>These dates are from ${new Date(r.old+'T00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',month:'short',year:'numeric'})}</b><p>${begin?'I moved the whole plan, with every task to do again.':'Tasks that are not done start from today.'}</p>${begin?`<label>First day<input type="date" data-opt="begin" value="${begin}"></label>`:''}<label class="tick"><input type="checkbox" data-opt="keepOld" ${D.keepOld?'checked':''}> Keep the old dates</label></div>`:''}
   ${m.tasks.length>1?`<div class="ord"><span class="small soft">Without a written “after”, tasks run</span>${seg('any',{true:'Side by side',false:'One after another'},String(D.any??m.loose))}</div>`:''}${pick}${dates}${notes.length?`<div class="look"><b>Worth a look</b><ul>${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></div>`:''}
   <div class="qlist">${[...groups].map(([g,l])=>{const row=(t,n)=>`<li><div><b>${esc(n)}</b><br><span class="small soft">${esc(t.who)}, ${when(t)}${t.due?`, due ${day(t.due)}`:''}</span></div>${t.late?'<span class="bad small">late</span>':t.ask?'<span class="warn small">who?</span>':''}</li>`;return l.length===1&&l[0].name.toLowerCase()===g.toLowerCase().replace(/ \(\d+\)$/,'')?`<ul class="list">${row(l[0],g)}</ul>`:`<h4>${esc(g)}</h4><ul class="list">${l.map(t=>row(t,t.name)).join('')}</ul>`}).join('')}</div>${m.tasks.length>80?`<p class="soft">And ${m.tasks.length-80} more.</p>`:''}`;
@@ -1590,12 +1781,12 @@ const packed=()=>({argus:1,week:W.week,words:W.words,names:W.names,things:W.thin
 function sane(v){
   try{
     const S=(x,n=200)=>typeof x==='string'?x.slice(0,n):'',D=x=>/^\d{4}-\d\d-\d\d$/.test(x)&&!isNaN(Date.parse(x))?x:null,N=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b?x:undefined,t=v.things,out=none();if(v.argus!==1||!Object.keys(out).every(k=>Array.isArray(t[k])))return null;
-    out.crew=t.crew.slice(0,600).map(x=>({id:S(x.id),name:S(x.name),standin:N(x.standin,0,1e9),many:x.many===true||undefined,off:Array.isArray(x.off)?x.off.slice(0,50).filter(o=>Array.isArray(o)&&D(o[0])&&D(o[1])&&o[0]<=o[1]).map(o=>[o[0],o[1]]):undefined}));out.supplier=t.supplier.slice(0,600).map(x=>({id:S(x.id),name:S(x.name),sells:S(x.sells),lead:N(x.lead,0,400),price:N(x.price,.01,100)}));
-    out.job=t.job.slice(0,600).map(x=>({id:S(x.id),name:S(x.name),promised:D(x.promised),fee:N(x.fee,0,1e9)||0,address:S(x.address),customer:S(x.customer),any:x.any===true||undefined}));
-    out.step=t.step.slice(0,1200).map(x=>({id:S(x.id),no:N(x.no,0,1e6),name:S(x.name),job:S(x.job),crew:S(x.crew),start:D(x.start),days:N(x.days,1,1000),after:Array.isArray(x.after)?x.after.map(y=>S(y)):undefined,done:x.done===true||undefined}));
+    out.crew=t.crew.slice(0,600).map(x=>({id:S(x.id),name:S(x.name),standin:N(x.standin,0,1e9),many:x.many===true||undefined,off:Array.isArray(x.off)?x.off.slice(0,400).filter(o=>Array.isArray(o)&&D(o[0])&&D(o[1])&&o[0]<=o[1]).map(o=>[o[0],o[1]]):undefined}));out.supplier=t.supplier.slice(0,600).map(x=>({id:S(x.id),name:S(x.name),sells:S(x.sells),lead:N(x.lead,0,400),price:N(x.price,.01,100)}));
+    out.job=t.job.slice(0,600).map(x=>({id:S(x.id),name:S(x.name),promised:D(x.promised),fee:N(x.fee,0,1e9)||0,address:S(x.address),customer:S(x.customer),any:x.any===true||undefined,free:x.free===true||undefined}));
+    out.step=t.step.slice(0,1200).map(x=>({id:S(x.id),no:N(x.no,0,1e6),name:S(x.name),job:S(x.job),crew:S(x.crew),start:D(x.start),days:N(x.days,1,1000),after:Array.isArray(x.after)?x.after.map(y=>S(y)):undefined,with:Array.isArray(x.with)?x.with.slice(0,20).map(y=>S(y)):undefined,on:x.on===true||undefined,done:x.done===true||undefined}));
     out.order=t.order.slice(0,1000).map(x=>({id:S(x.id),name:S(x.name),supplier:S(x.supplier),step:S(x.step),due:D(x.due),cost:N(x.cost,0,1e9),arrived:x.arrived===true||undefined}));
     const ids=k=>new Set(out[k].map(x=>x.id)),J=ids('job'),C=ids('crew'),P=ids('supplier'),A=ids('step'),every=Object.values(out).flat();if(every.some(x=>!x.id||!x.name)||new Set(every.map(x=>x.id)).size!==every.length)return null;
-    if(out.job.some(x=>!x.promised)||out.step.some(x=>!x.start||!x.days||x.days%1||!J.has(x.job)||!C.has(x.crew))||out.order.some(x=>!x.due||!P.has(x.supplier)||!A.has(x.step)))return null;for(const s of out.step)if(s.after)s.after=s.after.filter(w=>A.has(w)&&w!==s.id);
+    if(out.job.some(x=>!x.promised)||out.step.some(x=>!x.start||!x.days||x.days%1||!J.has(x.job)||!C.has(x.crew))||out.order.some(x=>!x.due||!P.has(x.supplier)||!A.has(x.step)))return null;for(const s of out.step)if(s.after)s.after=s.after.filter(w=>A.has(w)&&w!==s.id);for(const s of out.step)if(s.with)s.with=s.with.filter(c=>C.has(c)&&c!==s.crew);
     if(out.job.some(j=>!out.step.some(s=>s.job===j.id))||out.step.length&&!createMap({today:localDay(),week:v.week===5?5:7,things:out}).play())return null;
     return{week:v.week===5?5:7,words:SETS[v.words]?v.words:'any',names:Object.fromEntries(Object.keys(KIND).map(k=>[k,S(v.names?.[k],24)])),things:clone(out),ok:Object.fromEntries(Object.entries(v.ok||{}).slice(0,500).filter(([,x])=>x==='yes'))};
   }catch{return null}
@@ -1615,7 +1806,7 @@ async function readLink(){
 // All-day events for a calendar app: the tasks still to do, what has to arrive, and the dates promised.
 function ics(){
   const D=M.data.things,E=s=>String(s).replace(/([\\;,])/g,'\\$1').replace(/\n/g,'\\n'),c=s=>s.replace(/-/g,''),next=s=>new Date(Date.parse(s)+864e5).toISOString().slice(0,10),now=new Date().toISOString().replace(/[-:]|\.\d+/g,''),l=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//'+NAME+'//EN'],ev=(id,a,b,t)=>l.push('BEGIN:VEVENT','UID:'+encodeURIComponent(id)+'@argus','DTSTAMP:'+now,'DTSTART;VALUE=DATE:'+c(a),'DTEND;VALUE=DATE:'+c(next(b)),'SUMMARY:'+E(t),'END:VEVENT');
-  for(const s of D.step)ev(s.id,s.start,iso(M.planned[s.id]+s.days-1),`${stepName(s.id)} (${T[s.crew].name})`);for(const o of D.order)ev('order '+o.id,o.due,o.due,`Arrives: ${o.name}`);for(const j of D.job)ev('due '+j.id,j.promised,j.promised,`Due: ${j.name}`);l.push('END:VCALENDAR');
+  for(const s of D.step)ev(s.id,s.start,iso(M.planEnd[s.id]-1),`${stepName(s.id)} (${T[s.crew].name})`);for(const o of D.order)ev('order '+o.id,o.due,o.due,`Arrives: ${o.name}`);for(const j of D.job)if(!j.free)ev('due '+j.id,j.promised,j.promised,`Due: ${j.name}`);l.push('END:VCALENDAR');
   // Lines longer than 75 bytes are folded.
   const enc=new TextEncoder();return l.map(x=>{let o='',n=0;for(const ch of x){const k=enc.encode(ch).length;if(n+k>73){o+='\r\n ';n=1}o+=ch;n+=k}return o}).join('\r\n')+'\r\n';
 }
@@ -1630,34 +1821,40 @@ function prep(){
   // An order that has not come holds its step, even if the plan says the step has begun.
   const wait=new Set((W.ev?.orders||[]).map(o=>th.order.find(x=>x.id===o)?.step).filter(s=>M0.locked[s]));
   // The same goes for what comes after it, and after a task that should be finished and is not: the same goal, the same person, or a task that waits for it.
-  const seeds=[...wait];if(W.ev?.step&&M0.planned[W.ev.step]+th.step.find(s=>s.id===W.ev.step).days<=M0.now)seeds.push(W.ev.step);
+  const seeds=[...wait];if(W.ev?.step&&M0.planEnd[W.ev.step]<=M0.now)seeds.push(W.ev.step);
   const many=new Set(th.crew.filter(c=>c.many).map(c=>c.id)),loose=new Set(th.job.filter(j=>j.any).map(j=>j.id));
-  for(const id of seeds){const a=th.step.find(s=>s.id===id);for(const s of th.step)if(M0.locked[s.id]&&!wait.has(s.id)&&s.id!==id&&(s.after?.includes(id)||M0.planned[s.id]>=M0.planned[id]+a.days&&(s.job===a.job&&!loose.has(s.job)||s.crew===a.crew&&!many.has(s.crew)))){wait.add(s.id);seeds.push(s.id)}}
+  for(const id of seeds){const a=th.step.find(s=>s.id===id);for(const s of th.step)if(M0.locked[s.id]&&!wait.has(s.id)&&s.id!==id&&(s.after?.includes(id)||M0.planned[s.id]>=M0.planEnd[id]&&(s.job===a.job&&!loose.has(s.job)||s.crew===a.crew&&!many.has(s.crew)))){wait.add(s.id);seeds.push(s.id)}}
   M=wait.size?createMap({today:today(),week:W.week,things:{...th,step:th.step.map(s=>wait.has(s.id)?{...s,held:true}:s)}}):M0;
   T=Object.fromEntries(Object.values(W.things).flat().map(x=>[x.id,x]));
   R=M.play(W.ev||{},W.fixes);if(!R){W.fixes=[];R=M.play(W.ev||{})}
   if(sel&&!T[sel])sel='';
   chain=new Set();if(W.ev&&T[sel]&&kindOfId(sel)==='job')for(const c of whyOf(sel))chain.add(c.step);
 }
-const moved=s=>R.end[s]>M.planned[s]+T[s].days;
-const lastMoved=j=>{const l=M.stepsOf[j]||[],m=l.filter(moved);return R.jobs[j].slip>0?l[l.length-1]:m[m.length-1]};
+const moved=s=>R.end[s]>M.planEnd[s];
+// The step that decides when a goal is ready: the one that ends last.
+const lastMoved=j=>{const m=(M.stepsOf[j]||[]).filter(moved);return m.sort((a,b)=>R.end[a]-R.end[b]).at(-1)};
+// Goals this problem makes late, or later than they already were.
+const newly=r=>M.data.things.job.filter(j=>r.jobs[j.id].late>(base.jobs[j.id]?.late||0));
 const whyOf=j=>{const s=lastMoved(j);return s?M.why(R,s):[]};
 const evDays=()=>pl(W.ev.days,unit());
 function evText(e=W.ev){
   if(e.crew)return`${isAre(T[e.crew].name)} ${word.away} for ${pl(e.days,unit())}${e.from&&e.from>today()?` from ${day(e.from)}`:''}`;
-  if(e.step)return M0.planned[e.step]+T[e.step].days<=M0.now?`${stepName(e.step)} still needs ${pl(e.days,unit())}`:`${stepName(e.step)} takes ${pl(e.days,unit())} longer`;
+  if(e.step)return M0.planEnd[e.step]<=M0.now?`${stepName(e.step)} still needs ${pl(e.days,unit())}`:`${stepName(e.step)} takes ${pl(e.days,unit())} longer`;
   return e.orders.length>1?`All ${pl(e.orders.length,'open '+lw('order'))} from ${T[T[e.orders[0]].supplier].name} are ${pl(e.days,unit())} late`:`${orderName(T[e.orders[0]])} is ${pl(e.days,unit())} late`;
 }
 // The person who made the plan is called Me in it.
+const fixedMoved=j=>M.stepsOf[j].map(s=>T[s]).find(s=>s.on&&R.start[s.id]>M.planned[s.id]);
 const isAre=n=>n==='Me'?'You are':`${n} is`;
 const gone=()=>W.ev?.from?Math.max(M.now,M.toDay(W.ev.from)):M.now;
+// The last day of the time away that ends just before a day.
+const awayTill=(id,at)=>at-1;
 function because(c){
   const me=stepName(c.step),x=W.fixes.find(f=>f.order===c.cause);
   if(c.kind==='order')return`${me}: waits for ${orderName(T[c.cause])} from ${T[x?x.supplier:T[c.cause].supplier].name}. It lands ${d(R.lands[c.cause])}, not ${d(M.due[c.cause])}.`;
   if(c.kind==='step')return`${me}: waits for ${T[c.cause].name} before it, done ${d(R.end[c.cause]-1)}.`;
   if(c.kind==='wait')return`${me}: waits for ${stepName(c.cause)}, done ${d(R.end[c.cause]-1)}.`;
   if(c.kind==='crew')return`${me}: ${isAre(T[R.given[c.step]||T[c.step].crew].name)} busy with ${stepName(c.cause)} until ${d(R.end[c.cause]-1)}.`;
-  if(c.kind==='out')return M.locked[c.step]||R.start[c.step]<gone()?`${me}: is under way when ${isAre(T[c.cause].name)} ${word.away}. It ends ${d(R.end[c.step]-1)}.`:`${me}: ${isAre(T[c.cause].name)} ${word.away} until ${d(gone()+W.ev.days-1)}.`;
+  if(c.kind==='out')return M.locked[c.step]||R.start[c.step]<gone()?`${me}: is under way when ${isAre(T[c.cause].name)} ${word.away}. It ends ${d(R.end[c.step]-1)}.`:`${me}: ${isAre(T[c.cause].name)} ${word.away} until ${d(awayTill(c.cause,R.start[c.step]))}.`;
   if(c.kind==='slow')return`${me}: takes ${evDays()} longer and ends ${d(R.end[c.step]-1)}.`;
   return`${me}: starts as planned.`;
 }
@@ -1692,7 +1889,8 @@ function say(){
   if(!e&&overdue().length+missing().length){const n=overdue().length,m=missing().length;return[[n&&pl(n,lw('step')),m&&pl(m,lw('order'))].filter(Boolean).join(' and ')+' to check',`${n+m===1?'It':'They'} should be ${m?n?'finished':'here':'done'} by now. Say if ${n+m===1?'it is':'they are'}, and the plan stays true.`,'warn']}
   if(!e)return[b.late?`${pl(b.late,J)} already planned late`:n===1?`Your ${J} is on time`:'Everything is on time',`${pl(n,J)}, ${pl(active(W.things).order.length,lw('order'))} on the way.${W.things.step.some(s=>s.done)?` ${W.things.step.filter(s=>s.done).length} of ${pl(W.things.step.length,lw('step'))} done.`:''}`,b.late?'bad':'good'];
   if(W.fixes.length){const o=M.play(e,[]).total,save=o.fees-t.fees-R.cost;return[t.late?t.late===o.late?`Still ${pl(t.late,J)} late`:`${pl(t.late,J)} late, not ${o.late}`:`Every ${J} is on time again`,`${pl(W.fixes.length,'change')}. ${t.late&&o.lateDays>t.lateDays?`${pl(o.lateDays-t.lateDays,'late day')} fewer. `:''}${R.cost>0?`Costs ${usd(R.cost)}`:R.cost<0?`Saves ${usd(-R.cost)}`:'Costs nothing'}${save>0&&o.fees>t.fees?`, and you end up ${usd(save)} better off`:''}.`,t.late?'warn':'good']}
-  return[t.late?`${pl(t.late,J)} will be late`:t.moved?(t.moved===1?`1 ${J} moves, but stays on time`:`${t.moved} ${plu(J)} move, but stay on time`):'Nothing moves. You have time.',`${plain(evText())}.${t.fees?` That is ${usd(t.fees)} in ${word.costs}.`:''}${run?.done&&t.late?takers()?' Swaps don’t help, but someone could take over a task.':` None of the moves I know helps. Save it, then change who does ${an(lw('step'))} or move the date.`:''}`,t.late?'bad':'good'];
+  const fresh=newly(R).length,old=t.late-fresh;
+  return[fresh?`${pl(fresh,J)} will be late`:t.moved?(t.moved===1?`1 ${J} moves, but stays on time`:`${t.moved} ${plu(J)} move, but stay on time`):'Nothing moves. You have time.',`${plain(evText())}.${old&&!run?.done?` ${pl(old,J)} ${old===1?'was':'were'} late already.`:''}${t.fees?` That is ${usd(t.fees)} in ${word.costs}.`:''}${run?.done&&t.late?takers()?' Swaps don’t help, but someone could take over a task.':` None of the moves I know helps. Save it, then change who does ${an(lw('step'))} or move the date.`:''}`,fresh?'bad':'good'];
 }
 function banner(){const[h,p,c]=say();return`<div id="banner"><i class="dot ${c}"></i><div class="grow"><h1>${esc(h)}</h1><p class="soft">${esc(p)}</p></div>${acts()}</div>`}
 // One main button at a time. The rest is quiet.
@@ -1702,8 +1900,8 @@ function acts(panel){
   const go=(d,t)=>`<button class="b go" ${d}>${t}</button>`,b=(d,t)=>`<button class="b" ${d}>${t}</button>`;let l=[];
   if(run&&!run.done)l=[b('data-do="skip"','Skip to the answer')];
   else if(!W.ev&&done)l=[go('data-open="what"','Show me what to do'),b('data-do="finished"','Done')];
-  else if(!W.ev&&overdue().length+missing().length)l=[go('data-open="what"','Check them'),b('data-do="wrong"','Something went wrong?')];
-  else if(!W.ev)l=[go('data-do="wrong"','Something went wrong?'),dueNow().length?b('data-open="what"',`${pl(dueNow().length,lw('order'))} to check`):b('data-open="what"','Today')];
+  else if(!W.ev&&overdue().length+missing().length)l=[go('data-open="what"','Check them'),b('data-do="wrong"','What happened?')];
+  else if(!W.ev)l=[go('data-do="wrong"','What happened?'),dueNow().length?b('data-open="what"',`${pl(dueNow().length,lw('order'))} to check`):b('data-open="what"','Today')];
   else{const ready=W.fixes.length||run?.done||R.total.lateDays<=base.total.lateDays;if(!panel&&takers())return`<div class="acts">${go('data-open="what"','See who could help')+b('data-do="commit"',W.fixes.length?'Save this plan':'Save it as it is')+b('data-do="drop"','Close')}</div>`;l=[ready?go('data-do="commit"',W.fixes.length?'Save this plan':'Save it as it is'):go('data-do="plan"','Find a way to catch up'),W.today||ready?'':b('data-do="commit"','Just save it'),panel?'':b('data-open="what"',W.fixes.length?'See the plan':'Details'),b('data-do="drop"','Close')]}
   return`<div class="acts">${l.join('')}</div>`;
 }
@@ -1714,13 +1912,13 @@ function vBoard(){
   const WK=W.week===7?7:5;let head='';for(let n=lo;n<hi;n++){const t=iso(n);head+=`<i style="left:${X(n)}">${+t.slice(8)}</i>`;if(((n%WK)+WK)%WK===0)head+=`<em style="left:${X(n)}">${fmt(t,{month:'short'})}</em>`}
   const now=`<div class="now" style="left:${X(M.now)}"></div>`;
   const blk=s=>{if(R.end[s.id]<=lo)return'';const mv=moved(s.id),l=R.jobs[s.job].late&&R.jobs[s.job].slip>0,t=by==='job'?s.name:T[s.job].name;
-    return(mv&&M.planned[s.id]+s.days>lo?`<div class="ghost" style="${span(M.planned[s.id],M.planned[s.id]+s.days)}"></div>`:'')+`<button class="blk ${mv?(l?'late':'mv'):''} ${R.end[s.id]<=M.now&&W.today?'done':''} ${sel===s.id?'on':''} ${chain.has(s.id)?'chain':''}" data-sel="${esc(s.id)}" style="${span(R.start[s.id],R.end[s.id])}" title="${esc(`${s.name}, ${T[s.job].name}. ${T[s.crew].name}. ${d(R.start[s.id])} to ${d(R.end[s.id]-1)}`)}">${esc(t)}</button>`};
+    return(mv&&M.planEnd[s.id]>lo?`<div class="ghost" style="${span(M.planned[s.id],M.planEnd[s.id])}"></div>`:'')+`<button class="blk ${mv?(l?'late':'mv'):''} ${R.end[s.id]<=M.now&&W.today?'done':''} ${sel===s.id?'on':''} ${chain.has(s.id)?'chain':''}" data-sel="${esc(s.id)}" style="${span(R.start[s.id],R.end[s.id])}" title="${esc(`${s.name}, ${T[s.job].name}. ${T[s.crew].name}. ${d(R.start[s.id])} to ${d(R.end[s.id]-1)}`)}">${esc(t)}</button>`};
   const at={};for(const o of D.order){const n=R.lands[o.id];if(n>=lo)(at[n]??=[]).push(o)}
   const high=Math.max(1,...Object.values(at).map(l=>l.length));
   const drops=Object.entries(at).map(([n,l])=>l.map((o,i)=>`<button class="drop ${W.ev?.orders?.includes(o.id)||W.fixes.some(f=>f.order===o.id)?'mv':''} ${sel===o.id?'on':''}" data-sel="${esc(o.id)}" style="left:calc(var(--dw)*${n-lo} + 2px);top:${4+i*23}px" title="${esc(orderName(o)+' from '+T[o.supplier].name+', '+d(+n))}">${esc(T[o.supplier].name.split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase())}</button>`).join('')).join('');
   const rows=(by==='job'?D.job:D.crew.filter(c=>M.lineUp[c.id])).map(x=>{const l=by==='job'?M.stepsOf[x.id]:M.lineUp[x.id],r=by==='job'&&R.jobs[x.id];
-    const note=r?(r.late?`<span class="bad">${pl(r.late,'day')} late</span>`:`<span>${r.promised-r.finish?pl(r.promised-r.finish,'day')+' spare':'just in time'}</span>`):W.ev?.crew===x.id?`<span class="bad">${word.away} ${pl(W.ev.days,'day')}</span>`:`<span>${pl(l.filter(s=>R.end[s]>M.now).length,lw('step'))} to go</span>`;
-    return`<div class="line"><button data-sel="${esc(x.id)}" aria-pressed="${sel===x.id}">${esc(x.name)}${note}</button><div class="lane" style="width:calc(var(--dw)*${w})">${now}${l.map(s=>blk(T[s])).join('')}${r&&r.promised>=lo?`<div class="flag" title="Promised ${d(r.promised)}" style="left:${X(r.promised+1)}"></div>`:''}</div></div>`}).join('');
+    const note=r?(r.late?`<span class="bad">${pl(r.late,'day')} late</span>`:r.free?'<span>no due date</span>':`<span>${r.promised-r.finish?pl(r.promised-r.finish,'day')+' spare':'just in time'}</span>`):W.ev?.crew===x.id?`<span class="bad">${word.away} ${pl(W.ev.days,'day')}</span>`:`<span>${pl(l.filter(s=>R.end[s]>M.now).length,lw('step'))} to go</span>`;
+    return`<div class="line"><button data-sel="${esc(x.id)}" aria-pressed="${sel===x.id}">${esc(x.name)}${note}</button><div class="lane" style="width:calc(var(--dw)*${w})">${now}${l.map(s=>blk(T[s])).join('')}${r&&!r.free&&r.promised>=lo?`<div class="flag" title="Promised ${d(r.promised)}" style="left:${X(r.promised+1)}"></div>`:''}</div></div>`}).join('');
   return banner()+`<div class="row"><div class="row grow">${seg('by',{job:'By '+lw('job'),crew:'By '+lw('crew')},by)}${seg('zoom',{18:'Month',30:'Weeks',56:'Days'},zoom)}</div><button class="b" data-new="job">Add ${lw('job')}</button><button class="b" data-new="order">Add ${lw('order')}</button></div>
   <div id="board" class="card" style="--dw:${zoom}px;--wk:${WK};--lab:${lab}px"><div class="grid"><div class="line head"><b></b><div class="lane" style="width:calc(var(--dw)*${w})">${zoom<24?head.replace(/<i.*?<\/i>/g,''):head}</div></div>${D.order.length?`<div class="line"><b>${plu(word.order)}<br><span class="soft small" style="font-weight:400">by ${lw('supplier')}</span></b><div class="lane" style="width:calc(var(--dw)*${w});min-height:${high*23+6}px">${now}${drops}</div></div>`:''}${rows}</div></div>
   <p class="key"><span><i style="background:var(--step)"></i>On plan</span><span><i style="background:var(--warn)"></i>Moved, still on time</span><span><i style="background:var(--bad)"></i>Moved, misses its date</span><span><i style="border:1px dashed var(--soft)"></i>Where it was</span>${by==='job'?'<span>Flag: promised date</span>':''}</p>`;
@@ -1766,7 +1964,7 @@ function lines(){
   box.querySelector('svg').innerHTML=[...E].sort((a,c)=>rank[a[1]]-rank[c[1]]).map(([k,c])=>{const[p,q]=JSON.parse(k);if(!at[p]||!at[q])return'';if(Math.abs(at[p].l-at[q].l)<4){const x=at[p].l,m=x-26;return`<path class="${c}" d="M${x} ${at[p].y}C${m} ${at[p].y} ${m} ${at[q].y} ${x} ${at[q].y}"/>`}const x=at[p].r,z=at[q].l,m=(x+z)/2;return`<path class="${c}" d="M${x} ${at[p].y}C${m} ${at[p].y} ${m} ${at[q].y} ${z} ${at[q].y}"/>`}).join('');
 }
 const COLS={
-  job:()=>[[word.job,word.who,'Finishes','Promised','Spare','Cost per late day'],j=>{const r=R.jobs[j.id];if(!r)return[j.name,j.customer,'Done',day(j.promised),'',''];return[j.name,j.customer,d(r.finish),day(j.promised),r.late?`!${pl(r.late,'day')} late`:pl(r.promised-r.finish,'day'),j.fee?usd(j.fee):'']}],
+  job:()=>[[word.job,word.who,'Finishes','Promised','Spare','Cost per late day'],j=>{const r=R.jobs[j.id];if(!r)return[j.name,j.customer,'Done',day(j.promised),'',''];return[j.name,j.customer,d(r.finish),j.free?'no due date':day(j.promised),j.free?'':r.late?`!${pl(r.late,'day')} late`:pl(r.promised-r.finish,'day'),j.fee?usd(j.fee):'']}],
   step:()=>[[word.step,word.job,word.crew,'Starts','Ends','Days','Waits for'],s=>s.done?[s.name,T[s.job].name,T[s.crew].name,'Done','','','']:[s.name,T[s.job].name,T[s.crew].name,d(R.start[s.id]),d(R.end[s.id]-1),R.end[s.id]-R.start[s.id],(s.after||[]).filter(w=>T[w]).map(stepName).join('; ')]],
   order:()=>[[word.order,'What it is',word.supplier,'Needed for','Due','Cost','Status'],o=>[o.id,o.name.startsWith('Order ')?'':o.name,T[o.supplier].name,T[o.step]?stepName(o.step):'',o.arrived||T[o.step]?.done?day(o.due):d(R.lands[o.id]),Number.isFinite(o.cost)?usd(o.cost):'',o.arrived?'Arrived':W.ev?.orders?.includes(o.id)?'!Late in this problem':o.due<today()?'!Overdue':o.due===today()?'Due today':'On the way']],
   supplier:()=>[[word.supplier,'Sells','Lead time','Price against usual',plu(word.order)+' on the way'],s=>[s.name,s.sells,Number.isFinite(s.lead)?pl(s.lead,unit()):'',Number.isFinite(s.price)?s.price+'x':'',(M.ships[s.id]||[]).length]],
@@ -1813,10 +2011,38 @@ function drawSide(){
 }
 // Telling it what went wrong: what kind, which one, how long.
 let bad={k:'',id:'',days:5,from:''};
+// One sentence about what happened. It says back what it understood, and nothing changes before a tap.
+let said={text:'',path:[],rest:''},sayT;
+const sayHint=()=>{const D=M.data.things,c=D.crew.find(c=>!['Me','Nobody yet','Everyone','Waiting'].includes(c.name)&&M.lineUp[c.id]),o=D.order.find(o=>!M.locked[o.step]);return`${c&&all.cur!=='factory'?`${c.name} is ${all.cur==='mine'?'sick':'away'} until Thursday`:`${D.step.find(s=>base.end[s.id]>M.now)?.name||'The first task'} takes 2 days longer`}${o?`, or: the ${o.name.toLowerCase()} comes a week late`:''}`};
+const sayRead=()=>{let a=readSay(said.text,{things:active(W.things),today:today(),week:W.week,dates:/^en-US|^en$/.test(navigator.language||'en-US')?'mdy':'dmy',end:id=>iso(M0.planEnd[id]-1)});const rest=a.rest;for(const i of said.path)a=a.options?.[i]?.[1]||a;return{...a,rest}};
+function sayHtml(){
+  if(!said.text.trim())return'';const a=sayRead(),more=a.rest?`<p class="small soft">One thing at a time. Next you can say: “${esc(a.rest)}”</p>`:'',go=(t,x='')=>`<button type="button" class="b go mid" data-do="sayok">${t}</button>${x}`,line=t=>`<p class="heard"><span class="small soft">I understood</span><b>${esc(cap(t))}.</b></p>`;
+  if(a.ask)return`<p><b>${esc(a.ask)}</b></p><div class="opts">${a.options.map(([l],i)=>`<button type="button" class="b" data-pick="${i}">${esc(l)}</button>`).join('')}</div>${more}`;
+  if(a.no!==undefined)return a.no?`<p class="warn">${esc(a.no)}</p><p class="small soft">Say it with the name of a person, a ${lw('step')} or a ${lw('order')} in your plan. Nothing has changed.</p>`:'';
+  if(a.link)return`<p>${esc(a.note)}</p><button type="button" class="b go mid" data-do="sayok">Open it</button>`;
+  if(a.event){const m=M0.play(a.event),t=m&&newly(m).length,n=m&&M0.data.things.step.filter(s=>m.end[s.id]>M0.planEnd[s.id]).length,e=a.event,x=e.crew?`. ${T[e.crew].name==='Me'?'You are':T[e.crew].name+' is'} back ${d(M0.toDay(e.from&&e.from>today()?e.from:today())+e.days)}`:'';return line(evText(e)+x)+`<p class="${t?'bad':'soft'}">${n?`${pl(n,lw('step'))} ${n===1?'moves':'move'}${t?`, and ${pl(t,lw('job'))} will be late`:'. Nothing is late'}.`:'Nothing moves.'}</p>`+go('Show me what happens')+more}
+  if(a.done)return line(`${stepName(a.done)} is done`)+go('Tick it off')+more;
+  if(a.got)return line(`${orderName(T[a.got[0]])} is here`)+go('Tick it off')+more;
+  if(a.ordered)return line(`${orderName(T[a.ordered[0][0]])} comes ${day(a.ordered[1])}, earlier than ${day(T[a.ordered[0][0]].due)}`)+go('Save the new day')+more;
+  if(a.promised)return line(a.day?`${stepName(a.day)} is now on ${day(a.promised[1])}`:`${T[a.promised[0]].name} has to be ready by ${day(a.promised[1])}`)+go('Change it')+more;
+  if(a.give)return line(`${T[a.give[1]].name==='Me'?'You do':T[a.give[1]].name+' does'} ${stepName(a.give[0])}, not ${T[T[a.give[0]].crew].name==='Me'?'you':T[T[a.give[0]].crew].name}`)+go('Change it')+more;
+  return'';
+}
+// Puts it into the plan. A delay is only shown first. Everything else is saved, and Undo takes it back.
+function sayDo(){
+  const a=sayRead(),th=clone(W.things),keep=a.rest||'';$('dlg').close();said={text:keep,path:[],rest:''};
+  const save=(t,x,msg)=>{const f=repair(x);change(t,f||x);W.ev=null;W.fixes=[];done=null;draw();toast(msg,true)};
+  if(a.event)return attempt(a.event);if(a.link){sel=a.link;tab='item';open=true;return draw()}
+  if(a.done){const n=stepName(a.done);th.step.find(s=>s.id===a.done).done=true;return save(`${n}: done`,th,`${T[a.done].name}: done.`)}
+  if(a.got){for(const o of th.order)if(a.got.includes(o.id))o.arrived=true;return save(`${T[a.got[0]].name} arrived`,th,`${T[a.got[0]].name} is ticked off.`)}
+  if(a.ordered){for(const o of th.order)if(a.ordered[0].includes(o.id))o.due=a.ordered[1];return save(`${T[a.ordered[0][0]].name} comes ${day(a.ordered[1])}`,th,'Saved.')}
+  if(a.promised){const[j,v]=a.promised,x=th.job.find(o=>o.id===j);if(a.day)th.step.find(s=>s.id===a.day).start=v;if(!a.day||v>x.promised||x.promised===T[a.day].start)x.promised=v;delete x.free;return save(`${T[a.day||j].name} is now ${a.day?'on':'due'} ${day(v)}`,th,'Saved.')}
+  if(a.give){const[s,c]=a.give,x=th.step.find(o=>o.id===s);x.crew=c;if(x.with)x.with=x.with.filter(y=>y!==c);return save(`${T[c].name} takes over ${stepName(s)}`,th,'Saved.')}
+}
 function wrong(){
   const D=M.data.things,L={order:()=>D.order.filter(o=>!M.locked[o.step]).sort((a,b)=>a.due<b.due?-1:1).map(o=>[o.id,`${plain(orderName(o))}, from ${T[o.supplier].name}, due ${day(o.due)}`]),crew:()=>D.crew.filter(c=>(M.lineUp[c.id]||[]).some(s=>base.end[s]>M.now)).map(c=>[c.id,c.name]),step:()=>D.step.filter(s=>!W.today||base.end[s.id]>M.now).sort((a,b)=>M.planned[a.id]-M.planned[b.id]).map(s=>[s.id,`${s.name}, for ${T[s.job].name}`])},A=[['order',`${cap(an(lw('order')))} is late`],['crew',`${cap(an(lw('crew')))} is ${word.away}`],['step',`${cap(an(lw('step')))} takes longer`]],l=bad.k?L[bad.k]():[];
   if(!l.some(x=>x[0]===bad.id))bad.id=l[0]?.[0]||'';
-  $('dlg').innerHTML=`<form method="dialog" class="ask"><h2>What went wrong?</h2><div class="asks">${A.map(([k,t])=>`<button type="button" data-ask="${k}" aria-pressed="${bad.k===k}">${icon(k)}${t}</button>`).join('')}</div>${bad.k?l.length?`<label>Which one?<select id="askwhat">${l.map(([id,n])=>`<option value="${esc(id)}" ${id===bad.id?'selected':''}>${esc(n)}</option>`).join('')}</select></label><div><p class="lab" id="hl">How many ${plu(unit())}?</p><div class="days" role="group" aria-labelledby="hl">${[1,2,3,5,10,15].map(n=>`<button type="button" data-days="${n}" aria-pressed="${bad.days===n}">${n}</button>`).join('')}</div></div>${bad.k==='crew'?`<label>From<input type="date" id="askfrom" min="${today()}" value="${bad.from||today()}"></label>`:''}`:'<p class="soft">Nothing here to choose from.</p>':''}<div class="row"><button type="button" class="b go grow mid" data-do="ask" ${bad.id&&bad.k?'':'disabled'}>Show me what happens</button><button class="b">Cancel</button></div></form>`;
+  $('dlg').innerHTML=`<form method="dialog" class="ask"><h2>What happened?</h2><label class="sayl">Say it in one sentence<textarea id="sayit" rows="2" maxlength="300" placeholder="${esc(sayHint())}">${esc(said.text)}</textarea></label><div id="sayout" aria-live="polite">${sayHtml()}</div><details class="byform" ${bad.k?'open':''}><summary>Or pick it from a list</summary><div class="asks">${A.map(([k,t])=>`<button type="button" data-ask="${k}" aria-pressed="${bad.k===k}">${icon(k)}${t}</button>`).join('')}</div>${bad.k?l.length?`<label>Which one?<select id="askwhat">${l.map(([id,n])=>`<option value="${esc(id)}" ${id===bad.id?'selected':''}>${esc(n)}</option>`).join('')}</select></label><div><p class="lab" id="hl">How many ${plu(unit())}?</p><div class="days" role="group" aria-labelledby="hl">${[1,2,3,5,10,15].map(n=>`<button type="button" data-days="${n}" aria-pressed="${bad.days===n}">${n}</button>`).join('')}</div></div>${bad.k==='crew'?`<label>From<input type="date" id="askfrom" min="${today()}" value="${bad.from||today()}"></label>`:''}`:'<p class="soft">Nothing here to choose from.</p>':''}${bad.k?`<button type="button" class="b go mid" data-do="ask" ${bad.id?'':'disabled'}>Show me what happens</button>`:''}</details><div class="row"><button class="b">Cancel</button></div></form>`;
   if(!$('dlg').open)$('dlg').showModal();
 }
 // The overview. It opens by itself the first time, and from the question mark after that.
@@ -1829,7 +2055,7 @@ const LEGS=[
   ['This is a wedding, four weeks before the day','Shops send things. People do the tasks. Every part must be ready in time. A line means one waits for the other.','Next'],
   ['The fabric comes 5 days late','It is only fabric. Watch where the delay goes: the seamstress first, then Mom, then everything they still have to do.','Find a way out'],
   ['Now it looks for a way to catch up','It tries moves on the real plan: do things in another order, buy from another shop, hire help.','Next'],
-  ['That is all there is to it','Drag the map to turn it. Tap anything to see what it is. When something breaks, press “Something went wrong?”. Your own plan starts with a plain list.','Make my own plan']];
+  ['That is all there is to it','Drag the map to turn it. Tap anything to see what it is. When something breaks, press “What happened?”. Your own plan starts with a plain list.','Make my own plan']];
 function leg(n){
   if(tour===null){tourBack={cur:all.cur,view};all.spaces.tour=fresh('wedding');all.cur='tour';view='map';flat=false;sel='';done=null}
   if(n===3&&run&&!run.done)W.fixes=run.fixes;
@@ -1844,9 +2070,9 @@ function drawTour(){const t=$('tour');t.hidden=tour===null;if(tour===null)return
 // Deliveries that should have come before today, though nobody ticked them off.
 const missing=()=>W.today?[]:dueNow().filter(o=>o.due<today());
 function sToday(){
-  const due=dueNow(),over=overdue(),now=M.data.things.step.filter(s=>M.planned[s.id]<=M.now&&M.planned[s.id]+s.days>M.now).sort((a,b)=>M.planned[a.id]-M.planned[b.id]),next=M.data.things.step.filter(s=>M.planned[s.id]>M.now&&M.planned[s.id]<M.now+4).sort((a,b)=>M.planned[a.id]-M.planned[b.id]);
-  return`${over.length?`<section><h2>Are these done?</h2><ul class="list">${over.map(s=>`<li><div><button class="lnk" data-sel="${esc(s.id)}">${esc(stepName(s.id))}</button><br><span class="small soft">${esc(T[s.crew].name)}, planned to end ${d(M.planned[s.id]+s.days-1)}</span></div><button class="b tiny" data-done="${esc(s.id)}">Done</button><button class="b tiny" data-try="${esc(JSON.stringify({step:s.id,days:1}))}">Not yet</button></li>`).join('')}</ul>${over.length>2?`<div><button class="b" data-do="alldone">All of these are done</button></div>`:''}</section>`:''}${due.length?`<section><h2>Did these arrive?</h2><ul class="list">${due.map(o=>`<li><div><button class="lnk" data-sel="${esc(o.id)}">${esc(orderName(o))}</button><br><span class="small soft">${esc(T[o.supplier].name)}, due ${day(o.due)}</span></div><button class="b tiny" data-got="${esc(o.id)}">Arrived</button><button class="b tiny" data-try="${esc(JSON.stringify({orders:[o.id],days:3}))}">Not yet</button></li>`).join('')}</ul></section>`:''}
-  <section><h2>Today</h2><ul class="list">${now.map(s=>`<li><div><button class="lnk" data-sel="${esc(s.id)}">${esc(stepName(s.id))}</button><br><span class="small soft">${esc(T[s.crew].name)}, until ${d(M.planned[s.id]+s.days-1)}</span></div><button class="b tiny" data-done="${esc(s.id)}">Done</button></li>`).join('')||'<li class="soft">Nothing is planned for today.</li>'}</ul></section>
+  const due=dueNow(),over=overdue(),now=M.data.things.step.filter(s=>M.planned[s.id]<=M.now&&M.planEnd[s.id]>M.now).sort((a,b)=>M.planned[a.id]-M.planned[b.id]),next=M.data.things.step.filter(s=>M.planned[s.id]>M.now&&M.planned[s.id]<M.now+4).sort((a,b)=>M.planned[a.id]-M.planned[b.id]);
+  return`${over.length?`<section><h2>Are these done?</h2><ul class="list">${over.map(s=>`<li><div><button class="lnk" data-sel="${esc(s.id)}">${esc(stepName(s.id))}</button><br><span class="small soft">${esc(T[s.crew].name)}, planned to end ${d(M.planEnd[s.id]-1)}</span></div><button class="b tiny" data-done="${esc(s.id)}">Done</button><button class="b tiny" data-try="${esc(JSON.stringify({step:s.id,days:1}))}">Not yet</button></li>`).join('')}</ul>${over.length>2?`<div><button class="b" data-do="alldone">All of these are done</button></div>`:''}</section>`:''}${due.length?`<section><h2>Did these arrive?</h2><ul class="list">${due.map(o=>`<li><div><button class="lnk" data-sel="${esc(o.id)}">${esc(orderName(o))}</button><br><span class="small soft">${esc(T[o.supplier].name)}, due ${day(o.due)}</span></div><button class="b tiny" data-got="${esc(o.id)}">Arrived</button><button class="b tiny" data-try="${esc(JSON.stringify({orders:[o.id],days:3}))}">Not yet</button></li>`).join('')}</ul></section>`:''}
+  <section><h2>Today</h2><ul class="list">${now.map(s=>`<li><div><button class="lnk" data-sel="${esc(s.id)}">${esc(stepName(s.id))}</button><br><span class="small soft">${esc(T[s.crew].name)}, until ${d(M.planEnd[s.id]-1)}</span></div><button class="b tiny" data-done="${esc(s.id)}">Done</button></li>`).join('')||'<li class="soft">Nothing is planned for today.</li>'}</ul></section>
   ${weakList().some(w=>w.problem.orders)?`<section><h2>Calls worth making</h2><p class="small soft">These would do the most damage if they were five ${plu(unit())} late. Tap one to see it.</p><ul class="list">${weakList().filter(w=>w.problem.orders).slice(0,5).map(w=>`<li><div><button class="lnk" data-try="${esc(JSON.stringify(w.problem))}">${esc(T[T[w.id].supplier].name)}: ${esc(orderName(T[w.id]))}</button><br><span class="small soft">due ${day(T[w.id].due)}, would add ${pl(w.added.lateDays,'late day')}</span></div></li>`).join('')}</ul></section>`:''}
   <section><h2>Coming up</h2><ul class="list">${next.map(s=>`<li><div><button class="lnk" data-sel="${esc(s.id)}">${esc(stepName(s.id))}</button><br><span class="small soft">${esc(T[s.crew].name)}, ${d(M.planned[s.id])}</span></div></li>`).join('')||'<li class="soft">Nothing starts in the next few days.</li>'}</ul></section>
 `;
@@ -1883,6 +2109,7 @@ function solve(){
 }
 function tick(r){if(run!==r||r.done||W.ev!==r.of)return;if(r.n>=r.steps.length||matchMedia('(prefers-reduced-motion:reduce)').matches)return finish();r.n++;draw();$('body').querySelector('.run li:last-child')?.scrollIntoView({block:'nearest'});setTimeout(()=>tick(r),850)}
 function finish(){if(!run||run.done)return;run.n=run.steps.length;run.done=true;W.fixes=run.fixes;draw()}
+const offNext=x=>(x.off||[]).filter(o=>o[1]>=today()).sort((a,b)=>a[0]<b[0]?-1:1),offSay=o=>o[0]===o[1]?day(o[0]):`${day(o[0])} to ${day(o[1])}`;
 function sItem(){
   if(!sel)return'<p class="soft">Tap anything on the map, the schedule or a list.</p>';
   const x=T[sel],k=kindOfId(sel),go=(id,t)=>`<button class="lnk" data-sel="${esc(id)}">${esc(t??T[id].name)}</button>`,props=l=>`<dl>${l.filter(p=>p[1]!==''&&p[1]!==undefined&&p[1]!==null).map(p=>`<dt>${p[0]}</dt><dd>${p[1]}</dd>`).join('')}</dl>`,li=l=>`<ul class="list">${l.map(([a,b])=>`<li><div>${a}<br><span class="small soft">${esc(b)}</span></div></li>`).join('')}</ul>`;
@@ -1890,13 +2117,13 @@ function sItem(){
   const ords=l=>l.map(o=>[go(o.id,orderName(o)),`${T[o.supplier].name}, ${o.arrived?'arrived':'due '+(o.id in R.lands?d(R.lands[o.id]):day(o.due))}`]);
   if(k==='step'&&x.done)return head+acts([`<button class="b" data-done="${esc(x.id)}">Not done after all</button>`])+`</section>${props([[word.job,go(x.job)],[word.crew,go(x.crew)],['Status','Done']])}`;
   if(k==='step'){const over=R.end[x.id]<=M.now,o=W.things.order.filter(o=>o.step===x.id),l=M.stepsOf[x.job],i=l.indexOf(x.id),q=M.lineUp[x.crew],n=q.indexOf(x.id);
-    return head+acts([W.today&&over?'':tryB({step:x.id,days:over?1:2},over?'It is not done yet':'It takes longer'),`<button class="b" data-done="${esc(x.id)}">Done</button>`])+`</section>${props([[word.job,go(x.job)],[word.crew,go(x.crew)],['Starts',d(R.start[x.id])],['Ends',d(R.end[x.id]-1)],[cap(plu(unit())),R.end[x.id]-R.start[x.id]],['Before it',l[i-1]&&go(l[i-1])],['After it',l[i+1]&&go(l[i+1])],['Waits for',(x.after||[]).filter(w=>T[w]).map(w=>go(w,stepName(w))).join('<br>')],['Waiting for it',W.things.step.filter(s=>s.after?.includes(x.id)).map(s=>go(s.id,stepName(s.id))).join('<br>')],[`Next on ${esc(T[x.crew].name)}`,q[n+1]&&go(q[n+1],stepName(q[n+1]))]])}${o.length?`<section><h3>Needs these ${lws('order')}</h3>${li(ords(o))}</section>`:''}`}
+    return head+acts([W.today&&over?'':tryB({step:x.id,days:over?1:2},over?'It is not done yet':'It takes longer'),`<button class="b" data-done="${esc(x.id)}">Done</button>`])+`</section>${props([[word.job,go(x.job)],[word.crew,[x.crew,...(x.with||[])].filter(c=>T[c]).map(c=>go(c)).join(' and ')],['Starts',d(R.start[x.id])],['Ends',d(R.end[x.id]-1)],[cap(plu(unit())),R.end[x.id]-R.start[x.id]],['Before it',l[i-1]&&go(l[i-1])],['After it',l[i+1]&&go(l[i+1])],['Waits for',(x.after||[]).filter(w=>T[w]).map(w=>go(w,stepName(w))).join('<br>')],['Waiting for it',W.things.step.filter(s=>s.after?.includes(x.id)).map(s=>go(s.id,stepName(s.id))).join('<br>')],[`Next on ${esc(T[x.crew].name)}`,q[n+1]&&go(q[n+1],stepName(q[n+1]))]])}${o.length?`<section><h3>Needs these ${lws('order')}</h3>${li(ords(o))}</section>`:''}`}
   if(k==='order')return head+acts(x.arrived?[`<button class="b" data-got="${esc(x.id)}">Not arrived after all</button>`]:[tryB({orders:[x.id],days:5},'It is late'),`<button class="b" data-got="${esc(x.id)}">Arrived</button>`])+`</section>${props([[word.supplier,go(x.supplier)],['Needed for',T[x.step]&&go(x.step,stepName(x.step))],['Due',x.id in R.lands?d(R.lands[x.id]):day(x.due)],[`${word.step} starts`,T[x.step]&&x.step in R.start&&d(R.start[x.step])],['Cost',Number.isFinite(x.cost)?usd(x.cost):''],['Status',x.arrived?'Arrived':'On the way']])}`;
-  if(k==='crew'){const l=(M.lineUp[x.id]||[]).filter(s=>R.end[s]>M.now);return head+acts([l.length&&tryB({crew:x.id,days:3},x.name==='Me'?`I am ${word.away}`:`${esc(x.name)} is ${word.away}`),l.length&&`<button class="b" data-list="${esc(x.id)}">Copy this list</button>`])+`</section>${props([[cap(word.extra)+' cost a day',Number.isFinite(x.standin)?usd(x.standin):'not set'],['Days off',(x.off||[]).filter(o=>o[1]>=today()).map(o=>o[0]===o[1]?day(o[0]):`${day(o[0])} to ${day(o[1])}`).join('<br>')]])}<section><h3>${pl(l.length,lw('step'))} to go</h3>${li(l.map(s=>[go(s,stepName(s)),`${d(R.start[s])} to ${d(R.end[s]-1)}`]))}</section>`}
+  if(k==='crew'){const l=(M.lineUp[x.id]||[]).filter(s=>R.end[s]>M.now);return head+acts([l.length&&tryB({crew:x.id,days:3},x.name==='Me'?`I am ${word.away}`:`${esc(x.name)} is ${word.away}`),l.length&&`<button class="b" data-list="${esc(x.id)}">Copy this list</button>`])+`</section>${props([[cap(word.extra)+' cost a day',Number.isFinite(x.standin)?usd(x.standin):'not set'],['Days off',offNext(x).slice(0,6).map(offSay).join('<br>')+(offNext(x).length>6?`<br>and ${offNext(x).length-6} more`:'')]])}<section><h3>${pl(l.length,lw('step'))} to go</h3>${li(l.map(s=>[go(s,stepName(s)),`${d(R.start[s])} to ${d(R.end[s]-1)}`]))}</section>`}
   if(k==='supplier'){const l=W.things.order.filter(o=>o.supplier===x.id),open=l.filter(o=>!o.arrived);return head+acts([open.length&&tryB({orders:open.map(o=>o.id),days:5},'Everything is late')])+`</section>${props([['Sells',esc(x.sells)],['Lead time',Number.isFinite(x.lead)?pl(x.lead,unit()):'not set'],['Price against usual',Number.isFinite(x.price)?x.price+'x':'not set']])}<section><h3>${pl(open.length,lw('order'))} on the way</h3>${li(ords(open))}</section>`}
   if(!R.jobs[x.id])return head+acts([])+`</section>${props([['Status','Done'],['Promised',long(x.promised)]])}<section><h3>${plu(word.step)}</h3>${li(W.things.step.filter(s=>s.job===x.id).map(s=>[go(s.id),`${T[s.crew].name}, done`]))}</section>`;
   const r=R.jobs[x.id],l=M.stepsOf[x.id],o=W.things.order.filter(o=>T[o.step]?.job===x.id),c=W.ev&&r.moved?whyOf(x.id):[];
-  return head+acts([])+`</section>${props([[word.who,esc(x.customer)],['Address',esc(x.address)],['Promised',long(x.promised)],['Finishes',`${d(r.finish)}${r.late?`, <span class="bad">${pl(r.late,'day')} late</span>`:''}`],['Cost per late day',x.fee?usd(x.fee):'']])}${c.length?`<section><h3>Why it moved</h3><ol style="list-style:decimal;padding-left:20px;display:grid;gap:4px">${c.map(c=>`<li>${esc(because(c))}</li>`).join('')}</ol></section>`:''}<section><h3>${plu(word.step)}</h3>${li(l.map(s=>[go(s),`${T[T[s].crew].name}, ${d(R.start[s])} to ${d(R.end[s]-1)}`]))}</section>${o.length?`<section><h3>${plu(word.order)}</h3>${li(ords(o))}</section>`:''}`;
+  return head+acts([])+`</section>${props([[word.who,esc(x.customer)],['Address',esc(x.address)],['Promised',x.free?'no due date':long(x.promised)],['Finishes',`${d(r.finish)}${r.late?`, <span class="bad">${pl(r.late,'day')} late</span>`:''}`],['Cost per late day',x.fee?usd(x.fee):'']])}${c.length?`<section><h3>Why it moved</h3><ol style="list-style:decimal;padding-left:20px;display:grid;gap:4px">${c.map(c=>`<li>${esc(because(c))}</li>`).join('')}</ol></section>`:''}<section><h3>${plu(word.step)}</h3>${li(l.map(s=>[go(s),`${T[T[s].crew].name}, ${d(R.start[s])} to ${d(R.end[s]-1)}`]))}</section>${o.length?`<section><h3>${plu(word.order)}</h3>${li(ords(o))}</section>`:''}`;
 }
 function sDone(){return`<section><h2>Saved. Now do these</h2><ul class="list">${done.todo.map(x=>`<li><span>${esc(x)}</span></li>`).join('')||'<li class="soft">Nothing else to do.</li>'}</ul></section>${done.say.length?`<section><h3>Messages you can send</h3>${done.say.map(([w,m],i)=>`<div class="card pad" style="display:grid;gap:8px"><b>${esc(w)}</b><p>${esc(m)}</p><div><button class="b tiny" data-say="${i}">Copy</button></div></div>`).join('')}</section>`:''}<section><h3>Do your notes still say the old plan?</h3><p class="small soft">Paste notes, messages or emails. ${NAME} marks the lines this change made wrong.</p><div><button class="b" data-do="notes">Check my notes</button></div></section><div><button class="b" data-do="finished">Done</button></div>`}
 // Lines in someone's own notes that still state the old plan. It opens after a save, and from History.
@@ -1942,8 +2169,10 @@ function todo(){
   const w=[],say=[];
   for(const f of W.fixes){if(f.kind==='swap')w.push(`Cancel ${orderName(T[f.order])} with ${T[T[f.order].supplier].name}. Order ${T[f.order].name} from ${T[f.supplier].name}, about ${usd(T[f.order].cost+M.fixCost(f))}, to land ${d(R.lands[f.order])}.`);if(f.kind==='standin')w.push(`Book ${word.extra==='hired help'?word.extra:an(word.extra)} for ${stepName(f.step)}, ${d(R.start[f.step])} to ${d(R.end[f.step]-1)}, about ${usd(M.fixCost(f))}.`)}
   for(const f of W.fixes)if(f.kind==='give'){const n=T[f.to].name,when=R.end[f.step]-R.start[f.step]>1?`${d(R.start[f.step])} to ${d(R.end[f.step]-1)}`:d(R.start[f.step]);w.push(n==='Me'?`You: do ${stepName(f.step)}, ${when}.`:`Ask ${n} to take over ${stepName(f.step)}, ${when}.`);if(n!=='Me')say.push([`To ${n}`,`Hi ${n}. Could you take over ${T[f.step].name} for ${T[T[f.step].job].name}? It would be ${when}. Tell me if that does not work.`])}
-  for(const c of M.data.things.crew){const l=(M.lineUp[c.id]||[]).filter(s=>R.start[s]!==M.planned[s]&&!W.fixes.some(f=>['standin','give'].includes(f.kind)&&f.step===s));if(l.length)w.push(`${c.name==='Me'?'You':`Tell ${c.name}`}: ${l.sort((a,b)=>R.start[a]-R.start[b]).map(s=>`${stepName(s)} starts ${d(R.start[s])}`).join('; ')}.`)}
-  for(const j of M.data.things.job){const r=R.jobs[j.id];if(r.late&&r.slip>0)say.push([`To ${j.customer||(word.who==='Customer'?'the customer':'anyone waiting')} about ${j.name}`,word.who==='Customer'?`Hello, a delay on our side moves ${j.name}. We promised ${long(j.promised)}. It will now be finished on ${long(iso(r.finish))}. I am sorry about this, and I will tell you if anything changes.`:`Hello. ${j.name}: this was planned for ${long(j.promised)}. It will now be ready on ${long(iso(r.finish))}. I will tell you if anything changes.`])}
+  for(const c of M.data.things.crew){const l=(M.lineUp[c.id]||[]).filter(s=>R.start[s]!==M.planned[s]&&!T[s].on&&!W.fixes.some(f=>['standin','give'].includes(f.kind)&&f.step===s));if(l.length)w.push(`${c.name==='Me'?'You':`Tell ${c.name}`}: ${l.sort((a,b)=>R.start[a]-R.start[b]).map(s=>`${stepName(s)} ${R.start[s]>M.planned[s]?'now ':''}starts ${d(R.start[s])}`).join('; ')}.`)}
+  for(const j of M.data.things.job){const r=R.jobs[j.id],fix=fixedMoved(j.id);
+    if(fix){const c=M.why(R,fix.id)[0],x=['step','crew','wait'].includes(c.kind)?`, but ${stepName(c.cause)} is only done ${d(R.end[c.cause]-1)}`:c.kind==='order'?`, but ${orderName(T[c.cause])} only comes ${d(R.lands[c.cause])}`:'';w.unshift(`${stepName(fix.id)} is set for ${d(M.planned[fix.id])}${x}. Move that day, or get help so it is ready in time.`);continue}
+    if(r.late&&r.slip>0)say.push([`To ${j.customer||(word.who==='Customer'?'the customer':'anyone waiting')} about ${j.name}`,word.who==='Customer'?`Hello, a delay on our side moves ${j.name}. We promised ${long(j.promised)}. It will now be finished on ${long(iso(r.finish))}. I am sorry about this, and I will tell you if anything changes.`:`Hello. ${j.name}: this was planned for ${long(j.promised)}. It will now be ready on ${long(iso(r.finish))}. I will tell you if anything changes.`])}
   return{todo:w,say};
 }
 const stamp=()=>new Date().toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
@@ -1976,13 +2205,15 @@ function edit(k,id){
   const x=id?W.things[k].find(o=>o.id===id):{},th=W.things;form={k,id,sure:null};let h='';
   if(k==='order'&&(!th.step.length))return toast(`Add a ${lw('job')} first.`);
   if(k==='job'){const l=id?th.step.filter(s=>s.job===id).sort((a,b)=>a.start<b.start?-1:1):[{start:today()}];h=`<div class="f2">${inp('name','Name',x.name,'required')}${inp('customer',word.who,x.customer)}${inp('promised','Promised finish',x.promised,'type="date" required')}${inp('fee','Cost per late day (optional)',x.fee||'','inputmode="decimal"')}${inp('address','Address (optional)',x.address)}</div><div class="ops" id="ops"><h3>${plu(word.step)}, one after another</h3><div class="op h"><span>Name</span><span>${word.crew}</span><span>Start</span><span>${cap(plu(unit()))}</span></div>${l.map(opRow).join('')}</div><div><button type="button" class="b" data-do="addop">Add ${lw('step')}</button> <button type="button" class="b" data-do="autodate">Find the dates for me</button></div>${id&&T[id]&&l.length>1||!id?`<label class="tick"><input type="checkbox" name="any" ${x.any?'checked':''}> These can be done in any order</label>`:''}`}
-  if(k==='order')h=`<div class="f2">${inp('id','Short number, such as D-1',x.id,'required')}${inp('name','What it is',x.name?.startsWith('Order ')?'':x.name)}<label>${word.supplier}<select name="supplier"><option value="">Choose</option>${opt(th.supplier,x.supplier)}<option value="+">New ${lw('supplier')}...</option></select></label><label>Needed for<select name="step">${opt(th.step.filter(s=>s.id===x.step||!s.done&&M0.planned[s.id]+s.days>M0.now).sort((a,b)=>T[a.job].name<T[b.job].name?-1:T[a.job].name>T[b.job].name?1:a.start<b.start?-1:1),x.step,s=>`${T[s.job].name}: ${s.name}, starts ${day(s.start)}`)}</select></label>${inp('due','Due',x.due,'type="date" required')}${inp('cost','Cost (optional)',x.cost,'inputmode="decimal"')}</div>`;
+  if(k==='order')h=`<div class="f2">${inp('id','Short number, such as D-1',x.id,'required')}${inp('name','What it is',x.name?.startsWith('Order ')?'':x.name)}<label>${word.supplier}<select name="supplier"><option value="">Choose</option>${opt(th.supplier,x.supplier)}<option value="+">New ${lw('supplier')}...</option></select></label><label>Needed for<select name="step">${opt(th.step.filter(s=>s.id===x.step||!s.done&&M0.planEnd[s.id]>M0.now).sort((a,b)=>T[a.job].name<T[b.job].name?-1:T[a.job].name>T[b.job].name?1:a.start<b.start?-1:1),x.step,s=>`${T[s.job].name}: ${s.name}, starts ${day(s.start)}`)}</select></label>${inp('due','Due',x.due,'type="date" required')}${inp('cost','Cost (optional)',x.cost,'inputmode="decimal"')}</div>`;
   if(k==='supplier')h=`<div class="f2">${inp('name','Name',x.name,'required')}${inp('sells','Sells, one word, such as steel',x.sells)}${inp('lead',`Lead time in ${plu(unit())}`,x.lead,'inputmode="numeric"')}${inp('price','Price against usual, 1.18 is 18% dearer',x.price,'inputmode="decimal"')}</div><p class="small soft">Two ${lws('supplier')} that sell the same thing can stand in for each other. For that, fill in all of it.</p>`;
-  if(k==='crew')h=`<div class="f2">${inp('name','Name',x.name,'required')}${inp('standin',cap(word.extra)+' cost a day (optional)',x.standin,'inputmode="decimal"')}</div><label class="tick"><input type="checkbox" name="many" ${x.many?'checked':''}> Can do several things at once</label>`;
+  if(k==='crew')h=`<div class="f2">${inp('name','Name',x.name,'required')}${inp('standin',cap(word.extra)+' cost a day (optional)',x.standin,'inputmode="decimal"')}</div><label class="tick"><input type="checkbox" name="many" ${x.many?'checked':''}> Can do several things at once</label>${(l=>l.length?`<fieldset style="border:0;padding:0;margin:0;display:grid;gap:4px"><legend class="lab">Days off</legend>${l.slice(0,8).map(o=>`<label class="tick"><input type="checkbox" checked data-offkeep="${o.join()}"> ${offSay(o)}</label>`).join('')}${l.length>8?`<p class="small soft">and ${l.length-8} more</p>`:''}</fieldset>`:'')(offNext(x))}<div class="f2">${inp('offfrom','Add days off, from','','type="date"')}${inp('offto','to','','type="date"')}</div>`;
   $('dlg').innerHTML=`<form method="dialog" id="form" novalidate><h2>${id?'Edit':'Add'} ${kindWord(k).toLowerCase()}</h2>${h}<div id="formerr"></div><div class="row"><button class="b go" id="ok">Save</button><button type="button" class="b" data-do="closedlg">Cancel</button><span class="grow"></span>${id?`<button type="button" class="b bad" data-do="delete">Delete</button>`:''}</div></form>`;$('dlg').showModal();
 }
 const complain=(l,sure)=>{$('formerr').innerHTML=`<div class="err"><b>${sure?'Please check':'Not saved yet'}</b><ul style="display:grid;gap:4px">${l.slice(0,6).map(x=>`<li>${esc(term(x))}</li>`).join('')}</ul>${form.fix?`<p style="margin:8px 0">I can move the dates so that everything fits.</p><button type="button" class="b" data-do="repair">Move the dates and save</button>`:''}</div>`;$('ok').textContent=sure?'It is right, save':'Save';$('formerr').scrollIntoView({block:'nearest'});return false};
 function newId(k,name,old){const p={job:'job:',supplier:'sup:',crew:'crew:'}[k]+name.toLowerCase();return old||p}
+// Days off in the form for a person: the ones that are kept, and one new stretch.
+function offRead(x){const keep=[...$('form').querySelectorAll('[data-offkeep]')],gone=new Set(keep.filter(i=>!i.checked).map(i=>i.dataset.offkeep)),l=(x?.off||[]).filter(o=>!gone.has(o.join())),a=$('form').elements.offfrom.value,b=$('form').elements.offto.value||a;if(a&&b>=a)l.push([a,b]);return l.length?l:undefined}
 function submit(fix){
   form.fix=false;
   const f=Object.fromEntries(new FormData($('form')));let th=clone(W.things);const {k,id}=form,bad=[],num=(v,l)=>{v=(v||'').trim().replace(/^\$ ?/,'').replace(/,/g,'');if(!v)return undefined;if(!/^\d+(\.\d+)?$/.test(v)){bad.push(`${l} should be a number.`);return undefined}return+v};
@@ -1990,11 +2221,11 @@ function submit(fix){
   const taken=n=>th[k].some(o=>o.id!==id&&(k==='order'?o.id:o.name).toLowerCase()===n.toLowerCase());
   const nm=k==='order'?f.id:f.name;if(!nm)bad.push('It needs a '+(k==='order'?'number.':'name.'));else if(taken(nm))bad.push(`"${nm}" is already there.`);
   let x=id&&th[k].find(o=>o.id===id);const put=v=>{if(x)Object.assign(x,v);else th[k].push(x=v)};
-  if(k==='crew')put({id:newId(k,f.name,id),name:f.name,standin:num(f.standin,'The cost'),many:f.many?true:undefined});
+  if(k==='crew')put({id:newId(k,f.name,id),name:f.name,standin:num(f.standin,'The cost'),many:f.many?true:undefined,off:offRead(x)});
   if(k==='supplier')put({id:newId(k,f.name,id),name:f.name,sells:f.sells.toLowerCase(),lead:num(f.lead,'Lead time'),price:num(f.price,'Price')});
   if(k==='order'){const was=id;if(!f.due)bad.push('Due is blank.');if(!f.supplier)bad.push(`Choose ${an(lw('supplier'))}.`);if(!f.step)bad.push(`Choose what it is needed for.`);put({id:f.id,name:f.name||'Order '+f.id,supplier:f.supplier,step:f.step,due:f.due,cost:num(f.cost,'Cost')});if(was&&was!==f.id)sel=f.id}
   if(k==='job'){
-    if(!f.promised)bad.push('Promised finish is blank.');const jid=newId(k,f.name,id);put({id:jid,name:f.name,customer:f.customer,address:f.address,promised:f.promised,fee:num(f.fee,'The late fee')||0,any:f.any?true:undefined});
+    if(!f.promised)bad.push('Promised finish is blank.');const jid=newId(k,f.name,id);put({id:jid,name:f.name,customer:f.customer,address:f.address,promised:f.promised,fee:num(f.fee,'The late fee')||0,any:f.any?true:undefined,free:x?.free&&f.promised===x.promised?true:undefined});
     const rows=[...document.querySelectorAll('#ops .op[data-id]')].map(r=>({id:r.dataset.id,...Object.fromEntries([...r.querySelectorAll('[data-f]')].map(i=>[i.dataset.f,i.value.trim()])),after:[...new Set([...r.querySelectorAll('[data-after]')].map(i=>i.value).filter(Boolean))]}));if(!rows.length)bad.push(`It needs at least one step.`);
     let no=Math.max(0,...th.step.filter(s=>s.job===jid).map(s=>+s.id.split('/').pop()||0));const old=th.step.filter(s=>s.job===jid),kept=new Set(rows.map(r=>r.id));
     rows.forEach((r,i)=>{if(!r.name||!r.crew||r.crew==='+'||!r.start||!/^\d+$/.test(r.days)||+r.days<1)bad.push(`Step ${i+1} needs a name, a crew, a start date and whole ${plu(unit())}.`)});
@@ -2056,7 +2287,7 @@ const DO={
   undo:()=>{const i=W.log.findIndex(l=>l.was);if(i>=0)back(i)},
   plan:()=>solve(),skip:()=>finish(),
   wrong:()=>{bad.k='';wrong()},help,tour:()=>{wipe=first;$('dlg').close();leg(0)},shut:()=>{open=false;sel='';draw()},mine:()=>{if($('dlg').open)$('dlg').close();all.cur='mine';view='map';run=null;sel='';done=null;open=false;draw()},
-  ask:()=>{const v=bad.id,n=bad.days;$('dlg').close();if(v)attempt(bad.k==='order'?{orders:[v],days:n}:bad.k==='crew'?{crew:v,days:n,...(bad.from>today()&&{from:bad.from})}:{step:v,days:n})},
+  sayok:sayDo,ask:()=>{const v=bad.id,n=bad.days;$('dlg').close();if(v)attempt(bad.k==='order'?{orders:[v],days:n}:bad.k==='crew'?{crew:v,days:n,...(bad.from>today()&&{from:bad.from})}:{step:v,days:n})},
   nofix:()=>{W.fixes=[];doneMsg='';draw()},
   drop:()=>{open=false;sel='';run=null;W.ev=null;W.fixes=[];doneMsg='';draw()},
   keep:()=>{W.ideas.push({name:cap(evText())+(W.fixes.length?`, with ${W.fixes.length===1?'1 fix':W.fixes.length+' fixes'}`:', no fixes'),ev:W.ev,fixes:W.fixes});draw();toast('Kept. Compare it under More, Compare plans.')},
@@ -2073,8 +2304,9 @@ const DO={
 };
 document.addEventListener('click',e=>{
   if(!e.target.closest('#find'))$('found').hidden=true;
-  const b=e.target.closest('[data-do],[data-view],[data-flat],[data-cam],[data-ask],[data-days],[data-leg],[data-open],[data-by],[data-zoom],[data-kind],[data-try],[data-got],[data-done],[data-list],[data-any],[data-fix],[data-unfix],[data-edit],[data-new],[data-say],[data-idea],[data-noidea],[data-back],[data-notes],[data-out],[data-delop],[data-sel]');if(!b||b.disabled)return;const D=b.dataset;
+  const b=e.target.closest('[data-do],[data-view],[data-flat],[data-cam],[data-ask],[data-pick],[data-days],[data-leg],[data-open],[data-by],[data-zoom],[data-kind],[data-try],[data-got],[data-done],[data-list],[data-any],[data-fix],[data-unfix],[data-edit],[data-new],[data-say],[data-idea],[data-noidea],[data-back],[data-notes],[data-out],[data-delop],[data-sel]');if(!b||b.disabled)return;const D=b.dataset;
   if(D.do)return DO[D.do]();
+  if(D.pick){said.path.push(+D.pick);$('sayout').innerHTML=sayHtml();return $('sayout').querySelector('button')?.focus()}
   if(D.view){view=D.view;open=false;if(tour!==null)return;if(innerWidth<=820)scrollTo(0,0);return draw()}
   if(D.flat){flat=D.flat==='true';return draw()}if(D.cam)return D.cam==='reset'?stage.reset():stage.zoom(D.cam==='in'?1.2:.83);if(D.ask){bad={k:D.ask,id:'',from:'',days:{order:5,crew:3,step:2}[D.ask]};wrong();return $('askwhat')?.focus()}if(D.days){bad.days=+D.days;wrong();return $('dlg').querySelector(`[data-days="${D.days}"]`).focus()}
   if(D.leg){if(D.leg==='end')return endTour();if(+D.leg>3){endTour();return DO.mine()}return leg(+D.leg)}if(D.open){tab=D.open;open=true;sel=tab==='what'?'':sel;return draw()}
@@ -2118,6 +2350,7 @@ document.addEventListener('change',e=>{const t=e.target;
 $('dlg').addEventListener('close',()=>{first=false});
 let raf;document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='days'){W.ev.days=+t.value;W.fixes=[];run=null;doneMsg='';cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{draw();$('days')?.focus()})}
+  if(t.id==='sayit'){said={text:t.value,path:[],rest:''};clearTimeout(sayT);sayT=setTimeout(()=>{if($('sayout'))$('sayout').innerHTML=sayHtml()},250);return}
   if(t.id==='plan'){W.draft={...W.draft,text:t.value};if(!t.value)W.draft.columns={};clearTimeout(readT);readT=setTimeout(readout,200);return}
   if(t.id==='filter'){filter=t.value;$('rows').innerHTML=tbody(rowsOf(kind)[1])}
   if(t.id==='q'){const q=t.value.trim().toLowerCase(),l=[];if(q)for(const k in KIND)for(const x of W.things[k]){const s=k==='order'?orderName(x)+' '+T[x.supplier].name:k==='step'?stepName(x.id):x.name+' '+(x.customer||'');if(s.toLowerCase().includes(q))l.push([x.id,k,k==='order'?orderName(x):k==='step'?stepName(x.id):x.name])}

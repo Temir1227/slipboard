@@ -4,11 +4,11 @@
 (function (root) {
   'use strict';
   const TABLES = {
-    jobs: { need: ['Job', 'Promised finish'], can: ['Late fee per day', 'Address', 'Customer', 'Any order'] },
-    steps: { need: ['Job', 'Step no', 'Step', 'Crew', 'Start', 'Workdays'], can: ['Waits for'] },
+    jobs: { need: ['Job', 'Promised finish'], can: ['Late fee per day', 'Address', 'Customer', 'Any order', 'No due date'] },
+    steps: { need: ['Job', 'Step no', 'Step', 'Crew', 'Start', 'Workdays'], can: ['Waits for', 'Also there', 'Fixed day'] },
     orders: { need: ['Order', 'Supplier', 'Job', 'Step no', 'Due'], can: ['Item', 'Cost'], optional: true },
     suppliers: { need: ['Supplier', 'Sells', 'Lead time', 'Price against usual'], can: [], optional: true },
-    crews: { need: ['Crew', 'Stand-in cost per day'], can: ['Several at once'], optional: true },
+    crews: { need: ['Crew', 'Stand-in cost per day'], can: ['Several at once', 'Days off'], optional: true },
   };
   const LIMIT = { jobs: 600, steps: 600, orders: 1000 };
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -175,7 +175,7 @@
 
     unique('jobs', read.jobs, 'Job', 'Job');
     const jobs = read.jobs.map(r => ({ id: 'job:' + r.Job.toLowerCase(), name: text('jobs', r, 'Job'), promised: date('jobs', r, 'Promised finish'),
-      fee: number('jobs', r, 'Late fee per day', { blank: 0 }), address: r.Address, customer: r.Customer, ...(yes(r['Any order']) && { any: true }), row: r.row }));
+      fee: number('jobs', r, 'Late fee per day', { blank: 0 }), address: r.Address, customer: r.Customer, ...(yes(r['Any order']) && { any: true }), ...(yes(r['No due date']) && { free: true }), row: r.row }));
     const jobList = read.jobs.filter(r => r.Job).map(r => ({ id: 'job:' + r.Job.toLowerCase(), name: r.Job, text: [r.Job, r.Address, r.Customer].join(' ') }));
 
     unique('suppliers', read.suppliers, 'Supplier', 'Supplier');
@@ -184,8 +184,10 @@
       ? read.suppliers.map(r => ({ id: 'sup:' + r.Supplier.toLowerCase(), name: text('suppliers', r, 'Supplier'), sells: flat(r.Sells),
         lead: number('suppliers', r, 'Lead time', { whole: true, max: 400, blank: undefined }), price: number('suppliers', r, 'Price against usual', { min: 0.01, max: 100, blank: undefined }) }))
       : listFrom(read.orders, 'Supplier', 'sup:').map(({ id, name }) => ({ id, name }));
+    // Days off: '2027-01-05 to 2027-01-09; 2027-01-20'.
+    const offs = r => { const l = []; for (const p of r['Days off'].split(';').map(s => s.trim()).filter(Boolean)) { const [a, b = a] = p.split(/ +to +/i), ok = x => /^\d{4}-\d\d-\d\d$/.test(x) && !isNaN(Date.parse(x)); if (ok(a) && ok(b) && a <= b) l.push([a, b]); else bad('crews', r.row, `Days off "${p}" has to look like 2027-01-05 to 2027-01-09.`); } return l.length ? { off: l } : {}; };
     const crews = read.crews.length
-      ? read.crews.map(r => ({ id: 'crew:' + r.Crew.toLowerCase(), name: text('crews', r, 'Crew'), standin: number('crews', r, 'Stand-in cost per day', { blank: undefined }), ...(yes(r['Several at once']) && { many: true }) }))
+      ? read.crews.map(r => ({ id: 'crew:' + r.Crew.toLowerCase(), name: text('crews', r, 'Crew'), standin: number('crews', r, 'Stand-in cost per day', { blank: undefined }), ...(yes(r['Several at once']) && { many: true }), ...(r['Days off'] && offs(r)) }))
       : listFrom(read.steps, 'Crew', 'crew:').map(({ id, name }) => ({ id, name }));
     const named = list => list.map(x => ({ ...x, text: x.name }));
 
@@ -198,7 +200,8 @@
       if (!job || no === null || !crew || !start || !name || !days) continue;
       const id = job + '/' + no;
       if (stepAt[id]) { bad('steps', r.row, `Step ${no} of this job is already on row ${stepAt[id].row}.`); continue; }
-      steps.push(stepAt[id] = { id, no, name, job, crew, start, days, row: r.row });
+      const also = (r['Also there'] || '').split(';').map(s => s.trim()).filter(Boolean).map(n => { const c = crews.find(c => c.name.toLowerCase() === n.toLowerCase()); if (!c) bad('steps', r.row, `Also there: "${n}" is nobody in these tables.`); return c?.id; }).filter(c => c && c !== crew);
+      steps.push(stepAt[id] = { id, no, name, job, crew, start, days, ...(also.length && { with: also }), ...(yes(r['Fixed day']) && { on: true }), row: r.row });
     }
     // 'Waits for' names steps of other jobs, with ; between them: 'Load the truck', or 'Moving day / 2' when a name is used twice.
     // A job's name alone means the whole job. Names may hold a ; themselves, so the longest piece that fits is taken.
@@ -253,7 +256,7 @@
         state[id] = 1; for (const w of prior(id)) visit(w, [...path, id]); state[id] = 2;
       };
       for (const s of steps) visit(s.id, []);
-      const T = map.thing, say = id => `${T[id].name} at ${T[T[id].job].name}`, end = id => map.planned[id] + T[id].days, last = id => map.toDate(end(id) - 1);
+      const T = map.thing, say = id => `${T[id].name} at ${T[T[id].job].name}`, end = id => map.planEnd[id], last = id => map.toDate(end(id) - 1);
       // What started already is a fact, so two started steps may overlap. Anything later has to wait for the longest one.
       const clash = (l, say2) => { for (let i = 1, top = l[0]; i < l.length; i++) { if (map.planned[l[i]] < end(top) && !(map.locked[l[i]] && map.locked[top])) say2(l[i], top); if (end(l[i]) > end(top)) top = l[i]; } };
       for (const j of jobs) {
@@ -290,13 +293,13 @@
     const cell = v => { v = v === undefined || v === null ? '' : String(v); return /[",;\t\n]/.test(v) || v !== v.trim() ? '"' + v.replace(/"/g, '""') + '"' : v; };
     const csv = (k, rows) => [[...TABLES[k].need, ...TABLES[k].can], ...rows].map(r => r.map(cell).join(',')).join('\n') + '\n';
     const name = k => Object.fromEntries(things[k].map(x => [x.id, x.name])), job = name('job'), crew = name('crew'), sup = name('supplier'), no = {}, steps = [];
-    for (const j of things.job) things.step.filter(s => s.job === j.id).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)).forEach((s, i) => { no[s.id] = [j.name, i + 1]; steps.push([j.name, i + 1, s.name, crew[s.crew], s.start, s.days, s.after]); });
+    for (const j of things.job) things.step.filter(s => s.job === j.id).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)).forEach((s, i) => { no[s.id] = [j.name, i + 1]; steps.push([j.name, i + 1, s.name, crew[s.crew], s.start, s.days, s.after, (s.with || []).map(c => crew[c]).join('; '), s.on ? 'yes' : '']); });
     for (const r of steps) r[6] = (r[6] || []).filter(w => no[w]).map(w => no[w].join(' / ')).join('; ');
     return {
-      jobs: csv('jobs', things.job.map(j => [j.name, j.promised, j.fee || '', j.address, j.customer, j.any ? 'yes' : ''])), steps: csv('steps', steps),
+      jobs: csv('jobs', things.job.map(j => [j.name, j.promised, j.fee || '', j.address, j.customer, j.any ? 'yes' : '', j.free ? 'yes' : ''])), steps: csv('steps', steps),
       orders: things.order.length ? csv('orders', things.order.map(o => [o.id, sup[o.supplier], ...(no[o.step] || ['', '']), o.due, o.name, o.cost])) : '',
       suppliers: things.supplier.length ? csv('suppliers', things.supplier.map(s => [s.name, s.sells, s.lead, s.price])) : '',
-      crews: things.crew.length ? csv('crews', things.crew.map(c => [c.name, c.standin, c.many ? 'yes' : ''])) : '',
+      crews: things.crew.length ? csv('crews', things.crew.map(c => [c.name, c.standin, c.many ? 'yes' : '', (c.off || []).map(o => o[0] === o[1] ? o[0] : o.join(' to ')).join('; ')])) : '',
     };
   }
 

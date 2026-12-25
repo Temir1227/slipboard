@@ -5,8 +5,10 @@ let url; const csv = n => fs.readFileSync(path.join(__dirname, '../sample/remode
 const K = ['jobs', 'steps', 'orders', 'suppliers', 'crews'];
 // On a phone three of the views sit behind More.
 const go = async (p, v) => { if (await p.locator('#side').isVisible()) await p.click('[data-do=shut]'); if (!await p.locator(`#rail [data-view=${v}]`).count()) { await p.click('#rail [data-view=more]'); await p.click(`#main [data-view=${v}]`); } else await p.click(`#rail [data-view=${v}]`); };
-const wrong = async (p, kind, pick) => { await p.click('[data-do=wrong]'); await p.click(`[data-ask=${kind}]`); if (pick) await p.selectOption('#askwhat', { label: pick }); await p.click('[data-do=ask]'); };
+const wrong = async (p, kind, pick) => { await p.click('[data-do=wrong]'); await byForm(p, kind); if (pick) await p.selectOption('#askwhat', { label: pick }); await p.click('[data-do=ask]'); };
 const asked = new Set();
+// The form under the box where people type.
+const byForm = async (p, k) => { if (!await p.locator(`[data-ask=${k}]`).isVisible()) await p.click('.byform > summary'); await p.click(`[data-ask=${k}]`); };
 const flows = {
   // Fix a late delivery on the floor, save it, tick off a delivery, take it all back.
   async work(p, t) {
@@ -160,10 +162,25 @@ const flows = {
     await p.fill('#plan', 'Task,Start,End\nDig,2024-09-02,2024-09-04\nPour,2024-09-05,2024-09-06'); await says('These dates are from Sep 2024'); assert.match(await t('#readout'), /Jan 4 to Jan 6/); await p.fill('[data-opt=begin]', '2027-02-01'); await p.dispatchEvent('[data-opt=begin]', 'change'); await says('Feb 1 to Feb 3'); await p.check('[data-opt=keepOld]'); await says('Tasks that are not done start from today');
     await p.fill('#plan', 'Winter fair, by Jan 12:\n- Order the tent, Lena, by Jan 6\n- Print flyers, Tom, 3 days\n- Fold flyers, Tom, 3 days, after print flyers\n- Get snacks, Ana'); await says('I read 4 tasks'); assert.match(await t('#readout'), /Print flyers Tom, Jan 4 to Jan 6/);
     await p.click('[data-any=false]'); await says('Print flyers Tom, Jan 5'); await p.click('[data-any=true]'); await says('Print flyers Tom, Jan 4'); await p.click('[data-do=makeplan]');
-    if (await p.locator('#side').isVisible()) await p.click('[data-do=shut]'); await p.click('[data-do=wrong]'); await p.click('[data-ask=crew]'); const tom = await p.locator('#askwhat option').evaluateAll(l => l.find(o => /Tom/.test(o.textContent)).value); await p.selectOption('#askwhat', tom); await p.click('[data-days="10"]'); await p.click('[data-do=ask]'); assert.match(await t('#say'), /Tom is away/);
+    if (await p.locator('#side').isVisible()) await p.click('[data-do=shut]'); await p.click('[data-do=wrong]'); await byForm(p, 'crew'); const tom = await p.locator('#askwhat option').evaluateAll(l => l.find(o => /Tom/.test(o.textContent)).value); await p.selectOption('#askwhat', tom); await p.click('[data-days="10"]'); await p.click('[data-do=ask]'); assert.match(await t('#say'), /Tom is away/);
     await p.click('[data-do=plan]:visible'); if (!await p.locator('#side').isVisible()) await p.click('#hero [data-open=what]'); await p.waitForFunction(() => /Could someone take over/.test(document.getElementById('body').innerText)); if (pics) await p.screenshot({ path: `${pics}/give-${p.viewportSize().width}.jpg`, type: 'jpeg', quality: 80 });
     await p.locator('#body section:has(h3:text-is("Could someone take over a task?")) [data-fix]').first().click(); assert.match(await t('#body'), /takes over|You take over/); if (pics) await p.screenshot({ path: `${pics}/given-${p.viewportSize().width}.jpg`, type: 'jpeg', quality: 80, fullPage: true });
     await p.locator('[data-do=commit]:visible').last().click(); await p.click('[data-do=shut]').catch(() => {}); await go(p, 'data'); assert.match(await t('#main'), /Every link holds/);
+  },
+  // What happened, in one sentence: it says back what it understood, and changes nothing before a tap.
+  async said(p, t) {
+    const tell = async (x, back) => { if (await p.locator('#side').isVisible()) await p.click('[data-do=shut]'); await p.locator('[data-do=wrong]:visible').first().click(); await p.fill('#sayit', x); await p.waitForFunction(r => new RegExp(r).test(document.getElementById('sayout').innerText.replace(/\s+/g, ' ')), back); };
+    await p.clock.setFixedTime(new Date('2027-01-04T17:00:00')); await p.reload(); await p.selectOption('#space', 'mine'); await p.fill('#plan', "Fair, by Jan 23:\n- Design posters, Tom, 2 days\n- Print posters, Tom, 1 day, after design posters\n- Paint booths, Ana, 3 days\n- Set up tables, Sam and Ana, on Jan 22\n- Fair day, everyone, on Jan 23, after set up tables\n- Paint arrives Jan 6 from Hall Hardware\n- Ana is off Jan 11 to Jan 13"); await p.waitForFunction(() => /I read 5 tasks/.test(document.getElementById('readout').innerText)); assert.match(await t('#readout'), /Every date can be met/); assert.match(await t('#readout'), /Paint comes Jan 6/); await p.click('[data-do=makeplan]');
+    await tell('blue whale <b>x</b>', 'did not find'); await p.click('#dlg .b:text-is("Cancel")');
+    await tell('paint comes on the 8th now', 'I understood Paint .* is 2 days late.'); if (pics) await p.screenshot({ path: `${pics}/said-${p.viewportSize().width}.jpg`, type: 'jpeg', quality: 80 }); await p.click('[data-do=sayok]'); assert.match(await t('#say'), /stays on time.*Paint is 2 days late/); await p.locator('[data-do=commit]:visible').last().click();
+    // Three days of painting from Jan 9 on would run into Ana's days off, so they go on after them.
+    let th = await p.evaluate(() => JSON.parse(localStorage.getItem('slipboard-1')).spaces.mine.things); const paint = th.step.find(s => s.name === 'Paint booths'); assert.deepEqual([paint.start, paint.days], ['2027-01-09', 3]); assert.match(await t('#body'), /Paint booths/);
+    await p.click('#body [data-do=finished]'); await tell('Ana is sick till Thursday', 'Is Ana back on Thu, Jan 7'); await p.click('[data-pick="0"]'); assert.match(await t('#sayout'), /Ana is away for 3 days. Ana is back Jan 7/); await p.click('#dlg .b:text-is("Cancel")');
+    await tell('design posters is done', 'Design posters, Fair is done'); await p.click('[data-do=sayok]'); assert.match(await t('#say'), /1 of 5 tasks done/);
+    await tell('Sam will do the booths instead of Ana', 'Sam does Paint booths'); await p.click('[data-do=sayok]'); th = await p.evaluate(() => JSON.parse(localStorage.getItem('slipboard-1')).spaces.mine.things); assert.equal(th.step.find(s => s.name === 'Paint booths').crew, 'crew:sam');
+    // The day of the fair is fixed. When the tables slip, it says so and never writes that the fair moves.
+    await tell('tables take 2 days longer', 'Set up tables, Fair takes 2 days longer'); await p.click('[data-do=sayok]'); assert.match(await t('#say'), /will be late/); await p.locator('[data-do=commit]:visible').last().click(); if (pics) await p.screenshot({ path: `${pics}/fixed-${p.viewportSize().width}.jpg`, type: 'jpeg', quality: 80 }); assert.match(await t('#body'), /Fair day, Fair is set for Jan 23, but Set up tables, Fair is only done Jan 24/); assert.doesNotMatch(await t('#body'), /will now be ready/);
+    await p.click('#undo'); await tell('fair moved to the 30th', 'Fair day, Fair is now on Jan 30'); await p.click('[data-do=sayok]'); await go(p, 'data'); assert.match(await t('#main'), /Every link holds/);
   },
   // An Excel file with its own headings, columns changed by hand, and files that can't be read.
   async sheet(p, t) {
@@ -191,7 +208,7 @@ const flows = {
     await p.click('[data-do=autodate]'); assert.equal(await p.locator('[data-f=start]').first().inputValue(), '2027-02-08'); await p.fill('[data-f=start]', '2027-02-02'); await p.click('#ok'); await p.click('[data-do=repair]'); assert.equal(await p.locator('#dlg').isVisible(), false, await t('#dlg')); const plan = () => p.evaluate(() => JSON.parse(localStorage.getItem('slipboard-1')).spaces.mine.things); { const l = (await plan()).step.sort((a, b) => a.start < b.start ? -1 : 1), end = s => new Date(Date.parse(s.start) + s.days * 864e5).toISOString().slice(0, 10); assert.equal(l.length, 3); for (let i = 1; i < 3; i++) assert.ok(end(l[i - 1]) <= l[i].start, JSON.stringify(l)); }
     // Lee can do several things at once: the same dates are fine then.
     if (await p.locator('#side').isVisible()) await p.click('[data-do=shut]'); await p.click('[data-kind=crew]'); await p.locator('#rows [data-sel]').first().click(); await p.click('#body [data-edit]'); await p.check('[name=many]'); await p.click('#ok'); assert.equal((await plan()).crew[0].many, true);
-    if (await p.locator('#side').isVisible()) await p.click('[data-do=shut]'); await go(p, 'map'); await p.click('[data-do=wrong]'); await p.click('[data-ask=crew]'); await p.fill('#askfrom', '2027-02-05'); await p.click('[data-do=ask]'); assert.match(await t('#say'), /Lee is away for \d+ days from Feb 5/);
+    if (await p.locator('#side').isVisible()) await p.click('[data-do=shut]'); await go(p, 'map'); await p.click('[data-do=wrong]'); await byForm(p, 'crew'); await p.fill('#askfrom', '2027-02-05'); await p.click('[data-do=ask]'); assert.match(await t('#say'), /Lee is away for \d+ days from Feb 5/);
   },
   // Every order, crew and step, short and long, in every view: no broken text and no sideways scroll.
   async sweep(p) {

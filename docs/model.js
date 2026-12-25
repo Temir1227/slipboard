@@ -32,17 +32,25 @@
     return v;
   }
   const times = (A, v) => { const c = v.length, out = new Float32Array(A.length / c); for (let r = 0; r < out.length; r++) { let s = 0; for (let i = 0; i < c; i++) s += A[r * c + i] * v[i]; out[r] = s; } return out; };
-  const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
+  const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+  const unit = v => { const l = Math.sqrt(dot(v, v)) || 1, out = new Float32Array(v.length); for (let i = 0; i < v.length; i++) out[i] = v[i] / l; return out; };
+  // A plan has few step names and a chat has many lines, so each name is worked out once.
+  const known = new Map();
+  function nameOf(s) {
+    let got = known.get(s);
+    if (!got) { const ids = pieces(s); if (known.size > 2000) known.clear(); known.set(s, got = open().nets.map((net, k) => { const v = mean(ids, k); return [unit(times(net.P, v)), unit(v)]; })); }
+    return got;
+  }
 
   // line: the note without its job name and date. steps: the names of that job's steps.
   // all holds the share for 'not about a step' first, then one for each step.
   // Returns {step, sure, all}: step is the place in the list, or -1 for "not about a step". sure goes from 0 to 1.
   function whichStep(line, steps) {
-    const m = open(), ids = pieces(line), names = steps.map(pieces), total = new Float64Array(steps.length + 1);
+    const m = open(), ids = pieces(line), names = steps.map(nameOf), total = new Float64Array(steps.length + 1);
     if (!ids.length) return { step: -1, sure: 0, all: [1, ...steps.map(() => 0)] };
     m.nets.forEach((net, k) => {
       const u = mean(ids, k), a = unit(times(net.P, u)), u1 = unit(u), h = times(net.H, u).map((x, i) => Math.max(0, x + net.h[i]));
-      const z = [net.b + h.reduce((s, x, i) => s + x * net.z[i], 0), ...names.map(n => { const v = mean(n, k), v1 = unit(v), b = unit(times(net.P, v)); return net.t * a.reduce((s, x, i) => s + x * b[i], 0) + net.r * u1.reduce((s, x, i) => s + x * v1[i], 0); })];
+      const z = [net.b + dot(h, net.z), ...names.map(n => net.t * dot(a, n[k][0]) + net.r * dot(u1, n[k][1]))];
       const top = Math.max(...z), p = z.map(x => Math.exp(x - top)), all = p.reduce((x, y) => x + y); p.forEach((x, i) => { total[i] += x / all / m.nets.length; });
     });
     const best = total.indexOf(Math.max(...total));

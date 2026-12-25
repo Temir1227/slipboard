@@ -333,6 +333,29 @@ test('waits that can not work are refused with the reason', () => {
   says(load({ today: '2027-01-04', week: 7, dates: '', answers: {}, tables: { jobs: 'Job,Promised finish\nA,2027-01-06\nB,2027-01-06\nC,2027-01-09', steps: 'Job,Step no,Step,Crew,Start,Workdays,Waits for\nA,1,Paint,X,2027-01-04,1,\nB,1,Paint,Y,2027-01-04,1,\nC,1,Dry,Z,2027-01-07,1,Paint' } }), /more than one step.*A \/ 1/);
 });
 
+// Days off, two people on one step, and jobs without a due date.
+test('days off and shared steps match the day-by-day walk, and a saved plan holds still', () => {
+  const sets = waiting.map((d0, k) => {
+    const c0 = d0.things.crew, at = n => new Date(Date.parse(d0.today) + n * 864e5).toISOString().slice(0, 10);
+    const first = { ...d0, things: { ...d0.things, job: d0.things.job.map((j, i) => (i + k) % 3 ? j : { ...j, free: true, any: k % 2 === 0 }), crew: c0.map((c, i) => (i + k) % 3 === 0 ? c : { ...c, off: [[at((i * 3 + k) % 9), at((i * 3 + k) % 9 + i % 4)], [at(14 + i), at(15 + i)]] }), step: d0.things.step.map((x, i) => (i + k) % 5 ? x : { ...x, with: [c0[(i + 1) % c0.length].id] }) } };
+    // Settled once, so that it is a plan that respects all of it.
+    const m0 = createMap(first); if (!m0.play()) return null; const data = m0.apply({ days: 0 }), map = createMap(data), cases = [{ problem: { days: 0 }, fixes: [] }]; assert.deepEqual(map.play().start, map.planned); assert.deepEqual(map.play().end, map.planEnd);
+    for (const p of [...map.open.slice(0, 6).map(o => ({ orders: [o] })), ...c0.flatMap(c => [0, 3, 8].map(n => ({ crew: c.id, from: map.toDate(map.now + n) }))), ...running(data).map(x => ({ step: x.id }))]) {
+      const problem = { ...p, days: 4 }; if (!map.play(problem)) continue; cases.push({ problem, fixes: [] });
+      for (const o of [...map.fixes(problem).slice(0, 3), ...map.helpers(problem).slice(0, 2)]) cases.push({ problem, fixes: [o.fix] });
+    }
+    return { data, cases };
+  }).filter(Boolean);
+  const walked = JSON.parse(execFileSync('python3', [path.join(__dirname, 'oracle.py')], { input: JSON.stringify(sets), maxBuffer: 1 << 28 }));
+  let n = 0, saved = 0;
+  sets.forEach(({ data, cases }, k) => { const map = createMap(data); cases.forEach((c, i) => {
+    const r = map.play(c.problem, c.fixes), w = walked[k][i], tell = JSON.stringify([k, data.today, data.week, c]); n++; for (const id in r.start) assert.equal(map.toDate(r.start[id]), w.start[id], tell + id); assert.deepEqual([r.total.fees, r.total.late], [w.fees, w.late], tell);
+    // Saved, the days away stay off, and nothing in the new plan moves by itself.
+    const next = createMap(map.apply(c.problem, c.fixes)), q = next.play(); if (!c.fixes.length || c.fixes[0].kind !== 'standin') saved++; assert.deepEqual([q.start, q.end], [r.start, r.end], tell);
+  }); });
+  console.log(`${n} cases with days off and shared steps compared`); assert.ok(n > 1000, n);
+});
+
 // Jobs whose steps go in any order, crews that can do several things at once, time away that starts later, and steps that should be finished but are not.
 test('any order, several at once, away later and overdue steps match the day-by-day walk', () => {
   const sets = waiting.map((d0, k) => {
