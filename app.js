@@ -23,7 +23,7 @@ const seen=()=>{try{return localStorage.getItem('tour-1')||Object.keys(all.space
 // When the browser runs out of room, the oldest ways back go first. The work itself always stays.
 const save=()=>{for(;;)try{localStorage.setItem(KEY,JSON.stringify(tour===null?all:{...all,cur:tourBack.cur,spaces:{...all.spaces,tour:undefined}}));return keep=true}catch{const l=Object.values(all.spaces).map(s=>s.log.filter(x=>x.was)).sort((a,b)=>b.length-a.length)[0];if(!l?.length)return keep=false;delete l.pop().was}};
 const fresh1=!seen();
-let W,word,view='map',flat=false,open=false,run=null,sel='',tab='what',M,M0,R,base,T,by='job',zoom=innerWidth<820?34:30,kind='job',filter='',weak=null,done=null,offers=[],doneMsg='',chain=new Set();
+let W,word,view='map',wk=0,flat=false,open=false,run=null,sel='',tab='what',M,M0,R,base,T,by='job',zoom=innerWidth<820?34:30,kind='job',filter='',weak=null,done=null,offers=[],doneMsg='',chain=new Set();
 
 const today=()=>W.today||localDay();
 const MARK='<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M3 24C10 13 17 9 24 9s14 4 21 15c-7 11-14 15-21 15S10 35 3 24z"/><circle cx="24" cy="24" r="9.5"/><circle cx="24" cy="24" r="3.5" class="pupil"/></svg>';
@@ -51,7 +51,7 @@ const EXAMPLE=`Moving out, by ${day(new Date(Date.now()+12*864e5).toISOString().
 New place, by ${day(new Date(Date.now()+16*864e5).toISOString().slice(0,10))}:
 - Paint the bedroom, me, 2 days, after load the truck
 - Put up the shelves, Sam, after paint the bedroom`;
-const draftRead=()=>{const D=W.draft??={},o={today:today(),week:W.week,dates:D.dates||(/^en-US|^en$/.test(navigator.language||'en-US')?'mdy':'dmy'),columns:D.columns,heading:D.heading};const r=readPlan(D.text||'',o);const begin=r.old&&!D.keepOld?D.begin||today():undefined;return{r,begin,m:makePlan(r,{today:today(),week:W.week,begin,any:D.any,things:W.things.job.length&&!D.replace?W.things:undefined}),o}};
+const draftRead=()=>{const D=W.draft??={},o={today:today(),week:W.week,dates:D.dates||(/^en-US|^en$/.test(navigator.language||'en-US')?'mdy':'dmy'),columns:D.columns,heading:D.heading};const r=readPlan(D.text||'',o);const begin=r.old&&!D.keepOld?D.begin||today():undefined;return{r,begin,m:makePlan(r,{today:today(),week:W.week,begin,any:D.any,big:D.big,things:W.things.job.length&&!D.replace?W.things:undefined}),o}};
 function vQuick(){
   const D=W.draft??={},adding=W.things.job.length>0;
   return`<div class="quick"><div class="card pad qleft"><h1>${adding?'Add to your plan':'What do you have to get done?'}</h1><p>Write it the way you would tell a friend, one line for each task. Or paste a table, or open an Excel or CSV file with any headings.</p>
@@ -73,7 +73,7 @@ function readHtml(){
   const calm=late&&!D.any&&!m.loose&&!r.odd?makePlan(r,{today:today(),week:W.week,begin,any:true,things:adding?active(W.things):undefined}):null,ease=calm&&calm.tasks.filter(t=>t.late).length<late;
   return`<h3>${m.things?`I read ${pl(m.tasks.length,lw('step'))}${m.grouped?` in ${pl(groups.size,lw('job'))}`:''}`:'No tasks to plan yet'}</h3>${m.things?`${r.odd?`<p class="warn"><b>${esc(r.odd)}</b> You can still try it.</p>`:`<p class="${late?'bad':m.due?'good':'soft'}">${late?`${pl(late,m.grouped?lw('job'):lw('step'))} can’t make the date.`:m.due?unused.length?'<span class="warn">Every date I used can be met. Look at what I did not use.</span>':'Every date can be met.':'There are no due dates yet, so nothing can be late. Add “by Jan 12” to a line, or go on.'}</p>`}<div class="qgo"><button class="b ${r.odd?'':'go '}mid" data-do="makeplan">${adding?'Add this to my plan':'Make this plan'}</button></div>${ease?`<div class="look"><b>Do the numbers mean an order?</b><p>I plan numbered lines one after another. Side by side, ${calm.tasks.some(t=>t.late)?'fewer dates are missed':'every date can be met'}.</p><div><button class="b" data-any="true">Plan them side by side</button></div></div>`:''}${unused.length?`<div class="look"><b>I did not use this</b><ul>${unused.slice(0,6).map(x=>`<li>${x}</li>`).join('')}</ul></div>`:''}<details><summary>What it doesn’t know</summary><ul class="plainlist small soft"><li>Who is able to do a task. You decide that.</li><li>Hours. It counts whole days, so two tasks of one person never share a day.</li><li>Changes on another phone. Each copy stands alone.</li></ul></details>`:''}
   ${r.old?`<div class="look"><b>These dates are from ${new Date(r.old+'T00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',month:'short',year:'numeric'})}</b><p>${begin?'I moved the whole plan, with every task to do again.':'Tasks that are not done start from today.'}</p>${begin?`<label>First day<input type="date" data-opt="begin" value="${begin}"></label>`:''}<label class="tick"><input type="checkbox" data-opt="keepOld" ${D.keepOld?'checked':''}> Keep the old dates</label></div>`:''}
-  ${m.tasks.length>1?`<div class="ord"><span class="small soft">Without a written “after”, tasks run</span>${seg('any',{true:'Side by side',false:'One after another'},String(D.any??m.loose))}</div>`:''}${pick}${dates}${notes.length?`<div class="look"><b>Worth a look</b><ul>${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></div>`:''}
+  ${m.tasks.length>1?`${r.big&&!adding?`<label class="tick"><input type="checkbox" data-opt="big" ${D.big===false?'':'checked'}> Everything has to be ready for ${esc(r.big.name)}, ${day(r.big.date)}</label>`:''}<div class="ord"><span class="small soft">Without a written “after”, tasks run</span>${seg('any',{true:'Side by side',false:'One after another'},String(D.any??m.loose))}</div>`:''}${pick}${dates}${notes.length?`<div class="look"><b>Worth a look</b><ul>${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></div>`:''}
   <div class="qlist">${[...groups].map(([g,l])=>{const row=(t,n)=>`<li><div><b>${esc(n)}</b><br><span class="small soft">${esc(t.who)}, ${when(t)}${t.due?`, due ${day(t.due)}`:''}</span></div>${t.late?'<span class="bad small">late</span>':t.ask?'<span class="warn small">who?</span>':''}</li>`;return l.length===1&&l[0].name.toLowerCase()===g.toLowerCase().replace(/ \(\d+\)$/,'')?`<ul class="list">${row(l[0],g)}</ul>`:`<h4>${esc(g)}</h4><ul class="list">${l.map(t=>row(t,t.name)).join('')}</ul>`}).join('')}</div>${m.tasks.length>80?`<p class="soft">And ${m.tasks.length-80} more.</p>`:''}`;
 }
 function readout(){if(!$('readout'))return;$('readout').innerHTML=readHtml();$('plan').className=isTab()?'tab':'';save()}
@@ -81,7 +81,7 @@ function makeIt(){
   const{m}=draftRead();if(!m.things)return;const n=m.tasks.length,add=W.things.job.length>0&&!W.draft.replace;W.ev=null;W.fixes=[];run=null;done=null;
   // Dates far apart were in the list itself, so they are not asked about again.
   for(const q of issues(m.things).questions)W.ok[q.key]='yes';
-  change(`${add?'Added':'Made a plan with'} ${pl(n,lw('step'))}`,m.things,m.notes);W.draft={};book=null;view='map';flat=false;open=false;sel='';tab='what';draw();scrollTo(0,0);toast(add?'Added to your plan.':'Here is your plan.',true);
+  change(`${add?'Added':'Made a plan with'} ${pl(n,lw('step'))}`,m.things,m.notes);W.draft={};book=null;view='week';wk=0;flat=false;open=false;sel='';tab='what';draw();scrollTo(0,0);toast(add?'Added to your plan.':'Here is your plan.',true);
 }
 async function takeFile(f){
   if(!f)return;const say=t=>{if($('plansaid'))$('plansaid').textContent=t};say('');if(f.size>8e6)return say('This file is too big. Up to 8 MB works.');
@@ -112,7 +112,7 @@ function sane(v){
     return{week:v.week===5?5:7,words:SETS[v.words]?v.words:'any',names:Object.fromEntries(Object.keys(KIND).map(k=>[k,S(v.names?.[k],24)])),things:clone(out),ok:Object.fromEntries(Object.entries(v.ok||{}).slice(0,500).filter(([,x])=>x==='yes'))};
   }catch{return null}
 }
-function openPlan(v){const m=all.spaces.mine??=fresh('mine');all.cur='mine';W=m;m.ev=null;m.fixes=[];m.week=v.week;m.words=v.words;m.names=v.names;m.ok=v.ok;m.draft={};word=wordsOf(m);change('Opened a saved plan',v.things);view='map';open=false;sel='';done=null;run=null;draw();toast('Here is your plan.',true)}
+function openPlan(v){const m=all.spaces.mine??=fresh('mine');all.cur='mine';W=m;m.ev=null;m.fixes=[];m.week=v.week;m.words=v.words;m.names=v.names;m.ok=v.ok;m.draft={};word=wordsOf(m);change('Opened a saved plan',v.things);view='week';wk=0;open=false;sel='';done=null;run=null;draw();toast('Here is your plan.',true)}
 const b64=u=>{let s='';for(const c of u)s+=String.fromCharCode(c);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')},pipe=async(u,z)=>{const r=new Blob([u]).stream().pipeThrough(z).getReader(),l=[];let n=0;for(;;){const{done:end,value}=await r.read();if(end)break;n+=value.length;if(n>5e6)throw Error('too big');l.push(value)}return new Uint8Array(await new Blob(l).arrayBuffer())};
 async function shareLink(){
   try{const u=await pipe(new TextEncoder().encode(JSON.stringify(packed())),new CompressionStream('deflate-raw')),link=(/^https?:$/.test(location.protocol)&&!window.claude?location.origin+location.pathname:HOME)+'#plan='+b64(u);
@@ -183,18 +183,18 @@ const fixText=f=>f.kind==='swap'?`Buy ${orderName(T[f.order])} from ${T[f.suppli
 const effect=(a,b)=>{const p=[],f=a.total.lateDays-b.total.lateDays,m=a.total.fees-b.total.fees;if(f)p.push(`${pl(f,'late day')} fewer`);if(a.total.late>b.total.late)p.push(pl(a.total.late-b.total.late,'promise')+' kept');if(m>0)p.push(usd(m)+' less in fees');if(!p.length)p.push(pl(a.total.slip-b.total.slip,'day')+' less slipping');return p.join(', ')};
 const money=n=>n?(n<0?'Saves '+usd(-n):'Costs '+usd(n)):'Free';
 
-const ICON={map:'M10 2l7 4v8l-7 4-7-4V6zM3 6l7 4 7-4M10 10v8',board:'M3 5h9M7 10h10M4 15h8',more:'M4 10h.1M10 10h.1M16 10h.1',records:'M3 4h14v12H3zM3 8h14M8 8v8',ideas:'M10 3v4M10 7l-5 4v5M10 7l5 4v5',data:'M10 3v9M6 8l4 4 4-4M4 16h12',log:'M10 5v5l3 2M10 3a7 7 0 1 0 .1 0',help:'M7.5 8a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M10 14.8v.1',own:'M10 4v12M4 10h12',order:'M2 6h10v8H2zM12 9h4l2 3v2h-6M5 14v2M15 14v2',crew:'M10 3l8 14H2zM10 8v4M10 14.5v.1',step:'M10 5v5l3 2M10 3a7 7 0 1 0 .1 0'};
-const VIEWS={quick:'Add a list',map:'Map',board:'Schedule',records:'Lists',ideas:'Compare plans',data:'Files and sharing',log:'History',more:'More'};
+const ICON={week:'M3 5h14v12H3zM3 9h14M7 3v4M13 3v4',map:'M10 2l7 4v8l-7 4-7-4V6zM3 6l7 4 7-4M10 10v8',board:'M3 5h9M7 10h10M4 15h8',more:'M4 10h.1M10 10h.1M16 10h.1',records:'M3 4h14v12H3zM3 8h14M8 8v8',ideas:'M10 3v4M10 7l-5 4v5M10 7l5 4v5',data:'M10 3v9M6 8l4 4 4-4M4 16h12',log:'M10 5v5l3 2M10 3a7 7 0 1 0 .1 0',help:'M7.5 8a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M10 14.8v.1',own:'M10 4v12M4 10h12',order:'M2 6h10v8H2zM12 9h4l2 3v2h-6M5 14v2M15 14v2',crew:'M10 3l8 14H2zM10 8v4M10 14.5v.1',step:'M10 5v5l3 2M10 3a7 7 0 1 0 .1 0'};
+const VIEWS={quick:'Add a list',week:'Week',map:'Map',board:'Schedule',records:'Lists',ideas:'Compare plans',data:'Files and sharing',log:'History',more:'More'};
 const INMORE=['ideas','data','log'],icon=k=>`<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ICON[k]}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 function dueNow(){if(!M)return[];return active(W.things).order.filter(o=>o.due<=today()).sort((a,b)=>a.due<b.due?-1:1)}
 function draw(){
   prep();save();
   document.body.dataset.page=view;document.body.classList.toggle('touring',tour!==null);
-  $('rail').innerHTML=['map','board','records','more'].map(k=>`<button data-view="${k}" ${k===view||k==='more'&&(INMORE.includes(view)||view==='quick'&&M)?'aria-current="page"':''}>${icon(k)}<span>${VIEWS[k]}</span></button>`).join('');
+  $('rail').innerHTML=['week','map','board','records','more'].map(k=>`<button data-view="${k}" ${k===view||k==='more'&&(INMORE.includes(view)||view==='quick'&&M)?'aria-current="page"':''}>${icon(k)}<span>${VIEWS[k]}</span></button>`).join('');
   $('space').innerHTML=Object.entries(NAMES).map(([k,v])=>`<option value="${k}" ${k===all.cur?'selected':''}>${v}</option>`).join('');
   $('today').textContent=(W.today?'Example day: ':'')+wday(today());$('undo').hidden=!W.log.some(l=>l.was);
   const box=$('board'),x=box?.scrollLeft,y=box?.scrollTop;
-  $('main').innerHTML=!M&&!['data','log','more','quick'].includes(view)?empty():({map:vMap,board:vBoard,more:vMore,records:vRecords,ideas:vIdeas,data:vData,log:vLog,quick:vQuick})[view]();
+  $('main').innerHTML=!M&&!['data','log','more','quick'].includes(view)?empty():({week:vWeek,map:vMap,board:vBoard,more:vMore,records:vRecords,ideas:vIdeas,data:vData,log:vLog,quick:vQuick})[view]();
   if($('board')&&x!==undefined){$('board').scrollLeft=x;$('board').scrollTop=y}if(view==='map'&&flat)lines();
   drawSide();if(view==='map'&&!flat)mount();drawTour();
 }
@@ -222,11 +222,34 @@ function acts(panel){
   if(run&&!run.done)l=[b('data-do="skip"','Skip to the answer')];
   else if(!W.ev&&done)l=[go('data-open="what"','Show me what to do'),b('data-do="finished"','Done')];
   else if(!W.ev&&overdue().length+missing().length)l=[go('data-open="what"','Check them'),b('data-do="wrong"','What happened?')];
-  else if(!W.ev)l=[go('data-do="wrong"','What happened?'),dueNow().length?b('data-open="what"',`${pl(dueNow().length,lw('order'))} to check`):b('data-open="what"','Today')];
+  else if(!W.ev)l=[go('data-do="wrong"','What happened?'),dueNow().length?b('data-open="what"',`${pl(dueNow().length,lw('order'))} to check`):view==='week'?'':b('data-open="what"','Today')];
   else{const ready=W.fixes.length||run?.done||R.total.lateDays<=base.total.lateDays;if(!panel&&takers())return`<div class="acts">${go('data-open="what"','See who could help')+b('data-do="commit"',W.fixes.length?'Save this plan':'Save it as it is')+b('data-do="drop"','Close')}</div>`;l=[ready?go('data-do="commit"',W.fixes.length?'Save this plan':'Save it as it is'):go('data-do="plan"','Find a way to catch up'),W.today||ready?'':b('data-do="commit"','Just save it'),panel?'':b('data-open="what"',W.fixes.length?'See the plan':'Details'),b('data-do="drop"','Close')]}
   return`<div class="acts">${l.join('')}</div>`;
 }
 const seg=(name,opts,cur)=>`<div class="seg" role="group">${Object.entries(opts).map(([k,v])=>`<button data-${name}="${k}" aria-pressed="${k===String(cur)}">${v}</button>`).join('')}</div>`;
+// The week, day by day: who does what, what arrives, what has to be ready.
+function weekDays(){
+  const D=M.data.things,t0=Date.parse(today()),mon=t0+wk*7*864e5,out=[],short=s=>D.job.length===1||T[s.job].name===s.name?s.name:`${s.name}, ${T[s.job].name}`,person=s=>[R.given[s.id]||s.crew,...(s.with||[])].filter(c=>T[c]).map(c=>T[c].name).join(' and ');
+  for(let i=0;i<7;i++){const date=new Date(mon+i*864e5).toISOString().slice(0,10),wd=new Date(mon+i*864e5).getUTCDay(),shut=W.week===5&&(wd===0||wd===6),n=shut?null:M.toDay(date),l=[];
+    if(!shut){
+      for(const s of D.step){const a=R.start[s.id],z=R.end[s.id];if(a===n||i===0&&a<n&&z>n)l.push({id:s.id,done:n<=M.toDay(today()),who:person(s),what:short(s),more:[z-n>1?`until ${d(z-1)}`:'',a!==M.planned[s.id]?`was ${d(M.planned[s.id])}`:'',a<n?'under way':''].filter(Boolean).join(', '),tone:R.jobs[s.job].late&&a!==M.planned[s.id]?'bad':''});else if(a<n&&z>n)l.push({id:s.id,who:person(s),what:`still on ${short(s)}`,more:'',soft:true,on:true})}
+      l.sort((x,y)=>!!x.on-!!y.on||(x.who<y.who?-1:1));
+      for(const o of D.order)if(R.lands[o.id]===n)l.unshift({id:o.id,who:'Arrives',what:o.name.startsWith('Order ')?o.id:o.name,more:`from ${T[o.supplier].name}`});
+      for(const j of D.job)if(!j.free&&R.jobs[j.id].promised===n)l.push({id:j.id,who:'Due',what:j.name,more:R.jobs[j.id].late?`${pl(R.jobs[j.id].late,'day')} late`:'on time',tone:R.jobs[j.id].late?'bad':'good'});
+      const off=[...D.crew.filter(c=>(c.off||[]).some(o=>o[0]<=date&&o[1]>=date)).map(c=>c.id),...(R.away&&n>=R.away[0]&&n<=R.away[1]?[W.ev.crew]:[])];for(const c of new Set(off))l.push({id:c,who:T[c].name,what:'away',soft:true});
+    }
+    out.push({date,shut,l})}
+  return out;
+}
+const weekName=()=>wk===0?'The next 7 days':wk===-1?'The 7 days before':`${day(weekDays()[0].date)} to ${day(weekDays()[6].date)}`;
+const weekText=()=>`${weekName()}\n`+weekDays().filter(x=>x.l.length).map(x=>`\n${wday(x.date)}\n`+x.l.map(e=>`- ${e.who}${e.soft&&!e.on?' is':':'} ${e.what}${e.more?` (${e.more})`:''}`).join('\n')).join('\n')+`\n\nAs of ${wday(today())}.`;
+function vWeek(){
+  const[h,p,c]=say(),l=weekDays(),D=M.data.things,next=D.job.filter(j=>!j.free).map(j=>[R.jobs[j.id],j]).filter(x=>x[0].promised>=M.now).sort((a,b)=>a[0].promised-b[0].promised)[0],left=next&&Math.round((Date.parse(next[1].promised)-Date.parse(today()))/864e5),after=D.step.filter(s=>R.start[s.id]>M.toDay(l[6].date)).length;
+  return`<div id="weektop"><div id="say"><i class="dot ${c}"></i><h1>${esc(h)}</h1><p>${esc(p)}</p>${next?`<p class="small soft">${esc(next[1].name)} is due ${left===0?'today':left===1?'tomorrow':`in ${left} days, ${day(next[1].promised)}`}.</p>`:''}</div>${acts()}</div>
+  <div class="week card"><div class="row whead"><h2 class="grow">${weekName()}</h2><button class="b tiny" data-wk="-1" aria-label="7 days back">‹</button>${wk?'<button class="b tiny" data-wk="0">Today</button>':''}<button class="b tiny" data-wk="1" aria-label="7 days on">›</button></div>
+  ${l.map(x=>`<section class="wday${x.l.length?'':' none'}"><h3>${x.date===today()?'Today, ':''}${wday(x.date)}</h3>${x.l.length?`<ul>${x.l.map(e=>`<li class="${e.soft?'soft':''}"><button class="lnk" data-sel="${esc(e.id)}"><b>${esc(e.who)}</b> ${esc(e.what)}${e.more?`<span class="small ${e.tone||'soft'}">${esc(e.more)}</span>`:''}</button>${e.done&&T[e.id]&&kindOfId(e.id)==='step'&&!W.today&&!W.ev?`<button class="b tiny" data-done="${esc(e.id)}">Done</button>`:''}</li>`).join('')}</ul>`:`<p class="small soft">${x.shut?'Weekend':'Nothing planned'}</p>`}</section>`).join('')}
+  ${after?`<p class="small soft pad">${pl(after,lw('step'))} ${after===1?'starts':'start'} later.</p>`:''}</div><div class="row noprint"><button class="b" data-do="weekcopy">Copy as a message</button><button class="b" data-do="weekprint">Print</button><button class="b" data-view="quick">Add more</button></div>`;
+}
 function vBoard(){
   const D=M.data.things,ps=D.step.map(s=>M.planned[s.id]),lo=Math.max(Math.min(0,...ps),-10),hi=Math.max(...D.job.map(j=>Math.max(R.jobs[j.id].finish,R.jobs[j.id].promised)),lo+24)+3,w=hi-lo,lab=innerWidth<820?116:168;
   const X=n=>`calc(var(--dw)*${n-lo})`,span=(a,b)=>`left:${X(Math.max(a,lo))};width:calc(var(--dw)*${b-Math.max(a,lo)} - 2px)`;
@@ -337,27 +360,27 @@ let said={text:'',path:[],rest:''},sayT;
 const sayHint=()=>{const D=M.data.things,c=D.crew.find(c=>!['Me','Nobody yet','Everyone','Waiting'].includes(c.name)&&M.lineUp[c.id]),o=D.order.find(o=>!M.locked[o.step]);return`${c&&all.cur!=='factory'?`${c.name} is ${all.cur==='mine'?'sick':'away'} until Thursday`:`${D.step.find(s=>base.end[s.id]>M.now)?.name||'The first task'} takes 2 days longer`}${o?`, or: the ${o.name.toLowerCase()} comes a week late`:''}`};
 const sayRead=()=>{let a=readSay(said.text,{things:active(W.things),today:today(),week:W.week,dates:/^en-US|^en$/.test(navigator.language||'en-US')?'mdy':'dmy',end:id=>iso(M0.planEnd[id]-1)});const rest=a.rest;for(const i of said.path)a=a.options?.[i]?.[1]||a;return{...a,rest}};
 function sayHtml(){
-  if(!said.text.trim())return'';const a=sayRead(),more=a.rest?`<p class="small soft">One thing at a time. Next you can say: “${esc(a.rest)}”</p>`:'',go=(t,x='')=>`<button type="button" class="b go mid" data-do="sayok">${t}</button>${x}`,line=t=>`<p class="heard"><span class="small soft">I understood</span><b>${esc(cap(t))}.</b></p>`;
-  if(a.ask)return`<p><b>${esc(a.ask)}</b></p><div class="opts">${a.options.map(([l],i)=>`<button type="button" class="b" data-pick="${i}">${esc(l)}</button>`).join('')}</div>${more}`;
+  if(!said.text.trim())return'';const a=sayRead(),more=a.rest?`<p class="small soft">One thing at a time. Next you can say: “${esc(a.rest)}”</p>`:'',go=(t,x='')=>`<button type="button" class="b go mid" data-do="sayok">${t}</button>${x}`,extra=(a.maybe?'<p class="warn small">You are not sure yet. This only shows what would happen. Save it when you know.</p>':'')+(a.unused?`<p class="warn small">I did not use: ${a.unused.map(esc).join(', ')}</p>`:''),line=t=>`<p class="heard"><span class="small soft">I understood</span><b>${esc(cap(t))}.</b></p>${extra}`;
+  if(a.ask)return`<p><b>${esc(a.ask)}</b></p>${extra}<div class="opts">${a.options.map(([l],i)=>`<button type="button" class="b" data-pick="${i}">${esc(l)}</button>`).join('')}</div>${more}`;
   if(a.no!==undefined)return a.no?`<p class="warn">${esc(a.no)}</p><p class="small soft">Say it with the name of a person, a ${lw('step')} or a ${lw('order')} in your plan. Nothing has changed.</p>`:'';
   if(a.link)return`<p>${esc(a.note)}</p><button type="button" class="b go mid" data-do="sayok">Open it</button>`;
-  if(a.event){const m=M0.play(a.event),t=m&&newly(m).length,n=m&&M0.data.things.step.filter(s=>m.end[s.id]>M0.planEnd[s.id]).length,e=a.event,x=e.crew?`. ${T[e.crew].name==='Me'?'You are':T[e.crew].name+' is'} back ${d(M0.toDay(e.from&&e.from>today()?e.from:today())+e.days)}`:'';return line(evText(e)+x)+`<p class="${t?'bad':'soft'}">${n?`${pl(n,lw('step'))} ${n===1?'moves':'move'}${t?`, and ${pl(t,lw('job'))} will be late`:'. Nothing is late'}.`:'Nothing moves.'}</p>`+go('Show me what happens')+more}
+  if(a.event){const m=M0.play(a.event),t=m&&newly(m).length,n=m&&M0.data.things.step.filter(s=>m.end[s.id]>M0.planEnd[s.id]).length,e=a.event,swap=!m?'':e.orders?`. ${day(T[e.orders[0]].due)} → ${d(m.lands[e.orders[0]])}`:e.step?`. It ended ${d(M0.planEnd[e.step]-1)}, now ${d(m.end[e.step]-1)}`:'',x=e.crew?`. ${T[e.crew].name==='Me'?'You are':T[e.crew].name+' is'} back ${d(M0.toDay(e.from&&e.from>today()?e.from:today())+e.days)}`:'';return line(evText(e)+x+swap)+`<p class="${t?'bad':'soft'}">${n?`${pl(n,lw('step'))} ${n===1?'moves':'move'}${t?`, and ${pl(t,lw('job'))} will be late`:'. Nothing is late'}.`:'Nothing moves.'}</p>`+go('Show me what happens')+more}
   if(a.done)return line(`${stepName(a.done)} is done`)+go('Tick it off')+more;
   if(a.got)return line(`${orderName(T[a.got[0]])} is here`)+go('Tick it off')+more;
   if(a.ordered)return line(`${orderName(T[a.ordered[0][0]])} comes ${day(a.ordered[1])}, earlier than ${day(T[a.ordered[0][0]].due)}`)+go('Save the new day')+more;
-  if(a.promised)return line(a.day?`${stepName(a.day)} is now on ${day(a.promised[1])}`:`${T[a.promised[0]].name} has to be ready by ${day(a.promised[1])}`)+go('Change it')+more;
+  if(a.promised)return line(a.day?`${stepName(a.day)} is now on ${day(a.promised[1])}, not ${day(T[a.day].start)}`:`${T[a.promised[0]].name} has to be ready by ${day(a.promised[1])}, not ${day(T[a.promised[0]].promised)}`)+(a.also?`<p>These have a set day too: ${a.also.map(s=>`${esc(T[s].name)}, ${day(T[s].start)}`).join('; ')}.</p><button type="button" class="b go mid" data-do="sayall">Move them along</button><button type="button" class="b mid" data-do="sayok">Change only ${esc(T[a.day].name)}</button>`:go('Change it'))+more;
   if(a.give)return line(`${T[a.give[1]].name==='Me'?'You do':T[a.give[1]].name+' does'} ${stepName(a.give[0])}, not ${T[T[a.give[0]].crew].name==='Me'?'you':T[T[a.give[0]].crew].name}`)+go('Change it')+more;
   return'';
 }
 // Puts it into the plan. A delay is only shown first. Everything else is saved, and Undo takes it back.
-function sayDo(){
+function sayDo(all){
   const a=sayRead(),th=clone(W.things),keep=a.rest||'';$('dlg').close();said={text:keep,path:[],rest:''};
   const save=(t,x,msg)=>{const f=repair(x);change(t,f||x);W.ev=null;W.fixes=[];done=null;draw();toast(msg,true)};
   if(a.event)return attempt(a.event);if(a.link){sel=a.link;tab='item';open=true;return draw()}
   if(a.done){const n=stepName(a.done);th.step.find(s=>s.id===a.done).done=true;return save(`${n}: done`,th,`${T[a.done].name}: done.`)}
   if(a.got){for(const o of th.order)if(a.got.includes(o.id))o.arrived=true;return save(`${T[a.got[0]].name} arrived`,th,`${T[a.got[0]].name} is ticked off.`)}
   if(a.ordered){for(const o of th.order)if(a.ordered[0].includes(o.id))o.due=a.ordered[1];return save(`${T[a.ordered[0][0]].name} comes ${day(a.ordered[1])}`,th,'Saved.')}
-  if(a.promised){const[j,v]=a.promised,x=th.job.find(o=>o.id===j);if(a.day)th.step.find(s=>s.id===a.day).start=v;if(!a.day||v>x.promised||x.promised===T[a.day].start)x.promised=v;delete x.free;return save(`${T[a.day||j].name} is now ${a.day?'on':'due'} ${day(v)}`,th,'Saved.')}
+  if(a.promised){const[j,v]=a.promised,x=th.job.find(o=>o.id===j);if(a.day){const s0=th.step.find(s=>s.id===a.day),by=Date.parse(v)-Date.parse(s0.start);s0.start=v;if(all===true)for(const s of th.step)if(a.also?.includes(s.id)){let t=new Date(Date.parse(s.start)+by).toISOString().slice(0,10);if(t<today())t=today();s.start=t}}if(!a.day||v>x.promised||x.promised===T[a.day].start)x.promised=v;delete x.free;return save(`${T[a.day||j].name} is now ${a.day?'on':'due'} ${day(v)}`,th,'Saved.')}
   if(a.give){const[s,c]=a.give,x=th.step.find(o=>o.id===s);x.crew=c;if(x.with)x.with=x.with.filter(y=>y!==c);return save(`${T[c].name} takes over ${stepName(s)}`,th,'Saved.')}
 }
 function wrong(){
@@ -369,7 +392,7 @@ function wrong(){
 // The overview. It opens by itself the first time, and from the question mark after that.
 let tour=null,tourBack=null,first=false,wipe=false;
 function help(){
-  $('dlg').innerHTML=`<form method="dialog" class="help"><p class="eye">${MARK}</p><h2>One thing goes wrong.<br>See everything it touches.</h2><p>The fabric comes late, so the dress is late. The seamstress is busy, so the suits are late too. ${NAME} follows that chain for you and looks for a cheap way out.</p><p>Use it for anything with a date: a wedding, a move, a launch, a building job, a factory.</p><ol class="three"><li><b>Say what went wrong</b><span>Something comes late, someone is away, or a task takes longer.</span></li><li><b>See what it hits</b><span>The map shows everything that will be late.</span></li><li><b>Get a plan</b><span>It tries the possible fixes and shows the best it found.</span></li></ol><p class="key"><span><i class="k0"></i>On time</span><span><i class="k1"></i>Moved, still on time</span><span><i class="k2"></i>Late</span></p><div class="row"><button type="button" class="b go grow mid" data-do="tour">Show me, in 4 steps</button><button class="b">${first?'Skip':'Close'}</button></div><div><button type="button" class="b mid" style="width:100%" data-do="mine">Make my own plan</button></div><p class="small soft">The schedule follows fixed rules. A small model${MODEL&&` named ${MODEL}`} helps read your notes. Both run in your browser, and your own work stays there. The examples are made up.</p></form>`;
+  $('dlg').innerHTML=`<form method="dialog" class="help"><p class="eye">${MARK}</p><h2>One thing goes wrong.<br>See everything it touches.</h2><p>The fabric comes late, so the dress is late. The seamstress is busy, so the suits are late too. ${NAME} follows that chain for you and looks for a cheap way out.</p><p>Use it for anything with a date: a wedding, a move, a launch, a building job, a factory.</p><ol class="three"><li><b>Say what went wrong</b><span>Something comes late, someone is away, or a task takes longer.</span></li><li><b>See what it hits</b><span>You see everything that will be late.</span></li><li><b>Get a plan</b><span>It tries the possible fixes and shows the best it found.</span></li></ol><p class="key"><span><i class="k0"></i>On time</span><span><i class="k1"></i>Moved, still on time</span><span><i class="k2"></i>Late</span></p><div class="row"><button type="button" class="b go grow mid" data-do="tour">Show me, in 4 steps</button><button class="b">${first?'Skip':'Close'}</button></div><div><button type="button" class="b mid" style="width:100%" data-do="mine">Make my own plan</button></div><p class="small soft">The schedule follows fixed rules. A small model${MODEL&&` named ${MODEL}`} helps read your notes. Both run in your browser, and your own work stays there. The examples are made up.</p></form>`;
   $('dlg').showModal();
 }
 const LEGS=[
@@ -490,7 +513,7 @@ function todo(){
   const w=[],say=[];
   for(const f of W.fixes){if(f.kind==='swap')w.push(`Cancel ${orderName(T[f.order])} with ${T[T[f.order].supplier].name}. Order ${T[f.order].name} from ${T[f.supplier].name}, about ${usd(T[f.order].cost+M.fixCost(f))}, to land ${d(R.lands[f.order])}.`);if(f.kind==='standin')w.push(`Book ${word.extra==='hired help'?word.extra:an(word.extra)} for ${stepName(f.step)}, ${d(R.start[f.step])} to ${d(R.end[f.step]-1)}, about ${usd(M.fixCost(f))}.`)}
   for(const f of W.fixes)if(f.kind==='give'){const n=T[f.to].name,when=R.end[f.step]-R.start[f.step]>1?`${d(R.start[f.step])} to ${d(R.end[f.step]-1)}`:d(R.start[f.step]);w.push(n==='Me'?`You: do ${stepName(f.step)}, ${when}.`:`Ask ${n} to take over ${stepName(f.step)}, ${when}.`);if(n!=='Me')say.push([`To ${n}`,`Hi ${n}. Could you take over ${T[f.step].name} for ${T[T[f.step].job].name}? It would be ${when}. Tell me if that does not work.`])}
-  for(const c of M.data.things.crew){const l=(M.lineUp[c.id]||[]).filter(s=>R.start[s]!==M.planned[s]&&!T[s].on&&!W.fixes.some(f=>['standin','give'].includes(f.kind)&&f.step===s));if(l.length)w.push(`${c.name==='Me'?'You':`Tell ${c.name}`}: ${l.sort((a,b)=>R.start[a]-R.start[b]).map(s=>`${stepName(s)} ${R.start[s]>M.planned[s]?'now ':''}starts ${d(R.start[s])}`).join('; ')}.`)}
+  for(const c of M.data.things.crew){const l=(M.lineUp[c.id]||[]).filter(s=>R.start[s]!==M.planned[s]&&!T[s].on&&!W.fixes.some(f=>['standin','give'].includes(f.kind)&&f.step===s));if(l.length&&c.name==='Waiting')continue;if(l.length&&c.name==='Nobody yet'){w.push(`Find someone for ${l.map(s=>`${stepName(s)}, ${d(R.start[s])}`).join('; ')}.`);continue}if(l.length)w.push(`${c.name==='Me'?'You':`Tell ${c.name}`}: ${l.sort((a,b)=>R.start[a]-R.start[b]).map(s=>`${stepName(s)} ${R.start[s]>M.planned[s]?'now ':''}starts ${d(R.start[s])}`).join('; ')}.`)}
   for(const j of M.data.things.job){const r=R.jobs[j.id],fix=fixedMoved(j.id);
     if(fix){const c=M.why(R,fix.id)[0],x=['step','crew','wait'].includes(c.kind)?`, but ${stepName(c.cause)} is only done ${d(R.end[c.cause]-1)}`:c.kind==='order'?`, but ${orderName(T[c.cause])} only comes ${d(R.lands[c.cause])}`:'';w.unshift(`${stepName(fix.id)} is set for ${d(M.planned[fix.id])}${x}. Move that day, or get help so it is ready in time.`);continue}
     if(r.late&&r.slip>0)say.push([`To ${j.customer||(word.who==='Customer'?'the customer':'anyone waiting')} about ${j.name}`,word.who==='Customer'?`Hello, a delay on our side moves ${j.name}. We promised ${long(j.promised)}. It will now be finished on ${long(iso(r.finish))}. I am sorry about this, and I will tell you if anything changes.`:`Hello. ${j.name}: this was planned for ${long(j.promised)}. It will now be ready on ${long(iso(r.finish))}. I will tell you if anything changes.`])}
@@ -607,8 +630,8 @@ const DO={
   addlist:()=>{all.cur='mine';view='quick';sel='';open=false;run=null;draw()},copyfile:()=>give('argus-plan.json','application/json',JSON.stringify(packed())),link:shareLink,calendar:()=>give('argus-calendar.ics','text/calendar',ics()),openshared:()=>{const v=arrived;arrived=null;$('dlg').close();openPlan(v)},
   undo:()=>{const i=W.log.findIndex(l=>l.was);if(i>=0)back(i)},
   plan:()=>solve(),skip:()=>finish(),
-  wrong:()=>{bad.k='';wrong()},help,tour:()=>{wipe=first;$('dlg').close();leg(0)},shut:()=>{open=false;sel='';draw()},mine:()=>{if($('dlg').open)$('dlg').close();all.cur='mine';view='map';run=null;sel='';done=null;open=false;draw()},
-  sayok:sayDo,ask:()=>{const v=bad.id,n=bad.days;$('dlg').close();if(v)attempt(bad.k==='order'?{orders:[v],days:n}:bad.k==='crew'?{crew:v,days:n,...(bad.from>today()&&{from:bad.from})}:{step:v,days:n})},
+  wrong:()=>{bad.k='';wrong()},help,tour:()=>{wipe=first;$('dlg').close();leg(0)},shut:()=>{open=false;sel='';draw()},mine:()=>{if($('dlg').open)$('dlg').close();all.cur='mine';view='week';wk=0;run=null;sel='';done=null;open=false;draw()},
+  weekcopy:()=>copy(weekText()),weekprint:()=>print(),sayok:()=>sayDo(),sayall:()=>sayDo(true),ask:()=>{const v=bad.id,n=bad.days;$('dlg').close();if(v)attempt(bad.k==='order'?{orders:[v],days:n}:bad.k==='crew'?{crew:v,days:n,...(bad.from>today()&&{from:bad.from})}:{step:v,days:n})},
   nofix:()=>{W.fixes=[];doneMsg='';draw()},
   drop:()=>{open=false;sel='';run=null;W.ev=null;W.fixes=[];doneMsg='';draw()},
   keep:()=>{W.ideas.push({name:cap(evText())+(W.fixes.length?`, with ${W.fixes.length===1?'1 fix':W.fixes.length+' fixes'}`:', no fixes'),ev:W.ev,fixes:W.fixes});draw();toast('Kept. Compare it under More, Compare plans.')},
@@ -625,8 +648,9 @@ const DO={
 };
 document.addEventListener('click',e=>{
   if(!e.target.closest('#find'))$('found').hidden=true;
-  const b=e.target.closest('[data-do],[data-view],[data-flat],[data-cam],[data-ask],[data-pick],[data-days],[data-leg],[data-open],[data-by],[data-zoom],[data-kind],[data-try],[data-got],[data-done],[data-list],[data-any],[data-fix],[data-unfix],[data-edit],[data-new],[data-say],[data-idea],[data-noidea],[data-back],[data-notes],[data-out],[data-delop],[data-sel]');if(!b||b.disabled)return;const D=b.dataset;
+  const b=e.target.closest('[data-do],[data-view],[data-flat],[data-cam],[data-ask],[data-pick],[data-wk],[data-days],[data-leg],[data-open],[data-by],[data-zoom],[data-kind],[data-try],[data-got],[data-done],[data-list],[data-any],[data-fix],[data-unfix],[data-edit],[data-new],[data-say],[data-idea],[data-noidea],[data-back],[data-notes],[data-out],[data-delop],[data-sel]');if(!b||b.disabled)return;const D=b.dataset;
   if(D.do)return DO[D.do]();
+  if(D.wk){wk=D.wk==='0'?0:wk+ +D.wk;return draw()}
   if(D.pick){said.path.push(+D.pick);$('sayout').innerHTML=sayHtml();return $('sayout').querySelector('button')?.focus()}
   if(D.view){view=D.view;open=false;if(tour!==null)return;if(innerWidth<=820)scrollTo(0,0);return draw()}
   if(D.flat){flat=D.flat==='true';return draw()}if(D.cam)return D.cam==='reset'?stage.reset():stage.zoom(D.cam==='in'?1.2:.83);if(D.ask){bad={k:D.ask,id:'',from:'',days:{order:5,crew:3,step:2}[D.ask]};wrong();return $('askwhat')?.focus()}if(D.days){bad.days=+D.days;wrong();return $('dlg').querySelector(`[data-days="${D.days}"]`).focus()}
@@ -650,7 +674,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('submit',e=>{if(e.target===$('form')){e.preventDefault();submit()}});
 document.addEventListener('change',e=>{const t=e.target;
-  if(t.id==='space'){all.cur=t.value;sel='';done=null;doneMsg='';tab='what';result='';if(view==='log')view='map';run=null;open=false;return draw()}
+  if(t.id==='space'){all.cur=t.value;sel='';done=null;doneMsg='';tab='what';result='';wk=0;if(view==='log'||view==='week'||view==='map'||view==='quick')view=all.cur==='mine'?'week':'map';run=null;open=false;return draw()}
   if(t.id==='askwhat'){bad.id=t.value;return}if(t.id==='askfrom'){bad.from=t.value;return}
   if('after'in t.dataset){
     // It can't start before that is done, so an earlier start date moves up by itself.
@@ -681,7 +705,7 @@ document.addEventListener('keydown',e=>{if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/
 document.addEventListener('toggle',e=>{const f=e.target.dataset?.fold;if(f)folds[f]=e.target.open;const j=e.target.dataset?.job;if(j&&e.target.open&&sel!==j){sel=j;draw()}},true);
 const ro=new ResizeObserver(lines);ro.observe($('main'));let wide=innerWidth>820;addEventListener('resize',()=>{if(wide!==innerWidth>820){wide=!wide;draw()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!W.today&&!$('dlg').open&&view!=='data')draw()});
-$('brand').innerHTML=MARK+`<span>${NAME}</span>`;draw();document.fonts?.ready.then(lines);
+$('brand').innerHTML=MARK+`<span>${NAME}</span>`;if(all.cur==='mine')view='week';draw();document.fonts?.ready.then(lines);
 for(const k of['dragover','drop'])document.addEventListener(k,e=>{if(!$('plan'))return;e.preventDefault();if(k==='drop'&&e.dataTransfer.files[0])takeFile(e.dataTransfer.files[0])});
 addEventListener('hashchange',readLink);
 if(/^#plan=/.test(location.hash))readLink();
