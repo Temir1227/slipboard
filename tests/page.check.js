@@ -242,8 +242,16 @@ const flows = {
     await under('map'); await p.click('#rail [data-view=week]'); assert.equal(await page(), 'week'); await under('week');
     const slide = async (a, b) => { const [x, y] = await box(a), [z, w] = await box(b); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move((x + z) / 2, y, { steps: 4 }); await p.mouse.move(z, w, { steps: 4 }); await p.mouse.up(); };
     await slide('week', 'records'); assert.equal(await page(), 'records'); await under('records'); await p.click('#rail [data-view=board]'); assert.equal(await page(), 'board'); await p.click('[data-by=crew]'); await p.waitForFunction(() => { const s = document.querySelector('.seg'), a = s.querySelector('.pill').getBoundingClientRect(), b = s.querySelector('[data-by=crew]').getBoundingClientRect(); return Math.abs(a.left - b.left) < 2 && Math.abs(a.width - b.width) < 2; });
-    await go(p, 'data'); await under('more'); assert.equal(await p.locator('#rail [aria-current]').count(), 1); assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('#brand .iris')).stroke), 'rgb(255, 45, 70)');
+    await go(p, 'data'); await under('more'); assert.equal(await p.locator('#rail [aria-current]').count(), 1); assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('#brand .iris')).stroke), 'rgb(169, 220, 255)');
     await p.emulateMedia({ reducedMotion: 'reduce' }); assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('#brand .lid')).animationName), 'none'); await p.click('#rail [data-view=map]'); await under('map');
+  },
+  // The opening screen: it waits for a choice the first time, passes by itself on a later visit, and never comes back on a reload.
+  async gate(p, t) {
+    const shown = () => p.locator('#gate').isVisible(); assert.equal(await shown(), false); await p.reload(); assert.equal(await shown(), false);
+    await p.evaluate(() => sessionStorage.clear()); await p.reload(); assert.equal(await shown(), true); assert.equal(await p.locator('#gate .acts').count(), 0); await p.waitForFunction(() => !document.getElementById('gate').open && !document.querySelector('.gate-eye')); assert.match(await t('#say'), /10 jobs will be late/);
+    await p.evaluate(() => sessionStorage.clear()); await p.reload(); await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.getElementById('gate').open);
+    await p.evaluate(() => { sessionStorage.clear(); localStorage.clear(); }); await p.reload(); assert.match(await t('#gate'), /See everything it touches/); await p.waitForTimeout(3000); assert.equal(await shown(), true); await p.click('#gate [data-do=mine]'); assert.equal(await shown(), false); assert.match(await t('#main'), /What do you have to get done/);
+    await p.evaluate(() => { sessionStorage.clear(); localStorage.clear(); }); await p.reload(); await p.click('#gate [data-do=tour]'); assert.match(await t('#tour'), /This is a wedding/); await p.waitForFunction(() => !document.querySelector('.gate-eye'));
   },
   // An Excel file with its own headings, columns changed by hand, and files that can't be read.
   async sheet(p, t) {
@@ -295,6 +303,8 @@ const flows = {
     try { await flows[name](p, s => p.locator(s).innerText().then(x => x.replace(/\s+/g, ' '))); assert.deepEqual(wrong, []); console.log(name, width, 'fine'); }
     catch (e) { console.log(name, width, 'FAILED', wrong, String(e.stack).slice(0, 900)); if (pics) await p.screenshot({ path: `${pics}/fail-${name}-${width}.jpg`, type: 'jpeg', quality: 80 }); process.exitCode = 1; }
   };
-  await Promise.all(Object.keys(flows).flatMap(n => [run(n, 1280, 800, 'light'), run(n, 390, 844, 'dark')]));
+  // Six at a time, because without a graphics chip every open page draws its eye on the processor.
+  const todo = Object.keys(flows).flatMap(n => [[n, 1280, 800, 'light'], [n, 390, 844, 'dark']]);
+  await Promise.all(Array.from({ length: 6 }, async () => { while (todo.length) await run(...todo.shift()); }));
   await b.close(); web.close();
 })();

@@ -18,7 +18,7 @@ h1,h2,h3,p,ul,ol,dl{margin:0;padding:0}ul,ol{list-style:none}h1{font-size:18px;l
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.grow{flex:1 1 0}
 input,select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:34px;padding:5px 9px;width:100%}textarea{font:13px/1.45 ui-monospace,monospace;height:110px;white-space:pre;overflow:auto}input[type=range]{padding:0;border:0;background:none;appearance:none;height:34px}input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--stepline)}input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--stepline)}input[type=range]::-webkit-slider-thumb{appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--blue)}input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:50%;background:var(--blue)}input[type=checkbox]{width:18px;min-height:18px}
 label{display:block;font-weight:550;font-size:13px}label>input,label>select,label>textarea{margin-top:4px;font-weight:400;font-size:14px}
-#top{position:relative;z-index:6;flex:none;padding:10px 16px;display:flex;gap:10px;align-items:center}#top select{width:auto;max-width:210px}#brand{font-size:19px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;display:flex;gap:10px;align-items:center;margin-right:14px}#brand svg,.eye svg{width:30px;height:30px}
+#top{position:relative;z-index:6;flex:none;padding:10px 16px;display:flex;gap:10px;align-items:center}#top select{width:auto;max-width:210px}#brand{font-size:19px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;display:flex;gap:10px;align-items:center;margin-right:14px}#brand svg{width:30px;height:30px}#brand .eye3{width:44px;height:44px;margin:-6px -4px -6px -6px}.eye .eye3{width:76px;height:76px}
 #rail{display:flex;gap:2px}#rail button{padding:7px 13px;min-height:36px;border-radius:8px;color:var(--soft);font-weight:550}#rail button:hover{color:var(--ink)}#rail button[aria-current=page]{color:var(--ink)}#rail svg{display:none}
 body[data-page=map] #find,body[data-page=map] #today,body[data-page=more] #find{display:none}
 #find{position:relative;flex:0 1 230px}#found{position:absolute;z-index:9;top:38px;left:0;right:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #0004;max-height:340px;overflow:auto}#found button{display:flex;gap:8px;width:100%;padding:8px 10px}#found button:hover,#found button:focus{background:var(--raise)}
@@ -92,13 +92,20 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
 @media(max-width:820px){.wday .lnk{padding:6px 0;min-height:0}.wday li.soft .lnk{min-height:0;padding:5px 0}}
 
 .left{display:grid;gap:4px;margin:2px 0 6px}.left>div{position:relative;height:8px;border-radius:4px;background:var(--raise);overflow:hidden}.left i{position:absolute;top:0;bottom:0;left:0;background:#7d8896}.left .room{background:repeating-linear-gradient(90deg,#2f9d6c 0 3px,transparent 3px 6px)}.left .over{background:#ff4254}.left p{display:flex;justify-content:space-between;font-size:12px;color:var(--soft)}
-/* Glass tabs, sliding pill and the eye. Set --eye for the colour of the eye. */
+
+#gate{position:fixed;inset:0;width:100vw;max-width:none;height:100dvh;max-height:none;border:0;border-radius:0;background:#000;box-shadow:none;overflow:hidden}#gate::backdrop{background:#000}#gate[open]{animation:none}
+#gate form{position:relative;z-index:1;height:100%;box-sizing:border-box;padding:0 clamp(28px,7vw,110px)!important;display:grid;align-content:center;justify-items:start;gap:16px}#gate form>*{max-width:430px}#gate .name{font:600 20px Oxanium,sans-serif;letter-spacing:.34em;text-transform:uppercase;color:#a9dcff}#gate h2{font-size:clamp(28px,2.7vw,44px);line-height:1.08}#gate p{color:#c3c9d1;font-size:16px}#gate p.small{font-size:13px;color:var(--soft)}
+#gate .acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;margin-top:8px}#gate .acts .b{min-height:48px;border-radius:999px;background:linear-gradient(180deg,#ffffff24,#ffffff0d),#14161bcc;border-color:#ffffff2b;padding:5px 10px}#gate .acts .go{grid-column:1/-1;background:var(--act);font-size:16px}
+#gate .brief{justify-items:center;align-content:end;padding-bottom:13vh!important}#gate .brief .name{font-size:26px;padding-left:.34em}.skip{position:absolute;inset:0;max-width:none!important}
+@media(max-width:820px){#gate form{align-content:end;justify-items:center;text-align:center;padding:0 20px calc(26px + env(safe-area-inset-bottom))!important;gap:12px;background:linear-gradient(0deg,#000 38%,#0000 62%)}#gate h2{font-size:clamp(22px,6.7vw,28px)}#gate .name{font-size:18px;padding-left:.34em}#gate .brief{background:none}}
+@media(prefers-reduced-motion:no-preference){#gate form>*:not(.skip){animation:rise .7s .7s cubic-bezier(.2,.8,.2,1) backwards}#gate form>*:nth-child(2){animation-delay:.85s}#gate form>*:nth-child(3){animation-delay:.95s}#gate form>*:nth-child(4){animation-delay:1.05s}#gate form>*:nth-child(5){animation-delay:1.15s}}@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+/* Glass tabs, sliding pill and the eye. Set --eye for the colour of the flat eye. */
 .glass{position:relative;background:linear-gradient(180deg,#ffffff1c,#ffffff0a),#14161bdb;-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:1px solid #ffffff24;box-shadow:inset 0 1px 0 #ffffff2e,inset 0 -1px 0 #ffffff0d,0 8px 28px #0009}
 .tabs{border-radius:999px;padding:3px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .tabs button{position:relative;z-index:1;border-radius:999px!important;background:none!important;transition:color .2s,transform .2s}.tabs button.under{color:#fff!important}.tabs button:active{transform:scale(.95)}
 .pill{position:absolute;left:0;top:0;z-index:0;border-radius:999px;pointer-events:none;background:linear-gradient(180deg,#ffffff3d,#ffffff1a);box-shadow:inset 0 1px 0 #ffffff66,inset 0 0 0 1px #ffffff1f,0 2px 10px #0008}.pill[hidden]{display:none}
 .sliding .pill{background:linear-gradient(180deg,#ffffff57,#ffffff24);scale:1.06 1.1}
-.eyeball{overflow:visible;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--eye,#ff2d46) 70%,transparent))}.eyeball path,.eyeball .iris{fill:none;stroke:var(--eye,#ff2d46);stroke-width:2.4}.eyeball .iris{fill:color-mix(in srgb,var(--eye,#ff2d46) 24%,transparent)}.eyeball .pupil{fill:var(--eye,#ff2d46);stroke:none;transform-box:fill-box;transform-origin:center}.eyeball .glint{fill:#fff;stroke:none}
+.eyeball{overflow:visible;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--eye,#a9dcff) 70%,transparent))}.eyeball path,.eyeball .iris{fill:none;stroke:var(--eye,#a9dcff);stroke-width:2.4}.eyeball .iris{fill:color-mix(in srgb,var(--eye,#a9dcff) 24%,transparent)}.eyeball .pupil{fill:var(--eye,#a9dcff);stroke:none;transform-box:fill-box;transform-origin:center}.eyeball .glint{fill:#fff;stroke:none}
 .eyeball .lid{transform-origin:24px 24px}.eyeball .gaze{transition:transform .16s ease-out}
 @media(prefers-reduced-motion:no-preference){.pill{transition:transform .42s cubic-bezier(.3,1.35,.5,1),width .3s,scale .2s}.sliding .pill{transition:scale .2s}
 .eyeball .lid{animation:blink 6.5s infinite}.eyeball .drift{animation:drift 11s ease-in-out infinite}.eyeball.looking .drift{animation-play-state:paused}.eyeball .pupil{animation:pulse 3.2s ease-in-out infinite}.busy .eyeball .drift{animation:scan 1.1s ease-in-out infinite}.busy .eyeball .pupil{animation-duration:.8s}}
@@ -111,13 +118,16 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
 @keyframes pulse{50%{transform:scale(1.22)}}
 @media(prefers-reduced-transparency:reduce){.glass{background:#14161b;-webkit-backdrop-filter:none;backdrop-filter:none}}
 html,body{overflow-x:clip}
+/* The 3D eye. The flat one shows until it is ready, and stays where the browser can't draw it. */
+.eye3{display:inline-grid;place-items:center;position:relative}.eye3>*{grid-area:1/1}.eye3 canvas{width:100%;height:100%;position:absolute;inset:0}.eye3.on .eyeball{visibility:hidden}
+.gate-eye{position:fixed;inset:0;width:100vw;height:100dvh;z-index:0;pointer-events:none}body>.gate-eye{z-index:30}
 
 </style></head><body>
 <header id="top"><button id="brand" data-view="map" aria-label="Argus, back to the map"></button><nav id="rail" aria-label="Pages"></nav><span class="grow"></span><span id="today" class="soft small"></span><div id="find"><input id="q" type="search" placeholder="Find anything" aria-label="Find anything" autocomplete="off"><div id="found" hidden></div></div><button class="b" data-do="undo" id="undo">Undo</button><select id="space" aria-label="Which schedule"></select><button class="b" data-do="help" id="help" aria-label="How it works"><span>How it works</span></button></header>
 <main id="main"></main>
 <aside id="side" aria-label="Details"><div id="tabs" role="tablist"></div><div id="body"></div><div id="foot" hidden></div></aside>
 <div id="tour" role="region" aria-label="Tour" aria-live="polite" hidden></div>
-<dialog id="dlg"></dialog><div id="toast" role="status" hidden></div>
+<dialog id="dlg"></dialog><dialog id="gate" aria-label="Welcome"></dialog><div id="toast" role="status" hidden></div>
 <script>// Plays a delay forward through jobs that share crews, explains every moved date, and tries fixes before offering them.
 // No libraries. Runs in a browser and in Node.
 (function (root) {
@@ -710,6 +720,104 @@ html,body{overflow-x:clip}
     addEventListener('pointermove', look, { passive: true }); addEventListener('pointerdown', look, { passive: true });
   }
   Object.assign(root, { glassTabs, glideSwitches, comeIn, EYE, eyes });
+})(globalThis);
+// The eye in 3D: a ball of dark glass behind two metal lids, drawn by the graphics chip. No library, no pictures.
+// eye3d(canvas, {rings}) gives {draw(state), size(w, h, ratio), stop()} or null when the browser can't. Then the flat eye stays.
+//   state: t seconds, x and y where it looks (-1 to 1), open 0 to 1, far = distance of the camera, cx and cy = where the eye sits, zoom, busy 0 or 1, tint [r, g, b]
+(function (root) {
+  'use strict';
+  const FRAG = `#version 300 es
+precision highp float;
+uniform vec2 size,look,at; uniform float t,open,far,zoom,busy,rings; uniform vec3 tint; out vec4 o;
+float hash(float n){return fract(sin(n*91.345)*47453.5453);}
+float wave(float x,float seed){float i=floor(x),f=fract(x);return mix(hash(i+seed),hash(i+1.+seed),f*f*(3.-2.*f));}
+mat3 turn(float yaw,float pitch){float a=cos(yaw),b=sin(yaw),c=cos(pitch),d=sin(pitch);return mat3(a,0,-b,0,1,0,b,0,a)*mat3(1,0,0,0,c,d,0,-d,c);}
+// How far along the ray a ball is, and how close to its rim, for soft edges.
+vec2 ball(vec3 p,vec3 d,float r){float b=dot(p,d),h=r*r-(dot(p,p)-b*b);return vec2(-b-sqrt(max(h,0.)),h);}
+float line(float d,float w,float px){return 1.-smoothstep(w,w+px*1.5,abs(d));}
+// A window of light, mirrored in the glass.
+float window(vec3 r,vec3 c,vec2 s){vec3 u=normalize(cross(vec3(0,1,0),c)),v=cross(c,u);vec2 q=vec2(dot(r,u),dot(r,v))/max(dot(r,c),.01);vec2 e=smoothstep(s,s*.72,abs(q));return dot(r,c)>0.?e.x*e.y:0.;}
+void main(){
+  vec2 uv=(gl_FragCoord.xy-.5*size)/min(size.x,size.y)*zoom-at; float px=zoom/min(size.x,size.y)*far/1.7;
+  mat3 cam=turn(look.x*-.16*rings,look.y*.10*rings-.06*rings); vec3 p=cam*vec3(0,0,far),d=cam*normalize(vec3(uv,-1.7)); vec3 col=vec3(0); float a=0.,hit=1e5;
+  // The floor of light points under it.
+  if(rings>0.&&d.y<-.01){float k=(-1.75-p.y)/d.y;vec3 q=p+d*k;vec2 g=q.xz/.42,c=fract(g)-.5;float w=length(fwidth(g));float dot_=1.-smoothstep(.045,.045+w,length(c));col+=tint*dot_*.55*exp(-length(q.xz)*.2)*smoothstep(.55,.1,w);}
+  // The lids: a slightly bigger ball with an almond cut out of it.
+  vec2 L=ball(p,d,1.08); float rim=smoothstep(0.,px*3.,L.y);
+  if(L.y>0.){
+    vec3 h=p+d*L.x,n=h/1.08; float w=1.-pow(abs(h.x)/1.02,2.2),up=.66*open*w,lo=-.52*open*w,in_=min(up-h.y,h.y-lo); if(w<=0.)in_=-1.; hit=L.x; a=rim;
+    vec3 key=normalize(vec3(-.5,.9,.7)); vec3 r=reflect(d,n);
+    float seam=line(abs(h.y)-.80,.004,px)+line(abs(h.x)-.86,.004,px)*step(abs(h.y),.80);
+    vec3 lid=vec3(.030,.036,.046)*(.35+1.5*max(dot(n,key),0.))+vec3(.55,.68,.8)*pow(max(dot(r,key),0.),26.)*.42+tint*pow(1.-max(dot(n,-d),0.),3.2)*.5; lid*=1.-.6*min(seam,1.);
+    lid+=tint*(exp(-abs(in_)*(rings>0.?46.:20.))*.95+exp(-abs(in_)*11.)*.20)*(rings>0.?1.:1.5)*(.75+.25*sin(t*2.));
+    vec2 B=ball(p,d,1.); vec3 eye=lid;
+    if(B.y>0.){
+      vec3 s=p+d*B.x,m=s; mat3 g=turn(look.x*.52,-look.y*.36); vec3 q=transpose(g)*m,e=transpose(g)*refract(d,m,.74); // light bends on its way in, so the iris has depth
+      float k=(.70-q.z)/min(e.z,-.05); vec2 i=(q+e*k).xy; float R=length(i),A=atan(i.y,i.x),pup=.205+.02*sin(t*1.9)+busy*.03*sin(t*9.); float P=px*1.3;
+      vec3 white=vec3(.040,.050,.064)*(.35+1.3*max(dot(m,key),0.));
+      float fib=wave(A*19.+wave(R*9.,3.)*2.,1.)*.6+wave(A*47.,7.)*.4; float y=clamp((R-pup)/(.60-pup),0.,1.);
+      vec3 iris=tint*(.10+.95*pow(fib,1.7)*(1.-y*.55))*(.55+.6*exp(-pow((y-.18)*4.,2.)));
+      float sp=t*(.25+busy*2.2); if(rings>0.){iris+=tint*line(R-.47,.010,P)*step(.32,fract(A*.95493+sp*.5))*.9; iris+=tint*line(R-.525,.006,P)*step(.5,fract(A*7.6394-sp))*.6;} else iris=tint*(.42+.25*y)+tint*line(R-.52,.035,P)*step(.25,fract(A*.31831+sp*.5))*.8; // small: fewer details iris+=vec3(1)*line(R-pup-.012,.006,P)*.75; iris*=smoothstep(.62,.55,R);
+      vec3 inside=mix(vec3(0),iris,smoothstep(pup-P,pup+P,R)); inside+=tint*exp(-R*R*160.)*(.55+.3*sin(t*1.9));
+      eye=mix(inside,white,smoothstep(.585,.625,R)); eye*=mix(.25,1.,smoothstep(0.,.22,in_));
+      vec3 f=reflect(d,m); eye+=vec3(.85,.94,1.)*(window(f,normalize(vec3(-.62,.62,.62)),vec2(.20,.30))*.62+window(f,normalize(vec3(.75,-.5,.55)),vec2(.10,.10))*.16); eye+=tint*pow(1.-max(dot(m,-d),0.),3.)*.35;
+    }
+    col=mix(col,mix(lid,eye,smoothstep(-px,px,in_)),rim);
+  }
+  // Two rings around it. The far half goes behind the ball.
+  if(rings>0.){for(int j=0;j<2;j++){float J=float(j);vec3 n=normalize(vec3(.16-.3*J,1.,.30+.16*J));float k=-dot(p,n)/dot(d,n);if(k<0.)continue;vec3 q=p+d*k;float R=length(q),P=max(fwidth(R),.002);if(R>2.6)continue;vec3 u=normalize(cross(n,vec3(0,0,1))),v=cross(n,u);float A=atan(dot(q,v),dot(q,u))+t*(.10-.17*J),r0=1.52+.42*J;
+    float tick=step(.9,fract(A*11.4592))*line(R-r0-.045,.035,P),l=line(R-r0,.004,P)*.6+tick*.4+line(R-r0,.012,P)*smoothstep(.985,1.,cos(A-J*2.))*2.; float front=k<hit?1.:1.-rim; vec3 c=tint*l*front*mix(.35,1.,smoothstep(-1.6,1.6,q.z)); col+=c;}}
+  col*=open*.35+.65; float A=rings>0.?1.:clamp(max(max(col.r,col.g),col.b)*2.6,0.,1.)*a; o=vec4(min(col,1.)*(rings>0.?1.:1.),A); if(rings<.5)o.rgb*=step(.001,A);
+}`;
+  function eye3d(cv, { rings = false } = {}) {
+    const g = cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: 'low-power' }); if (!g) return null;
+    const p = g.createProgram(); for (const [k, src] of [[g.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID%2*4-1,gl_VertexID/2*4-1);gl_Position=vec4(p,0,1);}'], [g.FRAGMENT_SHADER, FRAG]]) { const s = g.createShader(k); g.shaderSource(s, src); g.compileShader(s); g.attachShader(p, s); }
+    g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) { if (!g.isContextLost()) console.warn('eye: ' + g.getAttachedShaders(p).map(s => g.getShaderInfoLog(s)).join('')); return null; }
+    g.useProgram(p); g.bindVertexArray(g.createVertexArray()); const at = {}, u = n => at[n] ??= g.getUniformLocation(p, n);
+    return {
+      size(w, h) { w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } g.viewport(0, 0, w, h); },
+      draw(s) { g.uniform2f(u('size'), cv.width, cv.height); g.uniform2f(u('look'), s.x || 0, s.y || 0); g.uniform2f(u('at'), s.cx || 0, s.cy || 0); g.uniform1f(u('t'), s.t || 0); g.uniform1f(u('open'), s.open ?? 1); g.uniform1f(u('far'), s.far || 4.2); g.uniform1f(u('zoom'), s.zoom || 1); g.uniform1f(u('busy'), s.busy || 0); g.uniform1f(u('rings'), rings ? 1 : 0); g.uniform3fv(u('tint'), s.tint || [.52, .84, 1]); g.drawArrays(g.TRIANGLES, 0, 3); },
+      stop() { g.getExtension('WEBGL_lose_context')?.loseContext(); },
+    };
+  }
+  // Where it looks and when it blinks. Eased, so it moves like something with weight.
+  const still = () => matchMedia('(prefers-reduced-motion:reduce)').matches, mind = { x: 0, y: 0, tx: 0, ty: 0, until: 0, blink: 2.5, px: 0, py: 0 };
+  const seen = e => { mind.px = e.clientX; mind.py = e.clientY; mind.until = performance.now() + 2400; };
+  addEventListener('pointermove', seen, { passive: true }); addEventListener('pointerdown', seen, { passive: true });
+  function think(now, box, busy) {
+    const t = now / 1000; if (still()) return { t: 1, x: 0, y: 0, open: 1 };
+    if (now < mind.until && !busy) { const x = mind.px - box.left - box.width / 2, y = mind.py - box.top - box.height / 2, d = Math.hypot(x, y) || 1, k = Math.min(1, d / Math.max(120, box.width * .4)); mind.tx = x / d * k; mind.ty = -y / d * k; }
+    else { const s = Math.floor(t / 1.7), h = n => { const v = Math.sin(n * 127.1) * 43758.5; return (v - Math.floor(v)) * 2 - 1; }; mind.tx = busy ? Math.sin(t * 5) * .9 : s % 3 ? h(s) * .75 : 0; mind.ty = busy ? 0 : s % 3 ? h(s + 9) * .45 : 0; }
+    mind.x += (mind.tx - mind.x) * .14; mind.y += (mind.ty - mind.y) * .14; if (t > mind.blink + .26) mind.blink = t + 2.6 + (Math.sin(t * 7) + 1) * 2;
+    const b = Math.max(0, (t - mind.blink) / .26); return { t, x: mind.x, y: mind.y, open: b > 0 && b < 1 ? Math.abs(b * 2 - 1) : 1 };
+  }
+  // The small eyes in the page, all drawn from one hidden canvas. eyeMark() is what goes in the page.
+  const eyeMark = () => `<span class="eye3">${root.EYE}</span>`; let small = null, tried = false;
+  function eyesInDepth({ busy = () => false, pause = () => false } = {}) {
+    let last = 0, was = false; const cv = document.createElement('canvas');
+    const frame = now => {
+      requestAnimationFrame(frame); if (now - last < 32 || document.hidden || pause() || still() && was && !document.querySelector('.eye3:not(.on)')) return; last = now;
+      const l = [...document.querySelectorAll('.eye3')].filter(e => e.offsetWidth); if (!l.length) return; if (!tried) { tried = true; small = eye3d(cv); small?.size(132, 132); } if (!small) return;
+      small.draw({ ...think(now, l.at(-1).getBoundingClientRect(), busy()), busy: busy() ? 1 : 0, far: 4, zoom: .96 }); was = true;
+      for (const e of l) { let c = e.querySelector('canvas'); if (!c) { c = document.createElement('canvas'); c.width = c.height = 132; e.append(c); e.classList.add('on'); } const k = c.getContext('2d'); k.clearRect(0, 0, 132, 132); k.drawImage(cv, 0, 0); }
+    };
+    requestAnimationFrame(frame);
+  }
+  // The opening screen. It opens the eye in box, and leave() flies the camera through the pupil. place() says where the eye sits.
+  function eyeGate(box, place) {
+    const cv = document.createElement('canvas'); cv.className = 'gate-eye'; cv.setAttribute('aria-hidden', 'true'); box.prepend(cv); const eye = eye3d(cv, { rings: true }); if (!eye) { cv.remove(); return null; }
+    let sharp = Math.min(devicePixelRatio || 1, 2), slow = 0, begin = 0, going = 0, gone = null, prev = 0, on = true, dead = false; const fit = () => { const w = innerWidth, h = innerHeight; sharp = Math.min(sharp, Math.sqrt(1.6e6 / (w * h))); eye.size(w * sharp, h * sharp); };
+    fit(); addEventListener('resize', fit); const ease = k => 1 - Math.pow(1 - Math.max(0, Math.min(1, k)), 3), end = () => { if (dead) return; dead = true; on = false; removeEventListener('resize', fit); eye.stop(); cv.remove(); gone?.(); };
+    const frame = now => {
+      if (!on) return; begin ||= now; if (prev && now - prev > 30) { if (++slow > 8 && sharp > .5) { sharp *= .8; slow = 0; fit(); } } else slow = Math.max(0, slow - 1); prev = now;
+      const m = think(now, cv.getBoundingClientRect(), false), at = place(), wake = still() ? 1 : ease((now - begin - 250) / 1300); let k = 0; if (going) { k = Math.min(1, (now - going) / 800); if (k >= 1) return end(); }
+      const q = k * k; eye.draw({ ...m, x: m.x * (1 - k), y: m.y * (1 - k), open: Math.min(m.open, wake) * (1 + q * .6), far: 7.4 - 2.2 * wake - q * 4.55, zoom: at.zoom, cx: at.x * (1 - ease(k * 1.3)), cy: at.y * (1 - ease(k * 1.3)) }); cv.style.opacity = k > .55 ? (1 - k) / .45 : 1;
+      if (still() && !going) { on = false; return; } requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    return { leave(host, then) { gone = then; if (still()) return end(); host.append(cv); going = performance.now(); on = true; requestAnimationFrame(frame); setTimeout(end, 1600); }, end };
+  }
+  Object.assign(root, { eye3d, eyeMark, eyesInDepth, eyeGate });
 })(globalThis);
 // Makes a plan from what people already have: a typed list, or a table with any column names. Fixed rules, no page code, no network.
 //   readPlan(text, options)   says how it reads the text: {columns, items, goals, notes}
@@ -1995,7 +2103,7 @@ const fresh1=!seen();
 let W,word,view='map',wk=0,flat=false,open=false,run=null,sel='',tab='what',M,M0,R,base,T,by='job',zoom=innerWidth<820?34:30,kind='job',filter='',weak=null,done=null,offers=[],doneMsg='',chain=new Set();
 
 const today=()=>W.today||localDay();
-const MARK=EYE;
+const MARK=eyeMark();
 // Messages from the loader use the plain names of the tables. The page says them in this schedule's own words.
 const term=s=>s.replace(/\b(job|step|crew|supplier|order)(s?)\b/gi,(m,k,p)=>{const w=word[k.toLowerCase()],t=p?plu(w):w;return m[0]===m[0].toUpperCase()?cap(t):t.toLowerCase()});
 // What is still to come. Finished tasks and things that have arrived stay in the lists, and leave the schedule.
@@ -2405,6 +2513,18 @@ function help(){
   $('dlg').innerHTML=`<form method="dialog" class="help"><p class="eye">${MARK}</p><h2>One thing goes wrong.<br>See everything it touches.</h2><p>The fabric comes late, so the dress is late. The seamstress is busy, so the suits are late too. ${NAME} follows that chain, for any plan with a date.</p><ol class="three"><li><b>Say what went wrong</b><span>Something comes late, someone is away, or a task takes longer.</span></li><li><b>See what it hits</b><span>You see everything that will be late.</span></li><li><b>Get a plan</b><span>It tries the possible fixes and shows the best it found.</span></li><li><b>Check what you send</b><span>Paste a message. It shows the dates that do not fit your plan.</span></li></ol><p class="key"><span><i class="k0"></i>On time</span><span><i class="k1"></i>Moved, still on time</span><span><i class="k2"></i>Late</span></p><div class="row"><button type="button" class="b go grow mid" data-do="tour">Show me, in 4 steps</button><button class="b">${first?'Skip':'Close'}</button></div><div><button type="button" class="b mid" style="width:100%" data-do="mine">Make my own plan</button></div><p class="small soft">The schedule follows fixed rules. A small model${MODEL&&` named ${MODEL}`} helps read your notes. Both run in your browser, and your own work stays there. The examples are made up.</p></form>`;
   $('dlg').showModal();
 }
+// The opening screen: the eye opens, and going in flies through it to the map. The first time it waits for a choice. After that it
+// passes by itself, once for each time the page is opened, and any tap skips it.
+let gate=null;
+function openGate(fresh){
+  try{if(!fresh&&sessionStorage.getItem('in-1'))return;sessionStorage.setItem('in-1','1')}catch{if(!fresh)return}
+  const b=$('gate'),side=()=>{const w=innerWidth,h=innerHeight,m=Math.min(w,h);return w>820?{x:fresh?.235*w/m:0,y:fresh?0:.06,zoom:1.12}:{x:0,y:fresh?.2*h/m:.1*h/m,zoom:1.28}};
+  b.innerHTML=`<form method="dialog" class="help${fresh?'':' brief'}"><p class="name">${NAME}</p>${fresh?`<h2>One thing goes wrong.<br>See everything it touches.</h2><p>For any plan with a date: a wedding, a move, a launch.</p><div class="acts"><button type="button" class="b go mid" data-do="tour">Show me, in 4 steps</button><button type="button" class="b mid" data-do="enter">Look around</button><button type="button" class="b mid" data-do="mine">Make my own plan</button></div><p class="small soft">Your own work stays in your browser. The examples are made up.</p>`:'<button type="button" class="skip" data-do="enter" aria-label="Go in"></button>'}</form>`;
+  const eye=eyeGate(b,side);if(!eye&&!fresh)return;try{localStorage.setItem('tour-1','1')}catch{}
+  gate={eye,first:fresh};b.showModal();if(!fresh)setTimeout(leaveGate,matchMedia('(prefers-reduced-motion:reduce)').matches?700:2300);
+}
+function leaveGate(){if(!gate)return;const g=gate;gate=null;g.eye?.leave(document.body,()=>{});$('gate').close();$('gate').innerHTML='';comeIn($('main'),0)}
+$('gate').addEventListener('cancel',e=>{e.preventDefault();leaveGate()});
 const LEGS=[
   ['This is a wedding, four weeks before the day','Shops send things. People do the tasks. Every part must be ready in time. A line means one waits for the other.','Next'],
   ['The fabric comes 5 days late','It is only fabric. Watch where the delay goes: the seamstress first, then Mom, then everything they still have to do.','Find a way out'],
@@ -2658,7 +2778,7 @@ const DO={
   addlist:()=>{all.cur='mine';view='quick';sel='';open=false;run=null;draw()},copyfile:()=>give('argus-plan.json','application/json',JSON.stringify(packed())),link:shareLink,calendar:()=>give('argus-calendar.ics','text/calendar',ics()),openshared:()=>{const v=arrived;arrived=null;$('dlg').close();openPlan(v)},
   undo:()=>{const i=W.log.findIndex(l=>l.was);if(i>=0)back(i)},
   plan:()=>solve(),skip:()=>finish(),
-  wrong:()=>{bad.k='';wrong()},help,tour:()=>{wipe=first;$('dlg').close();leg(0)},shut:()=>{open=false;sel='';draw()},mine:()=>{if($('dlg').open)$('dlg').close();all.cur='mine';view='week';wk=0;run=null;sel='';done=null;open=false;draw()},
+  wrong:()=>{bad.k='';wrong()},help,tour:()=>{wipe=first||gate?.first;if($('dlg').open)$('dlg').close();leg(0);leaveGate()},enter:()=>leaveGate(),shut:()=>{open=false;sel='';draw()},mine:()=>{leaveGate();if($('dlg').open)$('dlg').close();all.cur='mine';view='week';wk=0;run=null;sel='';done=null;open=false;draw()},
   precheck:()=>{const x={today:today(),week:W.week,things:W.things};notes(x,x)},
   weekcopy:()=>copy(weekText()),weekprint:()=>print(),sayok:()=>sayDo(),sayall:()=>sayDo(true),ask:()=>{const v=bad.id,n=bad.days;$('dlg').close();if(v)attempt(bad.k==='order'?{orders:[v],days:n}:bad.k==='crew'?{crew:v,days:n,...(bad.from>today()&&{from:bad.from})}:{step:v,days:n})},
   nofix:()=>{W.fixes=[];doneMsg='';draw()},
@@ -2739,10 +2859,10 @@ const ro=new ResizeObserver(lines);ro.observe($('main'));let wide=innerWidth>820
 function sync(){if(tour!==null)return false;try{const s=localStorage.getItem(KEY),v=JSON.parse(s);if(!v?.spaces||JSON.stringify(v.spaces)===JSON.stringify(all.spaces))return false;const cur=all.cur;all=v;all.cur=cur;if(done&&view!=='quick')done=null;run=null;return true}catch{return false}}
 addEventListener('storage',e=>{if(e.key!==KEY||!sync())return;if($('dlg').open)return prep();quiet=true;draw();quiet=false});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();if(!document.hidden&&!W.today&&!$('dlg').open&&view!=='data')draw()});
-$('brand').innerHTML=MARK+`<span>${NAME}</span>`;if(all.cur==='mine')view='week';draw();eyes();document.fonts?.ready.then(lines);
+$('brand').innerHTML=MARK+`<span>${NAME}</span>`;if(all.cur==='mine')view='week';draw();eyesInDepth({busy:()=>!!run&&!run.done,pause:()=>!!gate});document.fonts?.ready.then(lines);
 for(const k of['dragover','drop'])document.addEventListener(k,e=>{if(!$('plan'))return;e.preventDefault();if(k==='drop'&&e.dataTransfer.files[0])takeFile(e.dataTransfer.files[0])});
 addEventListener('hashchange',readLink);
 if(/^#plan=/.test(location.hash))readLink();
-else if(fresh1){first=true;help();try{localStorage.setItem('tour-1','1')}catch{}}
+else openGate(fresh1);
 
 }</script></body></html>

@@ -26,7 +26,7 @@ const fresh1=!seen();
 let W,word,view='map',wk=0,flat=false,open=false,run=null,sel='',tab='what',M,M0,R,base,T,by='job',zoom=innerWidth<820?34:30,kind='job',filter='',weak=null,done=null,offers=[],doneMsg='',chain=new Set();
 
 const today=()=>W.today||localDay();
-const MARK=EYE;
+const MARK=eyeMark();
 // Messages from the loader use the plain names of the tables. The page says them in this schedule's own words.
 const term=s=>s.replace(/\b(job|step|crew|supplier|order)(s?)\b/gi,(m,k,p)=>{const w=word[k.toLowerCase()],t=p?plu(w):w;return m[0]===m[0].toUpperCase()?cap(t):t.toLowerCase()});
 // What is still to come. Finished tasks and things that have arrived stay in the lists, and leave the schedule.
@@ -436,6 +436,18 @@ function help(){
   $('dlg').innerHTML=`<form method="dialog" class="help"><p class="eye">${MARK}</p><h2>One thing goes wrong.<br>See everything it touches.</h2><p>The fabric comes late, so the dress is late. The seamstress is busy, so the suits are late too. ${NAME} follows that chain, for any plan with a date.</p><ol class="three"><li><b>Say what went wrong</b><span>Something comes late, someone is away, or a task takes longer.</span></li><li><b>See what it hits</b><span>You see everything that will be late.</span></li><li><b>Get a plan</b><span>It tries the possible fixes and shows the best it found.</span></li><li><b>Check what you send</b><span>Paste a message. It shows the dates that do not fit your plan.</span></li></ol><p class="key"><span><i class="k0"></i>On time</span><span><i class="k1"></i>Moved, still on time</span><span><i class="k2"></i>Late</span></p><div class="row"><button type="button" class="b go grow mid" data-do="tour">Show me, in 4 steps</button><button class="b">${first?'Skip':'Close'}</button></div><div><button type="button" class="b mid" style="width:100%" data-do="mine">Make my own plan</button></div><p class="small soft">The schedule follows fixed rules. A small model${MODEL&&` named ${MODEL}`} helps read your notes. Both run in your browser, and your own work stays there. The examples are made up.</p></form>`;
   $('dlg').showModal();
 }
+// The opening screen: the eye opens, and going in flies through it to the map. The first time it waits for a choice. After that it
+// passes by itself, once for each time the page is opened, and any tap skips it.
+let gate=null;
+function openGate(fresh){
+  try{if(!fresh&&sessionStorage.getItem('in-1'))return;sessionStorage.setItem('in-1','1')}catch{if(!fresh)return}
+  const b=$('gate'),side=()=>{const w=innerWidth,h=innerHeight,m=Math.min(w,h);return w>820?{x:fresh?.235*w/m:0,y:fresh?0:.06,zoom:1.12}:{x:0,y:fresh?.2*h/m:.1*h/m,zoom:1.28}};
+  b.innerHTML=`<form method="dialog" class="help${fresh?'':' brief'}"><p class="name">${NAME}</p>${fresh?`<h2>One thing goes wrong.<br>See everything it touches.</h2><p>For any plan with a date: a wedding, a move, a launch.</p><div class="acts"><button type="button" class="b go mid" data-do="tour">Show me, in 4 steps</button><button type="button" class="b mid" data-do="enter">Look around</button><button type="button" class="b mid" data-do="mine">Make my own plan</button></div><p class="small soft">Your own work stays in your browser. The examples are made up.</p>`:'<button type="button" class="skip" data-do="enter" aria-label="Go in"></button>'}</form>`;
+  const eye=eyeGate(b,side);if(!eye&&!fresh)return;try{localStorage.setItem('tour-1','1')}catch{}
+  gate={eye,first:fresh};b.showModal();if(!fresh)setTimeout(leaveGate,matchMedia('(prefers-reduced-motion:reduce)').matches?700:2300);
+}
+function leaveGate(){if(!gate)return;const g=gate;gate=null;g.eye?.leave(document.body,()=>{});$('gate').close();$('gate').innerHTML='';comeIn($('main'),0)}
+$('gate').addEventListener('cancel',e=>{e.preventDefault();leaveGate()});
 const LEGS=[
   ['This is a wedding, four weeks before the day','Shops send things. People do the tasks. Every part must be ready in time. A line means one waits for the other.','Next'],
   ['The fabric comes 5 days late','It is only fabric. Watch where the delay goes: the seamstress first, then Mom, then everything they still have to do.','Find a way out'],
@@ -689,7 +701,7 @@ const DO={
   addlist:()=>{all.cur='mine';view='quick';sel='';open=false;run=null;draw()},copyfile:()=>give('argus-plan.json','application/json',JSON.stringify(packed())),link:shareLink,calendar:()=>give('argus-calendar.ics','text/calendar',ics()),openshared:()=>{const v=arrived;arrived=null;$('dlg').close();openPlan(v)},
   undo:()=>{const i=W.log.findIndex(l=>l.was);if(i>=0)back(i)},
   plan:()=>solve(),skip:()=>finish(),
-  wrong:()=>{bad.k='';wrong()},help,tour:()=>{wipe=first;$('dlg').close();leg(0)},shut:()=>{open=false;sel='';draw()},mine:()=>{if($('dlg').open)$('dlg').close();all.cur='mine';view='week';wk=0;run=null;sel='';done=null;open=false;draw()},
+  wrong:()=>{bad.k='';wrong()},help,tour:()=>{wipe=first||gate?.first;if($('dlg').open)$('dlg').close();leg(0);leaveGate()},enter:()=>leaveGate(),shut:()=>{open=false;sel='';draw()},mine:()=>{leaveGate();if($('dlg').open)$('dlg').close();all.cur='mine';view='week';wk=0;run=null;sel='';done=null;open=false;draw()},
   precheck:()=>{const x={today:today(),week:W.week,things:W.things};notes(x,x)},
   weekcopy:()=>copy(weekText()),weekprint:()=>print(),sayok:()=>sayDo(),sayall:()=>sayDo(true),ask:()=>{const v=bad.id,n=bad.days;$('dlg').close();if(v)attempt(bad.k==='order'?{orders:[v],days:n}:bad.k==='crew'?{crew:v,days:n,...(bad.from>today()&&{from:bad.from})}:{step:v,days:n})},
   nofix:()=>{W.fixes=[];doneMsg='';draw()},
@@ -770,8 +782,8 @@ const ro=new ResizeObserver(lines);ro.observe($('main'));let wide=innerWidth>820
 function sync(){if(tour!==null)return false;try{const s=localStorage.getItem(KEY),v=JSON.parse(s);if(!v?.spaces||JSON.stringify(v.spaces)===JSON.stringify(all.spaces))return false;const cur=all.cur;all=v;all.cur=cur;if(done&&view!=='quick')done=null;run=null;return true}catch{return false}}
 addEventListener('storage',e=>{if(e.key!==KEY||!sync())return;if($('dlg').open)return prep();quiet=true;draw();quiet=false});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();if(!document.hidden&&!W.today&&!$('dlg').open&&view!=='data')draw()});
-$('brand').innerHTML=MARK+`<span>${NAME}</span>`;if(all.cur==='mine')view='week';draw();eyes();document.fonts?.ready.then(lines);
+$('brand').innerHTML=MARK+`<span>${NAME}</span>`;if(all.cur==='mine')view='week';draw();eyesInDepth({busy:()=>!!run&&!run.done,pause:()=>!!gate});document.fonts?.ready.then(lines);
 for(const k of['dragover','drop'])document.addEventListener(k,e=>{if(!$('plan'))return;e.preventDefault();if(k==='drop'&&e.dataTransfer.files[0])takeFile(e.dataTransfer.files[0])});
 addEventListener('hashchange',readLink);
 if(/^#plan=/.test(location.hash))readLink();
-else if(fresh1){first=true;help();try{localStorage.setItem('tour-1','1')}catch{}}
+else openGate(fresh1);

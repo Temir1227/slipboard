@@ -21,7 +21,7 @@ NAME = "Argus"
 # The name of the small model that reads notes. Empty means the page just says "a small model".
 MODEL = "Six Eyes"
 page = read("page.template.html").replace("{{NAME}}", NAME).replace("{{MODEL}}", MODEL)
-for mark, text in (("/*ENGINE*/", read("engine.js")), ("/*LOAD*/", read("load.js")), ("/*CSS*/", read("app.css") + read("glass.css")), ("/*PLAN*/", read("glass.js") + read("plan.js") + read("fit.js") + read("say.js")), ("/*APP*/", read("app.js")), ("/*STAGE*/", read("map3d.js")), ("/*NOTES*/", read("notes.js")), ("/*SAMPLE*/", json.dumps(samples, ensure_ascii=False).replace("</", "<\\/")),
+for mark, text in (("/*ENGINE*/", read("engine.js")), ("/*LOAD*/", read("load.js")), ("/*CSS*/", read("app.css") + read("glass.css")), ("/*PLAN*/", read("glass.js") + read("eye3d.js") + read("plan.js") + read("fit.js") + read("say.js")), ("/*APP*/", read("app.js")), ("/*STAGE*/", read("map3d.js")), ("/*NOTES*/", read("notes.js")), ("/*SAMPLE*/", json.dumps(samples, ensure_ascii=False).replace("</", "<\\/")),
                    ("/*FONT*/", face("Inter Variable", "font.woff2", "100 900") + face("Oxanium", "font2.woff2", "200 800"))):
     assert page.count(mark) == 1, mark
     page = page.replace(mark, text)
