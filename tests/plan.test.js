@@ -114,3 +114,23 @@ test('days, hours and words people put after a date', () => {
   assert.deepEqual(b.m.things.order.map(o => [o.name, o.due]), [['Vanity', '2027-01-13'], ['Lumber', '2027-01-12']]); const paint = b.m.things.step.find(s => /^Paint/.test(s.name)); assert.match(paint.note, /drywall is dry/);
   const { createMap } = require('../engine.js'), m = createMap({ today: '2027-01-04', week: 7, things: b.m.things, pull: true }), r = m.play({}, [{ kind: 'sooner' }]); assert.equal(m.toDate(r.start[paint.id]), '2027-01-18'); assert.equal(m.toDate(r.start[b.step['Set the vanity'].id]) > '2027-01-13', true);
 });
+
+// Shapes taken from real public plans: the Python and Kubernetes release schedules.
+test('real tables: a wiki table, two time zones in a cell, a stretch of days, and one person twice on a day', () => {
+  require('../notes.js');
+  const text = `| **What** | **Who** | **When** | **Week** |
+| --- | --- | --- | --- |
+| Start of Release Cycle | Lead | Monday 13th May 2024 | week 1 |
+| Schedule finalized | Lead | Friday 17th May 2024 | week 1 |
+| Team finalized | Lead | Friday 17th May 2024 | week 1 |
+| **Begin [Enhancements Freeze]** | [Enhancements Lead](http://x.y) | 02:00 UTC Friday 14th June 2024 / 19:00 PDT Thursday 13th June 2024 | week 5 |
+| Meetup | Comms | June 17-21, 2024 | week 6 |
+| Code Freeze | Branch Manager | Wednesday 23rd July 2024 | week 11 |`;
+  const o = { today: '2024-05-13', week: 7 }, r = readPlan(text, o), m = makePlan(r, o), at = Object.fromEntries(m.tasks.map(t => [t.name, [t.who, t.start, t.end]]));
+  assert.deepEqual(at, { 'Start of Release Cycle': ['Lead', '2024-05-13', '2024-05-13'], 'Schedule finalized': ['Lead', '2024-05-17', '2024-05-17'], 'Team finalized': ['Lead', '2024-05-17', '2024-05-17'], 'Begin Enhancements Freeze': ['Enhancements Lead', '2024-06-13', '2024-06-13'], Meetup: ['Comms', '2024-06-17', '2024-06-21'], 'Code Freeze': ['Branch Manager', '2024-07-23', '2024-07-23'] });
+  assert.ok(r.notes.some(n => /Line 8: "Wednesday 23rd July 2024" can't be right. Jul 23 is a Tuesday/.test(n)), r.notes.join('\n')); assert.ok(m.notes.some(n => /Lead has several things on one day/.test(n))); assert.equal(m.things.crew.find(c => c.name === 'Lead').many, true);
+});
+test('real lists: the comma before a year, and a remark in brackets', () => {
+  const o = { today: '2014-09-24', week: 7 }, r = readPlan('- 3.5.0 beta 1: May 24, 2015\n- 3.5.0 beta 2: July 5, 2015\n- 3.5.0 final: Sunday, September 13, 2015\n(No new features beyond this point.)', o);
+  assert.deepEqual(r.items.map(x => [x.name, x.start]), [['3.5.0 beta 1', '2015-05-24'], ['3.5.0 beta 2', '2015-07-05'], ['3.5.0 final', '2015-09-13']]);
+});

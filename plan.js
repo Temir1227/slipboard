@@ -29,6 +29,17 @@
     // No year: the one that is closest to today, and rather ahead than behind.
     const Y = +today.slice(0, 4), t = [Y - 1, Y, Y + 1].map(real).filter(x => x !== null && x >= now - 90 * DAY)[0]; return t === undefined ? null : iso(t);
   }
+  // A cell with more around the date: 'Friday 14th June 2024, 02:00 UTC', 'October 11-15, 2021', 'Mon 7th - Wed 9th Sept 2026'. Gives [day] or [first, last].
+  function spanOf(raw, o, seen) {
+    const one = readDate(raw, o.today, o.dates, seen); if (one) return [one];
+    let t = String(raw ?? '').replace(/\s+/g, ' ').replace(/(\d)(st|nd|rd|th)\./gi, '$1$2').replace(new RegExp(`(${M})(\\d{4})\\b`, 'gi'), '$1 $2').trim();
+    t = t.replace(new RegExp(`\\b(${M})\\.? (\\d{1,2})(?:st|nd|rd|th)? ?(?:-|–|to) ?(\\d{1,2})(?:st|nd|rd|th)?(?![\\d/-])(?:,? (\\d{4}))?`, 'gi'), (_, m, a, b, y) => `${m} ${a}${y ? ' ' + y : ''} to ${m} ${b}${y ? ' ' + y : ''}`)
+      .replace(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)? ?(?:-|–|to) ?(?:${W},? )?(\\d{1,2})(?:st|nd|rd|th)? (${M})\\b(?:,? (\\d{4}))?`, 'gi'), (_, a, b, m, y) => `${a} ${m}${y ? ' ' + y : ''} to ${b} ${m}${y ? ' ' + y : ''}`);
+    const found = []; for (const m of t.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])(?:${DATE.split('|today|')[0]})(?![\\p{L}\\p{N}])`, 'giu'))) { const d = readDate(m[0], o.today, o.dates, seen); if (d) found.push([d, m.index, m.index + m[0].length]); }
+    if (!found.length || t.length > 120) return null; const l = found.map(f => f[0]), gap = found[1] && t.slice(found[0][2], found[1][1]);
+    if (found.length === 2 && l[1] > l[0] && /^ ?(?:-|–|—|to|until|through)[ \p{L}.,]*$/iu.test(gap)) return l;
+    return Object.assign([l.slice().sort()[0]], new Set(l).size > 1 && { two: true });
+  }
   // '2 days', '1 week', '3h'. A part of a day counts as a whole one.
   function readDays(raw, week) {
     const v = String(raw ?? '').trim().toLowerCase(); if (!v) return null; if (/^\d+(\.\d+)?$/.test(v)) return Math.min(400, Math.max(1, Math.ceil(+v)));
@@ -42,6 +53,7 @@
     after: [/^(dependances?|depend de|vorganger|abhangigkeit(en)?|predecesoras?|dependencias?|зависимости|зависит от|前置任务|依赖|depends on|dependency|dependencies|predecessors?|waits? for|blocked by|after|requires|prerequisites?)$/, /depend|predecessor|blocked/],
     done: [/^(statut|estado|erledigt|статус|готово|状态|状態|ステータス|进度|done|status|state|complete|completed|finished|progress|% ?complete|percent complete|checked)$/, /status|% ?complete/],
     end: [/^(fin|date de fin|echeance|ende|enddatum|fallig|fallig am|frist|fecha de fin|fecha fin|vencimiento|fim|data de fim|prazo|срок|окончание|дата окончания|конец|дедлайн|结束|结束日期|结束时间|截止日期|終了|終了日|期限|due|due date|deadline|end|end date|finish|finish date|promised finish|target date|due by|needed by|complete by|by when|by)$/, /due|deadline|finish|end date|target/],
+    day: [/^(when|date|dates|day|on|scheduled|scheduled for|event date|wann|datum|quand|cuando|fecha|data|когда|дата|日期|日付)$/],
     start: [/^(debut|date de debut|beginn|startdatum|anfang|inicio|fecha de inicio|fecha inicio|data de inicio|начало|дата начала|开始|开始日期|开始时间|開始|開始日|start|start date|starts|begin|begins|begin date|from)$/, /start|begin/],
     days: [/^(duree|dauer|tage|duracion|duracao|jours|dias|длительность|дней|дни|工期|期間|持续时间|days|workdays|duration|length|how long|estimate|time needed|effort|days needed|duration days|lead time)$/, /duration|days|estimate|how long/],
     who: [/^(responsable|verantwortlich|zustandig|bearbeiter|ressourcen?|responsavel|encargado|ответственный|исполнитель|кто|负责人|担当|担当者|who|owner|assigned to|assignee|assignees|assigned|person|responsible|crew|by whom|lead|staff|worker|machine|resource|resource names|team member|name of person)$/, /assign|owner|responsib|resource|\bwho\b/],
@@ -49,7 +61,7 @@
     goal: [/^(projet|projekt|proyecto|projeto|etape|проект|этап|раздел|阶段|项目|フェーズ|工程|goal|job|project|group|phase|section|category|area|room|event|epic|bucket|workstream|part|list|milestone|parent|parent task|team|site|order|customer|client)$/, /project|category|phase|section|group/],
     task: [/^(taches?|aufgaben?|vorgang|vorgangsname|tareas?|actividad(es)?|tarefas?|atividades?|задач[аи]|работ[аы]|название|任务|任务名称|任務|タスク|タスク名|作業|作業名|工作|task|tasks|task name|step|activity|to do|todo|to dos|what|action|action item|work|summary|title|subject)$/, /task|activity|action|to ?do/, /^(item|items|name|(?:item|project|ticket|issue|card) (?:title|name)|description|details|job)$/],
   };
-  const KINDS = { task: 'Task', goal: 'Goal', who: 'Who does it', days: 'How long', start: 'Start', end: 'Due', done: 'Done or not', after: 'Waits for', no: 'Number', '': 'Not used' };
+  const KINDS = { task: 'Task', goal: 'Goal', who: 'Who does it', days: 'How long', start: 'Start', end: 'Due', day: 'On this day', done: 'Done or not', after: 'Waits for', no: 'Number', '': 'Not used' };
   function guess(heads) {
     const out = heads.map(() => ''), h = heads.map(flat), used = new Set();
     for (let level = 0; level < 3; level++) for (const [role, tests] of Object.entries(ROLES)) { if (used.has(role) || !tests[level]) continue; const i = h.findIndex((x, k) => x && !out[k] && !(level && /colou?r|\btype$|\blink$|\burl$/.test(x)) && (level !== 1 || !/\d/.test(x) && x.split(' ').length < 5) && tests[level].test(x)); if (i >= 0) { out[i] = role; used.add(role); } }
@@ -68,7 +80,8 @@
     const col = i => body.map(x => cell(x.r, i)).filter(Boolean), share = (i, f) => { const l = col(i); return l.length ? l.filter(f).length / l.length : 0; };
     // A heading is only believed when the cells agree with it. 'start' over plain numbers is no date.
     const near = (k, i) => o.columns?.[i] !== k, drop = (k, bad) => { const i = roles.indexOf(k); if (i >= 0 && near(k, i) && col(i).length && bad(i)) roles[i] = ''; };
-    for (const k of ['start', 'end']) drop(k, i => share(i, v => !!readDate(v, o.today, o.dates) || EMPTY.test(v)) < .3);
+    for (const k of ['start', 'end', 'day']) drop(k, i => share(i, v => !!spanOf(v, o) || EMPTY.test(v)) < .3);
+    drop('done', i => share(i, v => !!spanOf(v, o)) > .5);
     drop('days', i => share(i, v => !!readDays(v, o.week) || /^0+(\.0+)?$|^-$/.test(v)) < .3);
     drop('who', i => share(i, v => /\p{L}/u.test(v)) < .3);
     drop('task', i => share(i, v => /\p{L}/u.test(v)) < .3);
@@ -77,7 +90,7 @@
     // Columns nobody named are judged by what is in them.
     const likely = i => { const l = col(i), long = l.join('').length / l.length; return new Set(l).size / l.length * 100 + Math.min(40, long) - (long > 120 ? 40 : 0) - (/note|comment|remark|descr|detail|url|link|path|file|attach/i.test(heads[i]) ? 50 : 0) - (share(i, v => /^\S*[_\d/.]\S*$/.test(v)) > .6 ? 60 : 0); };
     const free = () => heads.map((_, i) => i).filter(i => !roles[i]), has = k => roles.includes(k);
-    if (!has('end') && !has('start')) for (const i of free()) if (!has('end') && !/number|\bno\b|\bid\b|wbs|version/i.test(heads[i]) && share(i, v => !!readDate(v, o.today, o.dates)) > .7) roles[i] = 'end';
+    if (!has('end') && !has('start') && !has('day')) for (const i of free()) if (!has('end') && !/number|\bno\b|\bid\b|wbs|version/i.test(heads[i]) && share(i, v => !!readDate(v, o.today, o.dates)) > .7) roles[i] = 'end';
     if (!has('days')) for (const i of free()) if (!has('days') && at < 0 && share(i, v => !!readDays(v, o.week)) > .8) roles[i] = 'days';
     if (!has('task')) { const l = free().filter(i => col(i).length && share(i, v => /\p{L}/u.test(v)) > .6).sort((a, b) => likely(b) - likely(a)); if (l.length) roles[l[0]] = 'task'; else { const g = roles.indexOf('goal'); if (g >= 0) roles[g] = 'task'; } }
     if (!has('who') && at < 0) for (const i of free()) if (!has('who') && col(i).length > 2 && new Set(col(i)).size <= col(i).length * .7 && share(i, v => /^\p{L}[\p{L} .'-]{0,24}$/u.test(v)) > .8) roles[i] = 'who';
@@ -85,7 +98,7 @@
     const columns = heads.map((h, i) => ({ name: h || `Column ${i + 1}`, role: roles[i], sample: col(i).slice(0, 2).join(', ') })).filter((c, i) => heads[i] || col(i).length ? Object.assign(c, { i }) : false);
     const ix = Object.fromEntries(Object.keys(ROLES).map(k => [k, roles.indexOf(k)])), get = (x, k) => ix[k] < 0 ? '' : cell(x.r, ix[k]), items = [];
     if (ix.task < 0) return { columns, items, notes: ['No column looks like the tasks. Choose it above.'], either: false, table: true };
-    let goal = '', filled = false; const unread = {};
+    let goal = '', filled = false, twice = 0; const unread = {}, when = v => { const l = spanOf(v, o, seen); if (l?.two) twice++; return l; };
     for (const x of body) {
       const name = get(x, 'task'), others = x.r.filter((c, i) => (c ?? '').trim() && i !== ix.task && i !== ix.no).length;
       if (get(x, 'goal')) goal = get(x, 'goal'); else if (ix.goal >= 0 && goal && name) filled = true;
@@ -93,10 +106,11 @@
       // A row with nothing but a name is a heading for the rows below it, when no column holds the goal.
       if (ix.goal < 0 && !others && wide > 1) { goal = name; continue; }
       const read = (k, f) => { const v = get(x, k); if (!v || /^(-|–|n\/?a|tbd|tba|\?)$/i.test(v)) return null; const r = f(v); if (r === null) (unread[k] ??= []).push(v); return r; };
-      const state = get(x, 'done'), number = ix.no >= 0 ? get(x, 'no') : String(items.length + 1);
-      items.push({ line: x.line, name: name.replace(/\s+/g, ' ').slice(0, 120), goal: goal.replace(/\s+/g, ' ').slice(0, 80), who: get(x, 'who'), days: read('days', v => readDays(/^\d+(\.\d+)?$/.test(v) ? v + unitOf(heads[ix.days]) : v, o.week) || (/^0+(\.0+)?$/.test(v) ? 1 : null)), start: read('start', v => readDate(v, o.today, o.dates, seen)), end: read('end', v => readDate(v, o.today, o.dates, seen)), done: DONE.test(state) || state === '1' && /%|percent|progress/i.test(heads[ix.done]), after: get(x, 'after'), no: number });
+      const on = read('day', when), state = get(x, 'done'), number = ix.no >= 0 ? get(x, 'no') : String(items.length + 1);
+      items.push({ line: x.line, name: name.replace(/\s+/g, ' ').slice(0, 120), goal: goal.replace(/\s+/g, ' ').slice(0, 80), who: get(x, 'who'), days: read('days', v => readDays(/^\d+(\.\d+)?$/.test(v) ? v + unitOf(heads[ix.days]) : v, o.week) || (/^0+(\.0+)?$/.test(v) ? 1 : null)), start: read('start', v => when(v)?.[0] ?? null) || on?.[0] || null, end: read('end', v => when(v)?.at(-1) ?? null) || on?.at(-1) || null, ...(on && { on: true }), done: DONE.test(state) || state === '1' && /%|percent|progress/i.test(heads[ix.done]), after: get(x, 'after'), no: number });
     }
     for (const [k, l] of Object.entries(unread)) notes.push(`${KINDS[k]}: I could not read ${[...new Set(l)].slice(0, 3).map(v => `"${v.slice(0, 40)}"`).join(', ')}${l.length > 3 ? ` and ${l.length - 3} more` : ''}. I left ${l.length === 1 ? 'it' : 'them'} out.`);
+    if (twice) notes.push(`${twice} ${twice === 1 ? 'cell has' : 'cells have'} two dates that are not a stretch. I used the first day.`);
     if (filled) notes.push('An empty goal cell takes the goal above it.');
     return { columns, items, notes, either: !!seen.either, table: true, heading: at + 1, odd: at < 0 || guess(heads).filter(Boolean).length > (guess(heads).includes('task') ? 0 : 1) ? '' : 'None of these headings is one I know, so this may not be a list of tasks.' };
   }
@@ -121,6 +135,8 @@
     const block = i => { const l = lines[i], n = lines[i + 1]; if (i && l.n === lines[i - 1].n + 1 || !n || n.n !== l.n + 1 || !bare(l.text.trim()) || LANDS.test(l.text.trim())) return false; const under = []; for (let k = i + 1; k < lines.length && lines[k].n === lines[k - 1].n + 1; k++) under.push(lines[k].text); return under.filter(parts).length >= under.length * .6 && !lines.every((x, k) => k === 0 || x.n !== lines[k - 1].n + 1); };
     let goal = '', numbered = 0, solid = 0; let clock = false; const off = [], lands = [], doubt = [];
     lines.forEach((l, i) => {
+      // '(No new features after this.)' is a remark, unless it holds a date.
+      if (/^\s*\([^()]*\)\.?\s*$/.test(l.text) && !new RegExp(DATE, 'i').test(l.text)) return;
       // 'Ana is on vacation Jan 5 to Jan 9' is no task. Those days stay free.
       const gone = l.text.replace(BULLET, '').trim().replace(/[.!]$/, '').match(new RegExp(`^(I|[\\p{L}][\\p{L} .'-]{0,30}?)(?: is| are| am| will be|'s|’s|'m|’m)?,? +(?:gone|away|off|out|sick|ill|busy|travell?ing|unavailable|not available|not here|not working|can['’]?t (?:work|come|make it|be there)|cannot (?:work|come)|won['’]?t be (?:here|there|in|around)|(?:doesn|don)['’]?t work|(?:on|has|have|having) (?:a |an )?(?:vacation|holiday|leave|trip|day off|days off)|on (?:his|her|their|my) (?:vacation|holiday))(?: from| on| until| till| through)?,? +(${DATE})(?: *(?:-|–|to|until|till|through|and) *(${DATE}|\\d{1,2}))?$`, 'iu'));
       if (gone && date(gone[2])) { const a = date(gone[2]), b = gone[3] ? /^\d+$/.test(gone[3]) ? a.slice(0, 8) + gone[3].padStart(2, '0') : date(gone[3]) : a, till = /\b(until|till|through) +\S+( \S+)?$/i.test(l.text) && !gone[3]; if (b && b >= a) { off.push({ who: /^(i|me)$/i.test(gone[1]) ? 'Me' : gone[1].trim(), from: till ? o.today : a, to: b, line: l.n }); return; } }
@@ -132,6 +148,8 @@
       let t = l.text.replace(BOX, '').replace(BULLET, '').replace(/^#+\s*/, '').replace(/[✓✔✅]\s*$/, '').replace(/[,(]\s*done\)?\s*$/i, '').replace(FIN, '').trim().replace(/:$/, '').trim(); if (!t) return;
       const it = { line: l.n, name: '', goal, who: '', days: null, start: null, end: null, done, after: '', needs: [], no: '' };
       // Commas, brackets and spaced dashes split a line. What is left over is the name first, and then who does it.
+      // The comma in 'July 5, 2027' belongs to the date and splits nothing.
+      t = t.replace(new RegExp(`(${M}\\.? +\\d{1,2}(?:st|nd|rd|th)?) *, *(\\d{4})\\b`, 'gi'), '$1 $2').replace(new RegExp(`\\b(${W}) *, *(?=\\d{4}-|${M}|\\d)`, 'gi'), '$1 ');
       // '3pm' is left out: whole days only. '12-16 April' and 'the 22nd' are written out in full.
       if (new RegExp(DATE, 'i').test(t.replace(TIME, '')) && TIME.test(t)) { t = t.replace(TIME, ' ').replace(/ {2,}/g, ' ').trim(); clock = true; }
       t = t.replace(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)? *(?:-|–|to) *(\\d{1,2})(?:st|nd|rd|th)? +(${M})\\b`, 'gi'), '$1 $3 to $2 $3');
@@ -164,7 +182,7 @@
         }
         rest.push(p);
       }
-      it.rest = rest; it.name = rest[0] || t; const w = clean.match(WAITING), span = w && w[1].match(new RegExp(LONG, 'i')); if (span && !head && rest.length < 2) { it.wait = true; it.days = readDays(span[0], 7); it.rest = rest.length > 1 ? rest : [clean.replace(/\s+/g, ' ')]; it.who = 'Waiting'; }
+      it.rest = rest.map((p, i) => i ? p : p.replace(/\s*:$/, '') || p); it.name = it.rest[0] || t; const w = clean.match(WAITING), span = w && w[1].match(new RegExp(LONG, 'i')); if (span && !head && rest.length < 2) { it.wait = true; it.days = readDays(span[0], 7); it.rest = rest.length > 1 ? rest : [clean.replace(/\s+/g, ' ')]; it.who = 'Waiting'; }
       if (head) { goal = rest.join(', ') || t; const e = it.end || it.on && it.start; goals[goal] = { ...goals[goal], ...(e && { end: e }) }; return; }
       if (it.on && !it.end && !(it.days > 1)) it.end = it.start; if (/^\s*\d{1,3}[.)]\s/.test(l.text)) numbered++; if (it.on || it.end || it.days || it.start || BULLET.test(l.text) || BOX.test(l.text)) solid++;
       items.push(it);
@@ -224,6 +242,8 @@
     if (!lines.length) return { columns: [], items: [], notes: [], goals: {}, either: false, table: false };
     // It is a table when tabs, or the same number of commas or semicolons, cut most lines into columns. Bullets mean a list.
     const cut = c => lines.filter(l => l.text.split(c).length > 1).length / lines.length, bullets = lines.filter(l => BULLET.test(l.text) || BOX.test(l.text)).length / lines.length;
+    // A table copied out of a wiki or a README: | What | Who | When |, with a line of dashes under the headings.
+    const bar = lines.findIndex((l, i) => i && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(l.text) && lines[i - 1].text.includes('|')), wiki = bar > 0 && lines.slice(bar + 1).filter(l => l.text.includes('|')).length > (lines.length - 2) * .5;
     let rows = null; const { parse } = root.planParse || {};
     // The same number of cells on nearly every line, under a first line without dates or numbers, is a table too, whatever the headings say.
     const steady = c => { if (lines.length < 3 || cut(c) < .8) return false; const l = parse(text, c).rows.filter(r => r.some(x => (x ?? '').trim())), n = l[0]?.length || 0; if (n < 3 || l.filter(r => r.length === n).length < l.length * .8) return false; const cells = l[0].map(x => (x ?? '').trim()); return !cells.some(x => readDate(x, o.today) || readDays(x, o.week) || /^\d/.test(x) || /^(me|i)$/i.test(x)) && (n > 3 || cells.some(x => /_|[a-z][A-Z]/.test(x))) && !cells.some(x => /^(after|by|needs?|due) /i.test(x)); };
@@ -231,7 +251,10 @@
     // Cells with several lines inside quotes hide the columns from a line by line look.
     const quoted = c => { if (!text.includes('"') || guess(lines[0].text.split(c)).filter(Boolean).length < 3) return false; const l = parse(text, c).rows.filter(r => r.some(x => (x ?? '').trim())); return l.length > 1 && l.length < lines.length && l.filter(r => r.length === l[0].length).length > l.length * .8; };
     const by = cut('\t') > .5 ? '\t' : [',', ';'].find(quoted) || (bullets < .3 && first ? [',', ';'].sort((a, b) => cut(b) - cut(a)).find(c => cut(c) > .6) : bullets < .3 ? [',', ';', '|'].find(steady) ?? null : null); if (o.heading === undefined && by && !first) o.heading = by !== '\t' || undefined; if (by) rows = parse(text, by).rows;
+    if (wiki) { const cell = s => s.replace(/!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1').replace(/\[([^\]]{2,})\]/g, '$1').replace(/\*\*|__|`|<br ?\/?>/g, ' ').replace(/\s+/g, ' ').trim(); rows = text.split('\n').map((t, i) => i === lines[bar].n - 1 || !t.includes('|') ? [] : t.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(cell)); }
     const r = rows ? table(rows, o) : list(lines, o); r.goals ??= {}; r.off ??= [];
+    // 'Wednesday 27th February' in a year when that is a Tuesday: one of the two is wrong, and only the writer knows which.
+    if (root.checkWeekdays && text.length < 2e5) { const l = root.checkWeekdays(text, o.today, o.dates).slice(0, 20); r.wrong = l; if (l.length) r.notes.unshift(...l.slice(0, 3).map(x => `Line ${x.line}: "${x.said}" can't be right. ${say(x.date)} is a ${x.day}. I used ${say(x.date)}.`), ...(l.length > 3 ? [`${l.length - 3} more dates have a weekday that does not fit.`] : [])); }
     // Most dates long past: an old plan. The page asks if it should start again.
     const days = r.items.flatMap(x => [x.start, x.end]).filter(Boolean).sort(); if (days.length && days[Math.floor(days.length * .8)] < iso(utc(o.today) - 45 * DAY)) r.old = days[0];
     if (r.items.length > 600) r.odd ||= 'This is far longer than a plan. It may be data and not a list of tasks.';
@@ -303,9 +326,12 @@
     for (const g of new Set(tasks.map(t => t.g))) g.end = goalEnd(g);
     const latest = new Map(), last = t => { if (!latest.has(t)) { const mine = [t.x.end, t.g.end].filter(Boolean).map(s => cal.toDay(s)); latest.set(t, Math.min(...post.get(t).map(p => last(p) - p.days), ...mine, 1e6)); } return latest.get(t); };
     const base = {}, was = old.step.length && root.createMap({ today, week, things: old }).planEnd; for (const s of old.step) if (!s.done) for (const c of [s.crew, ...(s.with || [])]) (base[c] ??= []).push([cal.toDay(s.start), was[s.id]]);
-    const many = Object.fromEntries(things.crew.map(c => [c.id, !!c.many]));
+    const busyDay = [], many = Object.fromEntries(things.crew.map(c => [c.id, !!c.many]));
     for (const t of tasks) if (t.x.min) t.land = Math.max(t.land ?? -1e9, dayOf(t.x.min));
     const wants = t => { if (!t.x.start) return null; const s = dayOf(t.x.start); return s >= now || s + t.days > now ? s : null; };
+    // Somebody with two things written down for the same day can evidently do both. The written days win.
+    const same = {}; for (const t of tasks) if (t.x.on && t.x.start && t.days === 1) for (const c of t.team) { const k = c + t.x.start; if (same[k] && !many[c]) { many[c] = true; const w = things.crew.find(x => x.id === c); w.many = true; busyDay.push(w.name); } same[k] = true; }
+    if (busyDay.length) notes.push(`${busyDay.slice(0, 3).join(', ')}${busyDay.length > 3 ? ` and ${busyDay.length - 3} more` : ''} ${busyDay.length === 1 ? 'has' : 'have'} several things on one day, so their tasks may overlap.`);
     // Days somebody is away. They stay free when the dates are set.
     const away = {}; for (const c of things.crew) for (const [a, b] of c.off || []) (away[c.id] ??= []).push([a, b]);
     const weekly = new Set(); for (const x of read.off || []) { const id = person(x.who), c = things.crew.find(c => c.id === id); (c.off = [...(c.off || [])]).push([x.from, x.to]); (away[id] ??= []).push([x.from, x.to]); if (x.weekly) { if (!weekly.has(x.weekly)) notes.push(`${x.weekly}. Those days stay free for a year.`); weekly.add(x.weekly); } else notes.push(`${c.name === 'Me' ? 'You are' : c.name + ' is'} away ${x.from === x.to ? 'on ' + say(x.from) : `from ${say(x.from)} to ${say(x.to)}`}. Those days stay free.`); }
