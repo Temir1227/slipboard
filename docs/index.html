@@ -134,7 +134,7 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
     //   {kind:'swap', order, supplier}   buy it elsewhere today
     //   {kind:'first', step, before}     let a ready step go ahead of the one that is waiting
     //   {kind:'standin', step}           hire a stand-in crew for one step
-    //   {kind:'sooner'}                  every open step starts as early as it can, in the same order. Steps with a fixed day stay.
+    //   {kind:'sooner'}                  every open step starts as early as it can, in the same order. Steps with a fixed day or a note (words the reader could not use) stay.
     //   {kind:'give', step, to}          somebody else takes the step over. Only a person knows who can do it, so plan() never picks this one.
     function play(problem = {}, fixes = []) {
       const late = new Set(problem.orders), line = { ...line0 }, bought = {}, standin = new Set(), given = {}, crewOf = id => given[id] ?? thing[id].crew, teamOf = id => team(thing[id]).map((c, i) => i ? c : standin.has(id) ? null : crewOf(id)).filter(c => c !== null);
@@ -163,7 +163,7 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
         if (id in end) return true;
         if (busy.has(id)) return false; // two steps each wait for the other
         const s = thing[id], with_ = teamOf(id), offs = with_.map(c => off[c]).filter(Boolean);
-        const later = id === problem.step && problem.later; let at = pull && !locked[id] && !s.on ? Math.max(now, s.from ? toDay(s.from) : now) : planned[id], why = { kind: 'plan' };
+        const later = id === problem.step && problem.later; let at = pull && !locked[id] && !s.on && !s.note ? Math.max(now, s.from ? toDay(s.from) : now) : planned[id], why = { kind: 'plan' };
         if (!locked[id] || later) {
           busy.add(id);
           if (later) { at = Math.max(at, now, planned[id]) + problem.days; why = { kind: 'later', id }; }
@@ -186,7 +186,9 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
       };
       for (const s of steps) if (!place(s.id)) return null;
 
-      const out = {}, total = { moved: 0, late: 0, lateDays: 0, fees: 0, slip: 0 };
+      const out = {}, total = { moved: 0, late: 0, lateDays: 0, fees: 0, slip: 0, steps: 0, missed: 0 }, missed = {};
+      // A step can have its own last day, apart from the goal it belongs to.
+      for (const s of steps) { total.steps += end[s.id] > planEnd[s.id]; if (s.by) { const n = end[s.id] - 1 - toDay(s.by); if (n > 0) { missed[s.id] = n; total.missed += n; } } }
       for (const j of jobs) {
         const mine = stepsOf[j.id];
         const finish = Math.max(...mine.map(s => end[s])) - 1, plan = Math.max(...mine.map(s => planEnd[s])) - 1, promised = toDay(j.promised), over = j.free ? 0 : Math.max(0, finish - promised);
@@ -196,7 +198,7 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
         out[j.id] = { finish, plan, promised, slip: finish - plan, late: over, sooner, free: !!j.free, fee, moved };
         total.moved += moved; total.late += over > 0; total.lateDays += over; total.fees += fee; total.slip += Math.max(0, finish - plan);
       }
-      return { start, end, because, lands, jobs: out, cost, total, given, away: problem.crew && problem.days ? [gone, backAt - 1] : null, work: id => { const o = teamOf(id).map(c => off[c]).filter(Boolean); let n = 0; for (let d = start[id]; d < end[id]; d++) n += !o.some(x => x.has(d)); return Math.max(1, n); } };
+      return { start, end, because, lands, missed, jobs: out, cost, total, given, away: problem.crew && problem.days ? [gone, backAt - 1] : null, work: id => { const o = teamOf(id).map(c => off[c]).filter(Boolean); let n = 0; for (let d = start[id]; d < end[id]; d++) n += !o.some(x => x.has(d)); return Math.max(1, n); } };
     }
 
     const known = Number.isFinite;
@@ -222,7 +224,7 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
     }
 
     // Best first: fewest days past a promise, then least money spent and owed, then least movement.
-    const better = (a, b) => a.total.lateDays - b.total.lateDays || a.cost + a.total.fees - b.cost - b.total.fees || a.total.slip - b.total.slip;
+    const better = (a, b) => a.total.lateDays + a.total.missed - b.total.lateDays - b.total.missed || a.cost + a.total.fees - b.cost - b.total.fees || a.total.slip - b.total.slip;
 
     // Every single fix worth trying now. Each one is played forward before it is offered. Fixes nobody gave a price for are not offered.
     function fixes(problem, chosen = [], now_ = play(problem, chosen), until = Infinity) {
@@ -334,7 +336,7 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
   'use strict';
   const TABLES = {
     jobs: { need: ['Job', 'Promised finish'], can: ['Late fee per day', 'Address', 'Customer', 'Any order', 'No due date'] },
-    steps: { need: ['Job', 'Step no', 'Step', 'Crew', 'Start', 'Workdays'], can: ['Waits for', 'Also there', 'Fixed day'] },
+    steps: { need: ['Job', 'Step no', 'Step', 'Crew', 'Start', 'Workdays'], can: ['Waits for', 'Also there', 'Fixed day', 'Due by', 'Note'] },
     orders: { need: ['Order', 'Supplier', 'Job', 'Step no', 'Due'], can: ['Item', 'Cost'], optional: true },
     suppliers: { need: ['Supplier', 'Sells', 'Lead time', 'Price against usual'], can: [], optional: true },
     crews: { need: ['Crew', 'Stand-in cost per day'], can: ['Several at once', 'Days off'], optional: true },
@@ -526,11 +528,11 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
       const crew = match('steps', r, 'Crew', named(crews), r.Job + ' ' + r['Step no']), start = date('steps', r, 'Start');
       const name = text('steps', r, 'Step'), days = number('steps', r, 'Workdays', { whole: true, min: 1, max: 400 });
       if (start && input.week !== 7 && isWeekend(start)) { bad('steps', r.row, `Start ${start} is on a weekend. This page plans Monday to Friday.`); continue; }
-      if (!job || no === null || !crew || !start || !name || !days) continue;
+      const by = r['Due by'] ? date('steps', r, 'Due by') : ''; if (!job || no === null || !crew || !start || !name || !days) continue;
       const id = job + '/' + no;
       if (stepAt[id]) { bad('steps', r.row, `Step ${no} of this job is already on row ${stepAt[id].row}.`); continue; }
       const also = (r['Also there'] || '').split(';').map(s => s.trim()).filter(Boolean).map(n => { const c = crews.find(c => c.name.toLowerCase() === n.toLowerCase()); if (!c) bad('steps', r.row, `Also there: "${n}" is nobody in these tables.`); return c?.id; }).filter(c => c && c !== crew);
-      steps.push(stepAt[id] = { id, no, name, job, crew, start, days, ...(also.length && { with: also }), ...(yes(r['Fixed day']) && { on: true }), row: r.row });
+      steps.push(stepAt[id] = { id, no, name, job, crew, start, days, ...(also.length && { with: also }), ...(yes(r['Fixed day']) && { on: true }), ...(by && { by }), ...(r.Note && { note: r.Note.slice(0, 200) }), row: r.row });
     }
     // 'Waits for' names steps of other jobs, with ; between them: 'Load the truck', or 'Moving day / 2' when a name is used twice.
     // A job's name alone means the whole job. Names may hold a ; themselves, so the longest piece that fits is taken.
@@ -622,7 +624,7 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
     const cell = v => { v = v === undefined || v === null ? '' : String(v); return /[",;\t\n]/.test(v) || v !== v.trim() ? '"' + v.replace(/"/g, '""') + '"' : v; };
     const csv = (k, rows) => [[...TABLES[k].need, ...TABLES[k].can], ...rows].map(r => r.map(cell).join(',')).join('\n') + '\n';
     const name = k => Object.fromEntries(things[k].map(x => [x.id, x.name])), job = name('job'), crew = name('crew'), sup = name('supplier'), no = {}, steps = [];
-    for (const j of things.job) things.step.filter(s => s.job === j.id).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)).forEach((s, i) => { no[s.id] = [j.name, i + 1]; steps.push([j.name, i + 1, s.name, crew[s.crew], s.start, s.days, s.after, (s.with || []).map(c => crew[c]).join('; '), s.on ? 'yes' : '']); });
+    for (const j of things.job) things.step.filter(s => s.job === j.id).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)).forEach((s, i) => { no[s.id] = [j.name, i + 1]; steps.push([j.name, i + 1, s.name, crew[s.crew], s.start, s.days, s.after, (s.with || []).map(c => crew[c]).join('; '), s.on ? 'yes' : '', s.by || '', s.note || '']); });
     for (const r of steps) r[6] = (r[6] || []).filter(w => no[w]).map(w => no[w].join(' / ')).join('; ');
     return {
       jobs: csv('jobs', things.job.map(j => [j.name, j.promised, j.fee || '', j.address, j.customer, j.any ? 'yes' : '', j.free ? 'yes' : ''])), steps: csv('steps', steps),
@@ -743,9 +745,11 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
   const GROUP = /^(everyone|everybody|all of us|all|the team|team|whole team|us|we)$/i;
   const TITLE = s => /^(me|i|us|we|my \w+|mom|dad)$/i.test(s) || /^(\p{Lu}[\p{L}.'’-]*)( (\p{Lu}[\p{L}.'’-]*|and|&|\+|of|the)){0,4}$/u.test(s) && s.length < 40;
   // 'Cabinets delivered Jan 8 from Lowe's', 'Tile arrives Friday': something that comes. It is no task of a person.
-  const LANDS = new RegExp(`^(.+?),? +(?:(?:is|are|gets?|will be|will|to be|should) +)?(?:delivered|delivery|arriv(?:es?|ing|al)|comes?|coming|due in|lands?|shows? up|here)(?: in(?= +(?:on|by|from|\\d+[/-]|${M}|${W}|today|tomorrow)))?,?(?: (?:from|by|via) ((?!the \\d)[^,]+?))?,?(?: +(?:on|by))? *(${DATE}|in ${LONG.replace(/\((?!\?)/g, '(?:')})(?:,? +(?:from|by|via) (.+))?$`, 'i'), later = (v, today, o) => { const m = v.match(/^in (.+)$/i), n = m && readDays(m[1], 7); return n ? iso(utc(today) + n * DAY) : null; };
+  const LANDS = new RegExp(`^(.+?),? +(?:(?:is|are|gets?|will be|will|to be|should) +)?(?:delivered|delivery|ships?|shipping|shipped|gets? here|arriv(?:es?|ing|al)|comes?|coming|due in|lands?|shows? up|here)(?: in(?= +(?:on|by|from|\\d+[/-]|${M}|${W}|today|tomorrow)))?,?(?: (?:from|by|via) ((?!the \\d)[^,]+?))?,?(?: +(?:on|by))? *(${DATE}|in ${LONG.replace(/\((?!\?)/g, '(?:')})(?:,? +(?:from|by|via) (.+))?$`, 'i'), later = (v, today, o) => { const m = v.match(/^in (.+)$/i), n = m && readDays(m[1], 7); return n ? iso(utc(today) + n * DAY) : null; };
   const DAYNAME = '(?:sun|mon|tues?|wednes|thurs?|fri|satur)day', WEEKLY = new RegExp(`^(I|\\p{L}[\\p{L} .'-]{0,30}?)(?: is| are| am|'s|’s|'m|’m)?,? +(?:away|off|out|gone|busy|unavailable|not available|not working|not here|doesn['’]?t work|does not work|don['’]?t work|do not work|never works?|can['’]?t work|cannot work)(?: on)? +(?:every +(${DAYNAME}(?:(?:,| and| &) *${DAYNAME})*)|(${DAYNAME}s(?:(?:,| and| &) *${DAYNAME}s)*))$`, 'iu');
   const ONLY = new RegExp(`^(I|\\p{L}[\\p{L} .'-]{0,30}?),? +(?:(?:can )?only (?:works?|comes?|is here|is available|is free)|(?:can )?(?:works?|comes?|is here|is available|is free) only)(?: on)? +((?:${DAYNAME}s?|weekends|weekdays)(?:(?:,| and| &) *${DAYNAME}s?)*)$`, 'iu');
+  // 'by 7 April DONE': finished. In small letters it only counts after a date, because 'get nails done' is a task.
+  const FIN = new RegExp(`\\s+DONE\\W*$|(?<=(?:${M}|${M}\\.? +\\d{1,2}(?:st|nd|rd|th)?|\\d[/.]\\d{1,2})) +(?:is |was )?(?:done|finished|complete)\\W*$`.replace(/DONE/, '(?:DONE|Done|FINISHED)')), TIME = /,? *(?:\bat |\bfrom |\baround |\bby |@ ?)?\b(?:\d{1,2}(?:[:.]\d\d)? ?[ap]\.?m\b\.?(?: *(?:-|–|to|until) *\d{1,2}(?:[:.]\d\d)? ?[ap]\.?m\b\.?)?|\d{1,2}:\d\d(?: *(?:-|–|to) *\d{1,2}:\d\d)?|noon\b|midday\b)/i;
   const WAITING = new RegExp(`^(?:wait(?:ing)?|allow|let|leave|drying|curing|dry|cure)\\b(.*)$`, 'i');
   const FETCH = /^(ask|request|collect|email|arrange|source|track down|order|buy|pick|choose|call|measure|get|book|pay|confirm|cancel|return|select|find|reserve|design|track|chase|receive|unload)\b/i;
   function list(lines, o) {
@@ -755,7 +759,7 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
     // Blocks with an empty line between them: a first line without any details is the goal of the lines under it.
     const bare = t => !/[,;|\t]|\d/.test(t.replace(new RegExp(`,? *(?:by|due(?: on)?|on)? *(?:${DATE})\\.?$`, 'i'), '')), parts = t => /[,;|\t]/.test(t);
     const block = i => { const l = lines[i], n = lines[i + 1]; if (i && l.n === lines[i - 1].n + 1 || !n || n.n !== l.n + 1 || !bare(l.text.trim()) || LANDS.test(l.text.trim())) return false; const under = []; for (let k = i + 1; k < lines.length && lines[k].n === lines[k - 1].n + 1; k++) under.push(lines[k].text); return under.filter(parts).length >= under.length * .6 && !lines.every((x, k) => k === 0 || x.n !== lines[k - 1].n + 1); };
-    let goal = '', numbered = 0, solid = 0; const off = [], lands = [], doubt = [];
+    let goal = '', numbered = 0, solid = 0; let clock = false; const off = [], lands = [], doubt = [];
     lines.forEach((l, i) => {
       // 'Ana is on vacation Jan 5 to Jan 9' is no task. Those days stay free.
       const gone = l.text.replace(BULLET, '').trim().replace(/[.!]$/, '').match(new RegExp(`^(I|[\\p{L}][\\p{L} .'-]{0,30}?)(?: is| are| am| will be|'s|’s|'m|’m)?,? +(?:gone|away|off|out|sick|ill|busy|travell?ing|unavailable|not available|not here|not working|can['’]?t (?:work|come|make it|be there)|cannot (?:work|come)|won['’]?t be (?:here|there|in|around)|(?:doesn|don)['’]?t work|(?:on|has|have|having) (?:a |an )?(?:vacation|holiday|leave|trip|day off|days off)|on (?:his|her|their|my) (?:vacation|holiday))(?: from| on| until| till| through)?,? +(${DATE})(?: *(?:-|–|to|until|till|through|and) *(${DATE}|\\d{1,2}))?$`, 'iu'));
@@ -764,10 +768,15 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
       if (only) { const v = only[2].toLowerCase(), on = /weekends/.test(v) ? [0, 6] : /weekdays/.test(v) ? [1, 2, 3, 4, 5] : v.match(/sun|mon|tue|wed|thu|fri|sat/g).map(d => WEEK.indexOf(d)), who = /^(i|me)$/i.test(only[1]) ? 'Me' : only[1].trim(); let a = null; for (let d = utc(o.today), n = 0; n < 367; n++, d += DAY) { const free = !on.includes(new Date(d).getUTCDay()) && n < 366; if (free) a ??= d; else if (a !== null) { off.push({ who, from: iso(a), to: iso(d - DAY), line: l.n, weekly: clean }); a = null; } } return; }
       if (weekly) { const days = (weekly[2] || weekly[3]).toLowerCase().match(/sun|mon|tue|wed|thu|fri|sat/g).map(d => WEEK.indexOf(d)), who = /^(i|me)$/i.test(weekly[1]) ? 'Me' : weekly[1].trim(); for (let d = utc(o.today), n = 0; n < 366; n++, d += DAY) if (days.includes(new Date(d).getUTCDay())) off.push({ who, from: iso(d), to: iso(d), line: l.n, weekly: clean }); return; }
       const comes = clean.match(LANDS); if (comes && !isGoal(l, i) && !FETCH.test(comes[1]) && !/[,;]/.test(comes[1]) && (date(comes[3]) || later(comes[3], o.today))) { const it = { line: l.n, name: cap(clean.replace(new RegExp(`,?(?: +(?:on|by))? *${comes[3].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i'), '')).slice(0, 120), thing: cap(comes[1].trim()), from: (comes[2] || comes[4] || '').trim(), due: date(comes[3]) || later(comes[3], o.today), goal }; lands.push(it); solid++; return; }
-      const head = isGoal(l, i), done = /^\s*(?:[-*•]\s*)?\[[xX✓]\]/.test(l.text) || /[✓✔✅]\s*$/.test(l.text) || /[,(]\s*done\)?\s*$/i.test(l.text);
-      let t = l.text.replace(BOX, '').replace(BULLET, '').replace(/^#+\s*/, '').replace(/[✓✔✅]\s*$/, '').replace(/[,(]\s*done\)?\s*$/i, '').trim().replace(/:$/, '').trim(); if (!t) return;
+      const head = isGoal(l, i), done = /^\s*(?:[-*•]\s*)?\[[xX✓]\]/.test(l.text) || /[✓✔✅]\s*$/.test(l.text) || /[,(]\s*done\)?\s*$/i.test(l.text) || FIN.test(l.text);
+      let t = l.text.replace(BOX, '').replace(BULLET, '').replace(/^#+\s*/, '').replace(/[✓✔✅]\s*$/, '').replace(/[,(]\s*done\)?\s*$/i, '').replace(FIN, '').trim().replace(/:$/, '').trim(); if (!t) return;
       const it = { line: l.n, name: '', goal, who: '', days: null, start: null, end: null, done, after: '', needs: [], no: '' };
       // Commas, brackets and spaced dashes split a line. What is left over is the name first, and then who does it.
+      // '3pm' is left out: whole days only. '12-16 April' and 'the 22nd' are written out in full.
+      if (new RegExp(DATE, 'i').test(t.replace(TIME, '')) && TIME.test(t)) { t = t.replace(TIME, ' ').replace(/ {2,}/g, ' ').trim(); clock = true; }
+      t = t.replace(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)? *(?:-|–|to) *(\\d{1,2})(?:st|nd|rd|th)? +(${M})\\b`, 'gi'), '$1 $3 to $2 $3');
+      t = t.replace(new RegExp(`(?:\\b${W},? +(?:the +)?|\\b(?:on|by|due|before|until) +the +)(\\d{1,2})(?:st|nd|rd|th)\\b(?! +(?:of|${M}))`, 'gi'), (s, n) => { const [y, mo] = o.today.split('-').map(Number); for (let i = 0; i < 3; i++) { const d = new Date(Date.UTC(y, mo - 1 + i, +n)); if (d.getUTCDate() === +n && iso(d) >= o.today) return (s.match(/^(on|by|due|before|until)\b/i)?.[0] || '') + ' ' + iso(d); } return s; });
+      t = t.replace(new RegExp(`(${DATE}) +(?:in the +)?(?:morning|afternoon|evening|night)\\b`, 'gi'), '$1').replace(new RegExp(`(${DATE}) +(everyone|everybody|all of us|me)$`, 'i'), '$1, $2');
       t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${W}) *(?:-|–|to) *(?:${W}),? +(?=(?:${M}|\\d{1,2}/))`, 'giu'), '').replace(new RegExp(`(${M}\\.? +\\d{1,2}) *[-–] *(\\d{1,2})(?![\\d/-])`, 'gi'), (s, a, b) => `${a} to ${a.replace(/\d+$/, b)}`).replace(new RegExp(`(${DATE}) +[-–—]+ +(${DATE})(?![\\p{L}\\p{N}])`, 'giu'), '$1 to $2').replace(new RegExp(`(?<![\\p{L}\\p{N}])(\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?) *[-–] *(\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?)(?![\\d/])`, 'gu'), '$1 to $2').replace(/\bno later than\b|\bat the latest\b|\blatest(?: by)?\b/gi, s => /than|by|latest$/i.test(s) && !/at the/i.test(s) ? 'by' : '').replace(/\bby +by\b/gi, 'by');
       const parts = t.split(/\s*[,;|()\t]\s*|\s+[-–—]+\s+/).map(s => s.trim()).filter(Boolean), rest = [];
       for (let p of parts) {
@@ -783,7 +792,7 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
         if (one.test(p) && date(p)) { it.start = date(p); it.on = true; continue; }
         if (readDays(p, o.week) && /\D/.test(p)) { it.days = readDays(p, o.week); continue; }
         if ((m = p.match(/^(?:after|once|when|as soon as|waits? for|waiting (?:for|on)) +(.+)$/i)) && rest.length) { it.after += (it.after ? ';' : '') + m[1].replace(/ +(?:(?:has|have|is|are|gets?) +)?(?:come|comes|came|arrives?|arrived|here|in|ready|there|dry|over|delivered)(?: in)?$/i, ''); it.soft = m[1]; continue; }
-        if ((m = p.match(/^(?:@|by +|who: *|owner: *)(.+)$/i)) && rest.length && !date(m[1])) { it.who = m[1]; continue; }
+        if ((m = p.match(/^(?:@|by +|who: *|owner: *)(.+)$/i)) && rest.length && !date(m[1]) && !/\d/.test(m[1])) { it.who = m[1]; continue; }
         // The same things at the end of a piece, without a comma.
         for (let go = true; go;) { go = false;
           if ((m = p.match(new RegExp(`^(.+?) +(?:from +)?(${DATE}) +(?:to|until|through) +(${DATE})$`, 'i'))) && date(m[2]) && date(m[3])) { it.start = date(m[2]); it.end = date(m[3]); p = m[1]; go = true; }
@@ -805,6 +814,9 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
     // Names seen at the end of a line are names in the middle of another line too.
     const sure = new Set(items.filter(x => x.who || x.rest.length > 1 && TITLE(x.rest.at(-1))).map(x => (x.who || x.rest.at(-1)).toLowerCase()));
     for (const it of items) { if (it.rest.length > 1 && !it.who) { const like = p => TITLE(p) || GROUP.test(p) || p.length < 30 && (count[p.toLowerCase()] > 1 || sure.has(p.toLowerCase())); let k = it.rest.length - 1; while (k > 0 && !sure.has(it.rest[k].toLowerCase())) k--; if (!k) { k = it.rest.length - 1; while (k > 0 && !like(it.rest[k])) k--; } if (k > 0) { it.who = it.rest[k]; it.rest.splice(k, 1); } } it.name = it.rest.join(', ').slice(0, 120) || it.name; delete it.rest; }
+    // 'Priya to sell tickets': Priya is known from another line.
+    for (const it of items) if (!it.who) { const m = it.name.match(/^(\p{Lu}[\p{L}'’-]+) (?:to|will|should|has to|needs to) (\p{Ll}.+)$/u); if (m && items.some(x => x.who && x.who.toLowerCase() === m[1].toLowerCase())) { it.who = m[1]; it.name = cap(m[2]); } }
+    if (clock) notes.push('Times of day are left out. Argus plans whole days.');
     // 'after ...' without a comma counts only when it names another line.
     for (const it of items) if (!it.after) { const m = it.name.match(/^(.+?) +(?:after|once) +(.+)$/i); if (m && find(m[2], items.filter(x => x !== it)).length) { it.name = m[1]; it.after = m[2]; } }
     const chat = items.filter(x => /^(hi|hey|hello|thanks?|thank you|ok|okay|yes|no|how|what|why|who|when|where|is|are|do|does|can|could|would|i|we|you|he|she|it|they|this|that|there|the|a|an|<|\{|\/\/|[-\d.,;]+$)(?=\b|$|\W)/i.test(x.name)).length;
@@ -831,7 +843,7 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
     // The big day: one fixed day after everything else, in a list without goals. The rest has to be ready for it.
     let big = null; if (!items.some(x => x.goal) && items.length > 2) { const l = items.filter(x => x.on && x.start && !x.event && (!x.who || GROUP.test(x.who))).sort((a, b) => a.start < b.start ? 1 : -1), top = l[0]; if (top && (l.length === 1 || l[1].start < top.start) && !items.some(x => x !== top && x.end && x.end > top.start) && !lands.some(g => g.due > top.start) && !FETCH.test(top.name)) big = { line: top.line, name: top.name, date: top.start }; }
     // Words that change a date and that nothing here used. They are shown, never passed over.
-    for (const it of items) { const m = !it.wait && it.name.match(new RegExp(`\\b(?:not before|unless|except|only (?:on|after|if)|every|weekly|daily|(?:after|before|until|once|when|if|while|as soon as|later|earlier|lead time|works?|only|can['’]?t|cannot|won['’]?t|doesn['’]?t|not|no|except|half) .+|\\d+ ?(?:am|pm)|\\d+(?:\\.\\d+)? ?(?:days?|weeks?|months?|hours?|hrs?)|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|${M} \\d{1,2}|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?)`, 'i')); if (m) doubt.push({ line: it.line, text: m[0] }); }
+    for (const it of items) { const m = !it.wait && it.name.match(new RegExp(`\\b(?:not before|unless|except|only (?:on|after|if)|every|weekly|daily|(?:after|before|until|once|when|if|while|as soon as|later|earlier|lead time|works?|only|can['’]?t|cannot|won['’]?t|doesn['’]?t|not|no|except|half) .+|\\d+ ?(?:am|pm)|\\d+(?:\\.\\d+)? ?(?:days?|weeks?|months?|hours?|hrs?)|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|${M} \\d{1,2}|\\d{1,2}(?:st|nd|rd|th)?[ -]${M}|\\d{1,2}(?:st|nd|rd|th)|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?)\\b`, 'i')); if (m) doubt.push({ line: it.line, text: m[0] }); }
     return { columns: [], items, goals, notes, doubt, big, off, numbered: numbered > items.length / 2, either: !!seen.either, table: false, odd: items.length && !solid && !Object.keys(goals).length && !items.some(x => x.who) && chat >= items.length / 2 ? 'This does not look like a list of tasks.' : '' };
   }
 
@@ -961,12 +973,12 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
       return { at, fin, late, end };
     }
     const best = [(x, y) => x.l - y.l, (x, y) => x.a - y.a || x.l - y.l, (x, y) => x.i - y.i].map(lay).sort((a, b) => a.late - b.late || a.end - b.end)[0], { at, fin } = best;
-    let moved = 0, past = 0, open = 0; const tight = [];
+    const noted = Object.fromEntries((read.doubt || []).map(x => [x.line, x.text.slice(0, 200)])); let moved = 0, past = 0, open = 0; const tight = [];
     for (const t of tasks) {
       const a = at.get(t), e = cal.toDate(fin.get(t) - 1); t.start = cal.toDate(a); t.end = e;
       if (t.x.start) { if (wants(t) === null) past++; else if (a !== wants(t)) moved++; } else if (t.x.end && t.x.end < today) past++;
       if (t.x.end && e > t.x.end && t.x.end >= today) tight.push(`"${t.x.name}" is planned to end ${say(e)}. It is due ${say(t.x.end)}.`);
-      things.step.push({ id: t.id, no: +t.id.split('/').pop(), name: t.x.name, job: t.g.j.id, crew: t.crew, start: t.start, days: t.days, ...(t.with.length && { with: t.with }), ...(t.x.on && { on: true }), ...(t.waits?.size || !grouped && !loose && t.pre.length ? { after: [...new Set([...(t.waits || []), ...(!grouped && !loose ? t.pre : [])])].filter(p => t.pre.includes(p)).map(p => p.id) } : {}) });
+      things.step.push({ id: t.id, no: +t.id.split('/').pop(), name: t.x.name, job: t.g.j.id, crew: t.crew, start: t.start, days: t.days, ...(t.with.length && { with: t.with }), ...(t.x.on && { on: true }), ...(t.x.end && !t.x.on && !t.x.start && (t.g.end && t.x.end < t.g.end) && { by: t.x.end }), ...(noted[t.x.line] && { note: noted[t.x.line] }), ...(t.waits?.size || !grouped && !loose && t.pre.length ? { after: [...new Set([...(t.waits || []), ...(!grouped && !loose ? t.pre : [])])].filter(p => t.pre.includes(p)).map(p => p.id) } : {}) });
     }
     for (const g of new Set(tasks.map(t => t.g))) { const e = tasks.filter(t => t.g === g).map(t => t.end).sort().at(-1); if (g.end && (g.own || g.end > g.j.promised)) { g.j.promised = g.end; delete g.j.free; } else if (g.own) { g.j.promised = e; g.j.free = true; open++; } else if (e > g.j.promised && !g.end) g.j.promised = e; }
     if (past) notes.push(`${past} ${past === 1 ? 'task was' : 'tasks were'} due before today and not marked done. ${past === 1 ? 'It is' : 'They are'} planned again from today.`);
@@ -1131,8 +1143,11 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
       if (no || yet || slow || bad || moved || coming) return out(pickOrder(o => howMany(n => ({ event: { orders: o.ids, days: n } }))));
     }
     // A goal has to be ready on another day.
+    // The day a goal is about, such as the fair in 'School fair'. Moving it moves the due date. Moving any other task never does.
+    const main = s => { const j = T.job.find(x => x.id === s.job), l = T.step.filter(x => x.job === s.job); return !!j && !j.free && s.on && s.start === j.promised && !l.some(x => x.start > s.start) && (l.length === 1 || T.crew.find(c => c.id === s.crew)?.name === 'Everyone' || keys(j.name).some(a => keys(s.name).some(b => same(a, b)))); };
+    const moveTo = s => { const n = end.on > s.start ? work(s.start > today ? s.start : today, end.on) : 0; return main(s) ? null : n > 0 ? { event: { step: s.id, days: n, later: true } } : { promised: [s.job, end.on], day: s.id, keep: true }; };
     const fixed = steps.filter(x => x[1].on); if (end && fixed.length === 1 && fixed.length === steps.length && moved && gone_(end.on)) return out(gone_(end.on));
-    if (end && fixed.length === 1 && fixed.length === steps.length && moved) { const s = fixed[0][1], also = open.filter(x => x.on && x.id !== s.id && x.job === s.job && x.start < s.start).map(x => x.id); return out({ promised: [s.job, end.on], day: s.id, ...(also.length && { also }) }); }
+    if (end && fixed.length === 1 && fixed.length === steps.length && moved) { const s = fixed[0][1]; if (moveTo(s)) return out(moveTo(s)); const also = open.filter(x => x.on && x.id !== s.id && x.job === s.job && x.start < s.start).map(x => x.id); return out({ promised: [s.job, end.on], day: s.id, ...(also.length && { also }) }); }
     if (end && jobs.length && (at(jobs) >= at(steps) || !steps.length) && /\b(by|due|deadline|needs? it|wants? it|moved|moving|is now|now|instead|postponed|rescheduled|brought forward|delay\w*|push\w*|chang\w*|have to|has to|must)\b/.test(t)) { const f = j => gone_(end.on) || ({ promised: [j.id, end.on] }); return out(jobs.length === 1 ? f(jobs[0][1]) : { ask: 'Which one do you mean?', options: jobs.slice(0, 6).map(([, j]) => [j.name, f(j)]) }); }
     if (steps.length) {
       // 'The flight moved to the 15th' while the plan says 'Book the flights': the booking or the flight?
@@ -1140,7 +1155,7 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
       if (shift && steps.length === 1 && (end || days) && verb(steps[0][1]) && !new RegExp(`\\b${stem(verb(steps[0][1]).toLowerCase())}`).test(t)) { const s = steps[0][1], v = verb(s), what = s.name.slice(v.length).trim(), w = days || Math.max(1, work(s.start > today ? s.start : today, end.on)); return out({ ask: `Is it “${s.name}” that is later, or ${/^(the|my|our) /i.test(what) ? what : 'the ' + what} itself?`, options: [[`“${s.name}” is later`, { event: { step: s.id, days: w, later: true } }], ['The thing itself', end ? gone_(end.on) || { ask: `What has to be ready on ${nice(end.on)} now?`, options: T.job.filter(j => open.some(x => x.job === j.id)).slice(0, 6).map(j => [j.name, { promised: [j.id, end.on] }]) } : { no: 'Say which day it is now, or change the date of the goal it belongs to.' }]] }); }
       // A task of one day, or one with a set day, that has not begun: a new date moves it. It does not get longer.
       const whole = s => s.start >= today && (s.on || s.days === 1), set = !/\b(until|till|til|by|ready|done|finish\w*|complete\w*|longer|still|need\w*)\b/.test(t);
-      if (end && set && !days && steps.every(x => whole(x[1]))) return out(pickStep(s => { const n = work(s.start, end.on); return gone_(end.on) || (n > 0 ? { event: { step: s.id, days: n, later: true } } : end.on === s.start ? { no: `${label(s)} is planned for ${nice(s.start)} already. Nothing changes.` } : s.on ? { promised: [s.job, end.on], day: s.id } : { no: `${label(s)} is planned for ${nice(s.start)}. To do it earlier, open it on the schedule and change its start.` }); }));
+      if (end && set && !days && steps.every(x => whole(x[1]))) return out(pickStep(s => { const n = work(s.start, end.on); return gone_(end.on) || (n > 0 ? { event: { step: s.id, days: n, later: true } } : end.on === s.start ? { no: `${label(s)} is planned for ${nice(s.start)} already. Nothing changes.` } : s.on ? { promised: [s.job, end.on], day: s.id, ...(!main(s) && { keep: true }) } : { no: `${label(s)} is planned for ${nice(s.start)}. To do it earlier, open it on the schedule and change its start.` }); }));
       if (days && !early && /\b(delayed|pushed|postponed|moved|starts?)\b/.test(t) && !/\b(longer|more|extra|still)\b/.test(t) && steps.every(x => whole(x[1]))) return out(pickStep(s => ({ event: { step: s.id, days, later: true } })));
       if (early && days && !no) return out(pickStep(s => ({ no: `${label(s)} is ahead. Nothing has to move. Say when it is done.` })));
       if ((doneWord || through || did()) && !part && !no && !yet && !days && (!end || end.on <= today)) return out(pickStep(s => ({ done: s.id })));
@@ -1346,7 +1361,7 @@ function createStage(onPick, onHover) {
 // sure is false when the line doesn't say which step or order the date is for, or reads like it already talks about the change.
 (function (root) {
   'use strict';
-  const VETO = .4, ALONE = .8, NEAR = .25, DAY = 864e5, utc = iso => Date.parse(iso + 'T00:00:00Z'), iso = ms => new Date(ms).toISOString().slice(0, 10);
+  const VETO = .4, ALONE = .8, MAILVETO = .7, MAILALONE = .4, HINT = .7, NEAR = .25, DAY = 864e5, utc = iso => Date.parse(iso + 'T00:00:00Z'), iso = ms => new Date(ms).toISOString().slice(0, 10);
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
   const SMALL = new Set(['co', 'inc', 'llc', 'ltd', 'the', 'and', 'group', 'supply', 'of', 'to', 'in', 'for', 'list', 'crew', 'cell', 'line', 'st', 'rd', 'ct', 'ln', 'ave', 'way', 'row']);
   const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’']s\b/g, '');
@@ -1356,7 +1371,7 @@ function createStage(onPick, onHover) {
   const SAYS = [
     ['it says the date has moved', MOVED],
     ['it says "not"', /\b(?:is|are|was|were|will|does|did|could|would)(?:n['’]?t| not)\b|\bcan(?:not|['’]?t)\b|\bwon['’]?t\b|\bno go\b|\bis off\b|\bnot (?:on|happening|doing|until|till|ready)\b|\bskip(?:ped|ping)?\b/i],
-    ['it sounds finished', /\b(?:went|looks|looked|turned out|came out) (?:great|good|well|fine|ok|okay|amazing|perfect|awesome|smooth\w*|bad\w*|terrible)\b|\b(?:already|yesterday|last (?:night|week|month|year)|years? ago|back then)\b|\b(?:all|is|are|it['’]?s|got it|now) (?:done|finished)\b(?! (?:by|on|before))|[-,!.]\s*(?:done|finished)\b(?! (?:by|on|before))|\b(?:we|i|he|she|they) (?:did|finished|went|had|got)\b|✅|☑|\[x\]/iu],
+    ['it sounds finished', /\b(?:went|looks|looked|turned out|came out) (?:great|good|well|fine|ok|okay|amazing|perfect|awesome|smooth\w*|bad\w*|terrible)\b|\b(?:already|yesterday|last (?:night|week|month|year)|years? ago|back then)\b|\b(?:all|is|are|it['’]?s|got it|now) (?:done|finished)\b(?! (?:by|on|before))|[-,!.]\s*(?:done|finished)\b(?! (?:by|on|before))|\b(?:we|i|he|she|they) (?:did|finished|went|had(?! to\b)|got)\b|✅|☑|\[x\]/iu],
     ['it may be about another event', /\bthat other \w+\b|\b(?:expires?|retires?)\b|\b(?:on sale|(?:store|shop) (?:sale|closes?|closed)|sale (?:ends?|starts?|at)|free samples?|samples are|tickets? (?:are|on|go|left)|out sick|on vacation|(?:a )?different (?:one|wedding|project|job|event|house|team)|not ours|someone else['’]?s|another (?:one|wedding|project|team))\b/i],
   ];
   // 'What if tile starts 3/15 instead' asks, it doesn't state.
@@ -1376,6 +1391,7 @@ function createStage(onPick, onHover) {
   const stem = w => /\d/.test(w) ? w : w.replace(/(ing|ed|er|es|e|y|s)$/, m => w.length - m.length >= 3 ? '' : m).replace(/(.)\1$/, '$1');
   // Small words never name a step: 'on Monday' is not the step 'Test on phones'.
   const FILLER = new Set('a an and at be by do for from get go in is it its make of off on or our out put set take that the them this to up us we will with'.split(' '));
+  const VAGUE = new Set(['meeting', 'call', 'update', 'report', 'review', 'change', 'visit', 'deal', 'comment', 'day', 'date', 'week', 'send', 'due', 'start', 'end', 'finish', 'final', 'back', 'off', 'schedule', 'time', 'work', 'plan', 'check'].map(stem));
   const words = s => (plain(s).match(/[\p{L}\p{N}]+/gu) || []);
   const stems = s => words(s).filter(w => !SMALL.has(w)).map(w => stem(SHORT[w] || w));
 
@@ -1383,8 +1399,11 @@ function createStage(onPick, onHover) {
   const CHAT = /^\s*\[?(\d{1,4}[\/.-]\d{1,2}[\/.-]\d{2,4}),?\s+\d{1,2}:\d\d(?::\d\d)?\s*(?:[ap]\.?m\.?)?\]?\s*(?:-\s*)?(?:[^:]{1,40}:\s)?/i;
   // Slack and phones copy a chat as 'Walt  10:12 AM' with the message on the next line.
   const NAME = /^\s*[\p{L}][\p{L}\p{M} .'’-]{0,30}\s+\[?\d{1,2}:\d\d\s*(?:[ap]\.?m\.?)?\]?\s*$/iu;
+  // An email: the head lines, and a subject that says what the lines below are about.
+  const SUBJECT = /^[>\s]*subject:\s*(.*)$/i, HEAD = /^[>\s]*(?:from|to|cc|bcc|sent|received|date received):/i;
+  const MONTHEND = /\b(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*\.?\s*$/i;
   const YES = /^\W*(?:yes|yep|yeah|yup|ya|correct|right|exactly|confirmed|ok(?:ay)?|sure|perfect|works(?: for me)?|see you then|that works|sounds good|i(?:'|’)?ll be there|agreed)(?:\s+(?:yes|please|pls|mom|dad|thanks|then|see you then|works|correct))*\W*$/iu;
-  const MAIL = /^[>\s]*(?:on\b.{5,90}\bwrote:\s*$|(?:sent|date|received):\s)/i;
+  const MAIL = /^[>\s]*(?:on\b.{5,90}\bwrote:\s*$|(?:sent|received):\s|date:.*\d\d:\d\d)/i;
 
   // The last workday of a step.
   function endOf(step, week) {
@@ -1398,9 +1417,10 @@ function createStage(onPick, onHover) {
     const dates = [], year = +today.slice(0, 4), M = '(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\\.?';
     const add = (y, m, d) => {
       const make = yy => { const s = `${yy}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; return m >= 1 && m <= 12 && d >= 1 && !isNaN(utc(s)) && iso(utc(s)) === s ? s : null; };
-      const fits = (y ? [y < 100 ? 2000 + y : y] : [year - 1, year, year + 1]).map(make).filter(Boolean).sort((a, b) => Math.abs(utc(a) - utc(today)) - Math.abs(utc(b) - utc(today)));
+      const fits = (y ? [y < 100 ? (y > 69 ? 1900 : 2000) + y : y] : [year - 1, year, year + 1]).map(make).filter(Boolean).sort((a, b) => Math.abs(utc(a) - utc(today)) - Math.abs(utc(b) - utc(today)));
       if (!fits.length) return false;
-      dates.push(fits[0]); return true;
+      // A year that is not given: a day of the plan comes first, then the nearest one.
+      dates.push(planned && fits.find(d => planned.has(d) && utc(d) >= utc(today) - 30 * DAY) || fits[0]); return true;
     };
     text = text.replace(/[\u2012-\u2015]/g, '-').replace(/\u202f|\u00a0/g, ' ');
     // 'Mar 12-14' and '3/12-3/14' are two dates.
@@ -1420,7 +1440,7 @@ function createStage(onPick, onHover) {
     const month = s => MONTHS.indexOf(s.slice(0, 3).toLowerCase()) + 1;
     const cut = (re, take) => { text = text.replace(re, (...m) => take(...m) ? ' ; ' : m[0]); };
     cut(/\b(\d{4})-(\d\d)-(\d\d)\b/g, (_, y, m, d) => add(+y, +m, +d));
-    cut(new RegExp(`\\b${M}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4})\\b)?`, 'gi'), (_, m, d, y) => add(+y || 0, month(m), +d));
+    cut(new RegExp(`\\b${M}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!:\\d)(?:,?\\s+((?:19|20)\\d\\d)\\b(?!\\s*(?:[ap]\\.?m\\b|h(?:ou)?rs?\\b)))?`, 'gi'), (_, m, d, y) => add(+y || 0, month(m), +d));
     cut(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${M}(?![a-z])(?:\\s+(\\d{4})\\b)?`, 'gi'), (_, d, m, y) => add(+y || 0, month(m), +d));
     cut(/(?<![\d/.-])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d\d))?(?![\d/]|\s*(?:in\b(?!\s+(?:the|a|an|my|our|your|his|her|their|town|person|case|front|time|class|\d+ (?:days?|weeks?)|[A-Z]))|inch|ply|mm|x\b|cups?\b|tsp|tbsp|lbs?\b|oz\b|hours?\b|day\b))/g, (_, a, b, y, at, all) => /^\s*["”]/.test(all.slice(at + _.length)) && (all.slice(0, at).match(/["“”]/g) || []).length % 2 === 0 ? false : (order === 'dmy' || +a > 12 && +a < 32 && b.length < 3 && +b < 13) && !(order === 'dmy' && +b > 12) ? add(+y || 0, +b, +a) : add(+y || 0, +a, +b));
     // 'Sat 13': the nearest Saturday that is a 13th.
@@ -1447,7 +1467,7 @@ function createStage(onPick, onHover) {
       const say = ms => { dates.push(iso(ms)); return loose = true; }, now = utc(today), wd = new Date(now).getUTCDay();
       cut(/\b(today|tonight|tomorrow|tmrw|tmw)\b/gi, (_, w) => say(now + (/^tod|^ton/i.test(w) ? 0 : DAY)));
       cut(/\bin (\d{1,2}|two|three|four|five|six|ten|a) (day|week)s?\b/gi, (_, n, u) => say(now + (+n || { a: 1, two: 2, three: 3, four: 4, five: 5, six: 6, ten: 10 }[n.toLowerCase()]) * (/week/i.test(u) ? 7 : 1) * DAY));
-      if (!dates.length) for (const re of [/(?<!\b(?:last|first|every|second|third|each) )\b(next )?(sun|mon|tues|wednes|thurs|fri|satur)day\b/gi, /(?<!\b(?:last|first|every|second|third|each) )\b(next )?(Sun|Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat)\b/g])
+      if (!dates.length) for (const re of [/(?<!\b(?:last|first|every|second|third|each) )\b(next )?(sun|mon|tues|wednes|thurs|fri|satur)day\b/gi, /(?<!\b(?:last|first|every|second|third|each) )\b(next )?(Sun|Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat)\b/g, /\b(?:on|by|for|until|till|this) (next )?(sun|mon|tues?|wed|thu(?:rs?)?|fri|sat)\b/g])
         cut(re, (_, next, w) => { const n = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(w.slice(0, 3).toLowerCase()), k = (n - wd + 7) % 7; return say(now + (next && k + (wd + 6) % 7 < 7 ? k + 7 : k) * DAY); });
     }
     return { dates, text, loose: loose || dash || far, dash: dash || far };
@@ -1556,7 +1576,7 @@ function createStage(onPick, onHover) {
       return { bare: w.bare, not: w.not, p: best ? best.p : 0, step: best && best.step, sure: !!best && best.p >= options.reader.cut && best.alone * 1.25 >= w.not };
     }
 
-    function check(part, dates, job, named, loose, near = false) {
+    function check(part, dates, job, named, loose, near = false, only) {
       // An order is named by its number, or by what is in it: 'the white fabric gets here May 12'.
       const flat = ` ${words(part).join(' ')} `, called = B.order.filter(o => { const w = words(o.name || ''); return w.length > 1 && flat.includes(` ${w.join(' ')} `) && !B.job.some(j => words(j.name).join(' ') === w.join(' ')); });
       const out = [], byId = B.order.find(o => flat.includes(` ${words(o.id).join(' ')} `)) || called.length === 1 && dates.some(d => d === called[0].due) && (!job || id(B.step, called[0].step).job === job.id) && called[0] || undefined;
@@ -1566,7 +1586,7 @@ function createStage(onPick, onHover) {
       const sold = mine.filter(o => saysSupplier(part, id(B.supplier, o.supplier)) || saysSupplier(part, id(A.supplier, id(A.order, o.id)?.supplier) || { name: '-' }));
       // 'Table pieces: glue party May 23' is not about the shop Party Barn: a shop only counts when the date or the full name fits it.
       const orders = byId ? [byId] : sold.filter(o => !dates.length || dates.includes(o.due) || dates.includes(id(A.order, o.id)?.due) || [id(B.supplier, o.supplier), id(A.supplier, id(A.order, o.id)?.supplier)].some(x => x && flat.includes(` ${words(x.name).join(' ')} `)));
-      let steps = byId ? [] : stepsIn(part, job), by;
+      let steps = byId ? [] : only ? [only] : stepsIn(part, job), by;
 
       for (const o of orders) {
         const n = id(A.order, o.id); if (!n || n.supplier === o.supplier) continue;
@@ -1580,13 +1600,15 @@ function createStage(onPick, onHover) {
       let quiet = false, shaky = false, seen = false, maybe = false;
       // Words that only look like a step ('shops' in 'copy shop') don't count when that step has another date.
       const dated = f => dates.includes(f.old) || dates.includes(f.now);
-      if (options.reader && !orders.length && dates.length && !MOVED.test(part) && !(steps.length && factsOf(job, steps, []).some(dated))) {
+      if (options.reader && !only && !orders.length && dates.length && !MOVED.test(part) && !(steps.length && factsOf(job, steps, []).some(dated))) {
         const r = readStep(part, dates, stepsOf(job).sort((a, b) => a.no - b.no));
         if (r && r.sure) { steps = [r.step]; by = 'model'; }
         else if (r) { steps = []; maybe = r.p >= options.reader.low; seen = near && (r.p >= NEAR || r.bare); quiet = r.p < options.reader.low && !r.bare; }
       }
       // The line shares a word with the step, but the model reads it as something else: 'board meeting' is not the step 'Lay boards'.
-      else if (options.reader && steps.length && dates.length && !steps.some(s => fullName(part, s))) { const w = weigh(part, dates, stepsOf(job)); shaky = !!w && (w.not >= VETO || !named && B.job.length > 1 && w.steps.filter(x => steps.includes(x[0])).reduce((n, x) => n + x[1], 0) < ALONE); }
+      else if (options.reader && steps.length && dates.length && !steps.some(s => fullName(part, s))) { const w = weigh(part, dates, stepsOf(job)); shaky = !!w && (w.not >= (mail && steps.some(s => stems(s.name).filter(x => stems(part).includes(x)).length > 1) ? MAILVETO : VETO) || !named && B.job.length > 1 && w.steps.filter(x => steps.includes(x[0])).reduce((n, x) => n + x[1], 0) < (mail ? MAILALONE : ALONE)); }
+      // 'meeting' alone does not say which meeting.
+      if (options.reader && by !== 'model' && !only && steps.length && !shaky && !steps.some(s => fullName(part, s))) { const has = new Set(stems(part)); if (steps.every(s => stems(s.name).filter(w => has.has(w)).every(w => VAGUE.has(w)))) shaky = true; }
       const apart = !named && !!options.reader && PARALLEL.test(part);
       // 'my van fails its test' in the plan of a band with the step 'Rent van'.
       if (!named && !byId && by !== 'model' && steps.length === 1 && !fullName(part, steps[0])) { const own = part.match(/\b(?:my|his|her) (\p{L}+)/iu); if (own && stems(steps[0].name).includes(stem(own[1].toLowerCase()))) shaky = true; }
@@ -1598,7 +1620,7 @@ function createStage(onPick, onHover) {
         const f = fits.find(x => x.what !== 'end') || fits[0];
         if (dates.includes(f.now) || out.some(x => x.step && x.step === f.step?.id)) continue;
         if (new Set(fits.filter(x => x.what === f.what).map(x => x.now)).size > 1) continue;
-        const mine = steps.length === 1 && fullName(part, steps[0]) ? stems(steps[0].name) : [], why = doubt(mine.length ? part.replace(/\b(?:sale|tickets?)\b/gi, w => mine.includes(stem(w.toLowerCase())) ? '' : w) : part) || (!steps.length && !orders.length ? (maybe ? 'it may be this step, and the date is the old one' : NOWORDS) : apart ? SAYS[3][0] : shaky ? 'it shares a word with this step, but may be about something else' : typeof loose === 'string' ? loose : loose ? 'the date is written loosely' : '');
+        const mine = steps.length === 1 && fullName(part, steps[0]) ? stems(steps[0].name) : [], twin = !!options.reader && steps.length === 1 && !fullName(part, steps[0]) && (named ? stepsOf(job) : B.step).some(s => s !== steps[0] && s.start === date && id(A.step, s.id) && id(A.step, s.id).start !== f.now), why = doubt(mine.length ? part.replace(/\b(?:sale|tickets?)\b/gi, w => mine.includes(stem(w.toLowerCase())) ? '' : w) : part) || (!steps.length && !orders.length ? (maybe ? 'it may be this step, and the date is the old one' : NOWORDS) : apart ? SAYS[3][0] : twin ? 'another step had the same day' : shaky ? 'it shares a word with this step, but may be about something else' : typeof loose === 'string' ? loose : loose ? 'the date is written loosely' : '');
         out.push({ sure: !why, why: why || (by ? 'it reads like this step, and the date is the old one' : 'it names this step, and the date is the old one'), ...(by && { by }), kind: 'date', what: f.what, job: job.id, step: f.step?.id, order: f.order?.id, old: f.old, now: f.now });
       }
 
@@ -1619,12 +1641,17 @@ function createStage(onPick, onHover) {
       if (plain.length || !read.dates.length || !options.reader || MOVED.test(read.text)) return plain;
       const one = B.job.length === 1 ? B.job[0] : nearJob(read.text);
       if (one) { const l = check(read.text, read.dates, one, false, read.loose, true); if (l.length || B.job.length === 1) return l; }
-      const r = readStep(read.text, read.dates, B.step); if (!r || !r.sure) return [];
+      const r = readStep(read.text, read.dates, B.step); if (!r) return [];
+      if (!r.sure) {
+        // Not sure, but some words fit a step that had this day: worth a look.
+        const day = B.step.filter(s => staleDay(s, read.dates)), hit = day.filter(s => stepsIn(read.text, id(B.job, s.job)).includes(s)), pick = hit.length === 1 ? hit[0] : r.p >= HINT ? r.step : null;
+        return pick ? check(read.text, read.dates, id(B.job, pick.job), false, 'the words fit only partly', true, pick) : [];
+      }
       // Sure only when the line says the step's own words and no other project has such a step.
       const job = id(B.job, r.step.job), own = fullName(read.text, r.step) && !B.step.some(s => s.job !== job.id && fullName(read.text, s));
       // The words fit and only this one step had that day: that is enough too, unless the line points at something else.
-      const only = B.step.filter(s => read.dates.includes(s.start) || read.dates.includes(lastDay(s))).length === 1 && r.p >= ALONE && !PARALLEL.test(read.text);
-      return check(read.text, read.dates, job, false, read.loose || (own || only ? false : 'no project is named'), true);
+      const only = B.step.filter(s => read.dates.includes(s.start) || read.dates.includes(lastDay(s))).length <= (mail ? 2 : 1) && r.p >= (mail ? MAILALONE : ALONE) && !PARALLEL.test(read.text);
+      return check(read.text, read.dates, job, false, read.loose || (own || only ? false : 'the words fit, but the project is not named'), true);
     }
 
     // Cuts a line into parts that each hold their own dates and words. 'tape, boxes, 3/9' stays one part.
@@ -1681,6 +1708,24 @@ function createStage(onPick, onHover) {
     const out = [], seen = new Set();
     let head = null, base = before.today, dated = false, before1 = null, close = null, under = false;
     const claimed = {};
+    const all = text.replace(/\r\n?/g, '\n').split('\n');
+    let subject = null, mail = false;
+    // Mail programs break a sentence over two lines. A long line without an end goes on in the next one.
+    const goesOn = l => l !== undefined && l.trim().length > 45 && !/[.!?:;]\s*$/.test(l), bareText = (l, day) => l === undefined || HEAD.test(l) || SUBJECT.test(l) ? '' : day(l).text.replace(/ ; /g, ' ');
+    function inMail(line, i, day) {
+      const own = day(line), few = words(own.text).filter(w => !FILLER.has(w) && !/^\d|^(?:am|pm|date|when|time|noon)$/.test(w)).length < 3, tries = [];
+      let t = line; if (goesOn(all[i - 1])) t = bareText(all[i - 1], day) + ' ' + t; if (goesOn(line)) t = t + ' ' + bareText(all[i + 1], day);
+      if (t !== line) tries.push([t, true, i, '']);
+      if (subject) { const s = day(subject.text).text.replace(/ ; /g, ' ').replace(/^\s*(?:re|fwd?)\s*:\s*/i, ''); tries.push([s + ', ' + line, few, subject.i, 'the subject of the email says it']); if (t !== line) tries.push([s + ', ' + t, false, subject.i, 'the subject of the email says it']); }
+      if (few) tries.push([bareText(all[i - 1], day) + ' ' + line, false, i - 1, 'the line above says it']);
+      let ask = [];
+      for (const [q, may, from, why] of tries) {
+        const r = day(q), l = readLine(q, r, jobsIn(r.text), day, () => {}, head).filter(f => f.kind === 'date' && f.why !== NOWORDS && !/too vague/.test(f.why)).map(f => ({ ...f, sure: f.sure && may, why: why || f.why, ...(from !== i && { from: from + 1 }) }));
+        if (l.some(f => f.sure)) return l;
+        if (!ask.length) ask = l;
+      }
+      return ask;
+    }
     const order = options.dates || dateOrder(text), olds = new Set(B.step.filter(s => (id(A.step, s.id) || s).start !== s.start).map(s => s.start));
     text.replace(/\r\n?/g, '\n').split('\n').forEach((line, i) => {
       if (!line.trim()) { head = close = before1 = null; under = false; return; }
@@ -1692,9 +1737,17 @@ function createStage(onPick, onHover) {
         if (!stamp) return;
         line = line.slice(stamp[0].length); if (!line.trim()) return;
       }
+      // The head of an older forwarded mail: 'Ann Lee 05/01/2001 12:44 PM'.
+      const old = line.match(/^[>\s]*[^\d:]{0,70}(\d\d\/\d\d\/\d{2,4})\s+\d\d:\d\d(?::\d\d)?\s*[AP]M\s*$/);
+      if (old && mail) { const at = readDates(old[1], before.today, order).dates[0]; if (at) { base = at; dated = true; } return; }
+      const sub = line.match(SUBJECT);
+      if (sub) { subject = { i, text: sub[1] }; mail = true; } else if (/^[>\s]*from:/i.test(line)) { subject = null; mail = true; }
+      if (mail && HEAD.test(line)) return;
       const day = t => { const r = readDates(t, base, order, olds); if (dated) r.loose = r.dash; return r; };
+      if (mail && all[i + 1] && MONTHEND.test(line)) { const d = all[i + 1].match(/^\s*\d{1,2}(?:st|nd|rd|th)?\b(?:,?\s+\d{4}\b)?/); if (d) line = line.trimEnd() + ' ' + d[0].trim(); }
       const read = day(line), jobs = jobsIn(read.text);
       let found = readLine(line, read, jobs, day, h => head = h, head);
+      if (mail && !said && !sub && read.dates.length && !found.some(f => f.sure)) { const l = inMail(line, i, day); if (l.some(f => f.sure) || !found.length) found = l.length ? l : found; }
       // In a chat the topic often stands one message earlier: 'when does Lucia do the wall?' and then '3/25'.
       if (said) {
         const say = words(read.text).filter(w => !FILLER.has(w)).length;
@@ -1724,6 +1777,30 @@ function createStage(onPick, onHover) {
 
   // Every step whose start moved, with the lines that still give its old date, and the dated lines nobody could place.
   // {steps: [{step, name, job, old, now, lines, ask}], rest: [{line, text, old}]}
+  // Dates that can't be right: 'Tuesday, June 6' when June 6 is a Wednesday. No plan and no model needed.
+  // [{line, text, said, day, date}]   said: as written. day: the weekday that date really is.
+  function checkWeekdays(text, today, order) {
+    text = clear(text); order = order || dateOrder(text);
+    const out = [], DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], W = '(sun|mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?)(?:day)?', M = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?';
+    const re = new RegExp(`\\b${W}\\.?,?\\s+(?:the\\s+)?(${M}\\s+\\d{1,2}|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${M}(?![a-z])|\\d{1,2}\\/\\d{1,2})(?:st|nd|rd|th)?(?![:\\d])(?:(?:,\\s*|\\s+|\\/)((?:19|20)\\d\\d|(?<=\\/)\\d\\d)\\b(?!\\s*(?:[ap]\\.?m\\b|h(?:ou)?rs?\\b)))?`, 'gi');
+    const another = new RegExp(`\\b(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*\\.?\\s*(?:-|–|&|\\/|,|and|or|to|through|thru|until)\\s*$`, 'i');
+    let base = today;
+    text.replace(/\r\n?/g, '\n').split('\n').forEach((line, i) => {
+      const stamp = line.match(CHAT);
+      if (stamp || MAIL.test(line)) { const at = readDates(stamp ? stamp[1].replace(/[.-]/g, m => /^\d{4}/.test(stamp[1]) ? '-' : '/') : line, today, order); if (at.dates[0] && !at.loose) base = at.dates[0]; if (!stamp) return; line = line.slice(stamp[0].length); }
+      for (const m of line.matchAll(re)) {
+        // 'Monday - Friday, May 21-25' gives the first date, not Friday's.
+        // 'Oct. 29 Monday, Oct. 30 Tuesday' puts the weekday last.
+        if (/^\s+(?:sun|mon|tues|wednes|thurs|fri|satur)day/i.test(line.slice(m.index + m[0].length))) continue;
+        if (another.test(line.slice(0, m.index))) continue;
+        const d = readDates(m[2] + (m[3] ? (m[2].includes('/') ? '/' : ' ') + m[3] : ''), base, order).dates[0]; if (!d) continue;
+        const far = (utc(d) - utc(base)) / DAY; if (m[3] ? Math.abs(far) > 3 * 366 : far < -7 || far > 150) continue;
+        const is = new Date(utc(d)).getUTCDay(); if (is !== ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(m[1].slice(0, 3).toLowerCase())) out.push({ line: i + 1, text: line.trim(), said: m[0], day: DAYS[is], date: d });
+      }
+    });
+    return out;
+  }
+
   function reviewNotes(before, after, text, options = {}) {
     text = clear(text);
     const found = checkNotes(before, after, text, options), now = Object.fromEntries(after.things.step.map(s => [s.id, s.start]));
@@ -1740,11 +1817,11 @@ function createStage(onPick, onHover) {
       const r = readDates(t, base, order, olds), old = r.dates.find(d => olds.has(d) && !steps.some(s => s.old === d && r.dates.includes(s.now)));
       if (old && !(r.loose && !stamp)) rest.push({ line: i + 1, text: line.trim(), old });
     });
-    return { found, steps, rest };
+    return { found, steps, rest, odd: checkWeekdays(text, before.today, order) };
   }
 
-  root.checkNotes = checkNotes; root.reviewNotes = reviewNotes;
-  if (typeof module !== 'undefined') module.exports = { checkNotes, reviewNotes, readDates };
+  root.checkNotes = checkNotes; root.reviewNotes = reviewNotes; root.checkWeekdays = checkWeekdays;
+  if (typeof module !== 'undefined') module.exports = { checkNotes, reviewNotes, checkWeekdays, readDates };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 </script>
 <script>{const NAME="Argus",MODEL="Six Eyes",SAMPLES={"wedding": {"tables": {"jobs": "Job,Promised finish,Late fee per day,Address,Customer\nDress,2027-05-25,,,\nGuest list,2027-05-14,,,\nFood,2027-06-04,,,\nMusic,2027-06-01,,,\nRings,2027-05-20,,,\nCake,2027-06-04,,,\nTable plan,2027-05-23,,,\nBridesmaid dresses,2027-05-24,,,\nSuits,2027-05-29,,,\nTable pieces,2027-05-26,,,\nLights,2027-05-29,,,\nGift bags,2027-05-29,,,\nFlowers,2027-06-03,,,\n", "steps": "Job,Step no,Step,Crew,Start,Workdays,Waits for\nDress,1,Sew the dress,Seamstress,2027-05-13,5,\nDress,2,Try it on,Mom,2027-05-18,1,\nDress,3,Last changes,Seamstress,2027-05-22,2,\nGuest list,1,Call the last guests,Mom,2027-05-10,2,\nGuest list,2,Fix the final count,Planner,2027-05-12,1,\nFood,1,Choose the menu,Planner,2027-05-10,1,\nFood,2,Cook a trial meal,Caterer,2027-05-13,2,\nFood,3,Prepare the food,Caterer,2027-06-02,2,Guest list / 2\nMusic,1,Pick the songs,Best friend,2027-05-10,2,\nMusic,2,Test the sound,Best friend,2027-05-29,1,\nRings,1,Resize the rings,Jeweler,2027-05-11,4,\nRings,2,Pick up the rings,Best friend,2027-05-15,1,\nCake,1,Taste and choose,Mom,2027-05-12,1,\nCake,2,Bake the layers,Baker,2027-05-30,2,\nCake,3,Decorate the cake,Baker,2027-06-03,1,\nTable plan,1,Draw the table plan,Planner,2027-05-13,2,Guest list / 2\nTable plan,2,Print the name cards,Best friend,2027-05-17,1,\nTable plan,3,Write the names,Mom,2027-05-19,2,\nBridesmaid dresses,1,Sew the dresses,Seamstress,2027-05-18,4,\nBridesmaid dresses,2,Try them on,Mom,2027-05-22,1,\nSuits,1,Fit the suits,Seamstress,2027-05-24,2,\nSuits,2,Pick up the suits,Best friend,2027-05-27,1,\nTable pieces,1,Make the table pieces,Mom,2027-05-23,3,\nLights,1,Hang the lights,Best friend,2027-05-25,2,\nGift bags,1,Fill the gift bags,Mom,2027-05-26,2,\nFlowers,1,Choose the flowers,Mom,2027-05-28,1,\nFlowers,2,Tie the bouquets,Florist,2027-06-01,2,\n", "orders": "Order,Supplier,Job,Step no,Due,Item,Cost\nD-1,Silk House,Dress,1,2027-05-12,White fabric,340\nD-2,Silk House,Bridesmaid dresses,1,2027-05-15,Blue fabric,260\nD-3,Paper Lane,Table plan,2,2027-05-15,Card paper,45\nD-4,Fine & Dapper,Suits,1,2027-05-22,Suits,780\nD-5,Party Barn,Table pieces,1,2027-05-21,Candles and ribbon,120\nD-6,Party Barn,Lights,1,2027-05-24,String lights,160\nD-7,Party Barn,Gift bags,1,2027-05-23,Sweets and bags,95\nD-8,Loud & Clear,Music,2,2027-05-28,Speakers,210\nD-9,Corner Market,Cake,2,2027-05-29,\"Flour, eggs, butter\",60\nD-10,Green Gate,Flowers,2,2027-05-31,Roses,290\nD-11,Corner Market,Food,3,2027-06-01,Vegetables and fish,900\n", "suppliers": "Supplier,Sells,Lead time,Price against usual\nSilk House,fabric,6,1\nCloth Corner,fabric,3,1.25\nPaper Lane,paper,3,1\nFine & Dapper,suits,7,1\nParty Barn,party,3,1\nFiesta Depot,party,2,1.2\nLoud & Clear,sound,2,1\nCorner Market,groceries,1,1\nGreen Gate,flowers,2,1\nPetal Post,flowers,1,1.3\n", "crews": "Crew,Stand-in cost per day\nSeamstress,150\nMom,60\nBest friend,50\nPlanner,200\nBaker,180\nFlorist,170\nCaterer,260\nJeweler,\n"}, "answers": {}, "ev": {"orders": ["D-1"], "main": "D-1", "days": 5}, "words": "wedding", "today": "2027-05-10", "week": 7}, "remodeler": {"tables": {"jobs": "Job,Customer,Address,Promised finish,Late fee per day\nOkafor kitchen,Dana Okafor,212 Alder Ct,2027-01-25,\nMarisol Reyes bath,Marisol Reyes,418 Juniper St,2027-02-04,\nLinden 4A kitchen,Linden Property Group,77 Foundry Row 4A,2027-02-12,150\nLinden 2B bath,Linden Property Group,77 Foundry Row 2B,2027-02-16,150\nRaman kitchen,Priya Raman,9 Harbor View Ln,2027-02-23,\nWhitcomb bath,Tom Whitcomb,1530 Birchwood Ave,2027-02-15,\nMateo Reyes kitchen,Mateo Reyes,64 Quarry Rd,2027-02-25,\nHalloran laundry,June Halloran,305 Sorrel Way,2027-03-02,\n", "steps": "Job,Step no,Step,Crew,Start,Workdays\nOkafor kitchen,1,Counters,Cabinet crew,2027-01-11,2\nOkafor kitchen,2,Backsplash tile,Tile crew,2027-01-13,3\nOkafor kitchen,3,Paint and punch list,Painter,2027-01-18,3\nMarisol R. bath,1,Shower and floor tile,Tile crew,2027-01-18,6\nMarisol R. bath,2,Set fixtures,Plumber,2027-01-26,2\nMarisol R. bath,3,Paint and punch list,Painter,2027-01-28,2\nLinden 4A,1,Rough electrical,Electrician,2027-01-11,2\nLinden 4A,2,Set cabinets,Cabinet crew,2027-01-14,4\nLinden 4A,3,Counters,Cabinet crew,2027-01-20,2\nLinden 4A,4,Backsplash tile,Tile crew,2027-02-05,2\nLinden 4A,5,Paint and punch list,Painter,2027-02-09,2\nLinden 2B,1,Framing and board,Framing crew,2027-01-11,3\nLinden 2B,2,Rough plumbing,Plumber,2027-01-14,2\nLinden 2B,3,Shower and floor tile,Tile crew,2027-02-01,4\nLinden 2B,4,Set fixtures,Plumber,2027-02-05,1\nLinden 2B,5,Paint and punch list,Painter,2027-02-11,2\nRaman kitchen,1,Framing and board,Framing crew,2027-01-14,4\nRaman kitchen,2,Rough plumbing,Plumber,2027-01-20,2\nRaman kitchen,3,Rough electrical,Electrician,2027-01-22,3\nRaman kitchen,4,Set cabinets,Cabinet crew,2027-01-27,5\nRaman kitchen,5,Counters,Cabinet crew,2027-02-03,2\nRaman kitchen,6,Paint and punch list,Painter,2027-02-15,3\nWhitcomb bath,1,Rough plumbing,Plumber,2027-01-11,2\nWhitcomb bath,2,Shower and floor tile,Tile crew,2027-01-26,4\nWhitcomb bath,3,Set fixtures,Plumber,2027-02-04,1\nWhitcomb bath,4,Paint and punch list,Painter,2027-02-05,2\nMateo R. kitchen,1,Framing and board,Framing crew,2027-01-20,5\nMateo R. kitchen,2,Rough electrical,Electrician,2027-01-27,2\nMateo R. kitchen,3,Set cabinets,Cabinet crew,2027-02-05,4\nMateo R. kitchen,4,Counters,Cabinet crew,2027-02-11,2\nMateo R. kitchen,5,Paint and punch list,Painter,2027-02-18,3\nHalloran laundry,1,Framing and board,Framing crew,2027-01-27,3\nHalloran laundry,2,Rough plumbing,Plumber,2027-02-01,3\nHalloran laundry,3,Shower and floor tile,Tile crew,2027-02-09,5\nHalloran laundry,4,Set fixtures,Plumber,2027-02-16,2\nHalloran laundry,5,Paint and punch list,Painter,2027-02-23,2\n", "orders": "Order,Supplier,Item,Job,Step no,Due,Cost\nPO-2201,Harrow Cabinet Works,\"Shaker cabinets, 14 boxes\",Linden 4A,2,2027-01-12,13900\nPO-2202,NORTHGATE TILE,\"Zellige backsplash, 42 sq ft\",Okafor kitchen,2,2027-01-12,1890\nPO-2203,Northgate Tile & Stone,\"Porcelain floor and shower wall, 210 sq ft\",M Reyes,1,2027-01-15,3640\nPO-2204,Pell Plumbing,Pot filler and sink rough-in,Raman kitchen,2,2027-01-18,760\nPO-2205,Corbin Lumber,\"Studs, board, header\",64 Quarry,1,2027-01-19,1650\nPO-2206,Stonebridge,\"Quartz tops, 46 sq ft\",Linden 4A,3,2027-01-19,4350\nPO-2207,Wattline,\"Panel, can lights, under-cabinet strip\",Raman kitchen,3,2027-01-19,2210\nPO-2208,Terra Row Tile,\"Penny tile floor, wall tile, 120 sq ft\",Whitcomb bath,2,2027-01-19,1480\nPO-2209,Pell Supply,\"Vanity, toilet, shower trim\",418 Juniper,2,2027-01-21,2980\nPO-2210,Wattline Elec.,\"Cans, range circuit\",Mateo Reyes,2,2027-01-22,1320\nPO-2211,HARROW CABINET,\"Inset cabinets, 19 boxes\",Raman kitchen,4,2027-01-22,21800\nPO-2212,CORBIN LUMBER CO,\"Board, blocking, pocket door\",Halloran,1,2027-01-26,940\nPO-2213,Pell Plumbing Supply,\"Drain, valves, laundry box\",Halloran,2,2027-01-27,1130\nPO-2214,Northgate,\"Hex floor and wall tile, 130 sq ft\",Linden 2B,3,2027-01-28,1720\nPO-2215,Pell Supply,\"Pedestal sink, toilet\",Whitcomb,3,2027-01-29,990\nPO-2216,Terra Row,\"Subway tile, 38 sq ft\",Linden 4A,4,2027-02-01,610\nPO-2217,Stonebridge Slab Co,\"Soapstone tops, 58 sq ft\",Raman,5,2027-02-01,7900\nPO-2218,PELL PLUMBING SUPPLY,\"Vanity, toilet, tub trim\",Linden 2B,4,2027-02-02,1840\nPO-2219,Terra Row Tile,\"Checker floor, wall tile, 165 sq ft\",Halloran laundry,3,2027-02-03,2240\nPO-2220,Harrow Cabinets,\"Slab-front cabinets, 16 boxes\",M. Reyes,3,2027-02-03,17600\nPO-2221,Stonebridge Slab,\"Quartz tops, 51 sq ft\",Mateo Reyes,4,2027-02-09,5100\nPO-2222,Pell,\"Vanity, washer hookup, trim\",Halloran,4,2027-02-11,2050\n", "suppliers": "Supplier,Sells,Lead time,Price against usual\nNorthgate Tile & Stone,tile,8,1\nTerra Row Tile,tile,4,1.18\nHarrow Cabinet Works,cabinets,20,1\nMeridian Cabinet Supply,cabinets,12,1.22\nStonebridge Slab Co.,counters,9,1\nFenwick Stone,counters,6,1.15\nPell Plumbing Supply,plumbing,4,1\nWattline Electric,electrical,4,1\nCorbin Lumber Co.,lumber,2,1\n", "crews": "Crew,Stand-in cost per day\nFraming crew,780\nPlumber,690\nElectrician,720\nCabinet crew,840\nTile crew,760\nPainter,520\n"}, "answers": {"short|Job|marisol r. bath|job:marisol reyes bath": "job:marisol reyes bath", "short|Job|mateo r. kitchen|job:mateo reyes kitchen": "job:mateo reyes kitchen", "short|Supplier|wattline elec.|sup:wattline electric": "sup:wattline electric", "orders|4|PO-2203|Job|M Reyes": "job:marisol reyes bath", "orders|21|PO-2220|Job|M. Reyes": "job:mateo reyes kitchen"}, "ev": {"orders": ["PO-2202"], "main": "PO-2202", "days": 5}, "words": "jobs", "today": "2027-01-11", "week": 5}, "factory": {"tables": {"jobs": "Job,Promised finish,Late fee per day,Address,Customer\nWO-2041 Oak desks,2027-01-25,,,Harbor Schools\nWO-2042 Bench frames,2027-01-28,350,,Lakeside Parks\nWO-2043 Bookcases,2027-01-27,350,,Marlow Library\nWO-2044 Meeting tables,2027-01-29,350,,Fenn & Cole\nWO-2045 Locker stands,2027-02-02,,,Harbor Schools\nWO-2046 Birch desks,2027-02-04,,,Orchard Clinics\nWO-2047 Shelf units,2027-02-04,,,Marlow Library\nWO-2048 Stool frames,2027-02-04,200,,Tern Cafes\nWO-2049 Reception desk,2027-02-09,350,,Orchard Clinics\nWO-2050 Table legs,2027-02-09,,,Fenn & Cole\nWO-2051 Lab benches,2027-02-11,350,,Harbor Schools\nWO-2052 Coat racks,2027-02-11,350,,Tern Cafes\n", "steps": "Job,Step no,Step,Crew,Start,Workdays\nWO-2041 Oak desks,1,Cut panels,Panel saw,2027-01-11,2\nWO-2041 Oak desks,2,Rout and drill,CNC router,2027-01-13,3\nWO-2041 Oak desks,3,Band edges,Edge bander,2027-01-18,2\nWO-2041 Oak desks,4,Assemble,Assembly bench 1,2027-01-20,2\nWO-2041 Oak desks,5,Pack,Packing,2027-01-22,1\nWO-2042 Bench frames,1,Weld frames,Weld cell,2027-01-11,3\nWO-2042 Bench frames,2,Powder coat,Powder coat line,2027-01-14,2\nWO-2042 Bench frames,3,Assemble,Assembly bench 2,2027-01-18,3\nWO-2042 Bench frames,4,Pack,Packing,2027-01-25,1\nWO-2043 Bookcases,1,Cut panels,Panel saw,2027-01-13,1\nWO-2043 Bookcases,2,Rout and drill,CNC router,2027-01-18,1\nWO-2043 Bookcases,3,Band edges,Edge bander,2027-01-20,1\nWO-2043 Bookcases,4,Assemble,Assembly bench 2,2027-01-21,2\nWO-2043 Bookcases,5,Pack,Packing,2027-01-26,1\nWO-2044 Meeting tables,1,Cut panels,Panel saw,2027-01-14,1\nWO-2044 Meeting tables,2,Rout and drill,CNC router,2027-01-19,2\nWO-2044 Meeting tables,3,Band edges,Edge bander,2027-01-21,2\nWO-2044 Meeting tables,4,Assemble,Assembly bench 1,2027-01-25,3\nWO-2044 Meeting tables,5,Pack,Packing,2027-01-28,1\nWO-2045 Locker stands,1,Weld frames,Weld cell,2027-01-14,3\nWO-2045 Locker stands,2,Powder coat,Powder coat line,2027-01-19,1\nWO-2045 Locker stands,3,Assemble,Assembly bench 2,2027-01-25,1\nWO-2045 Locker stands,4,Pack,Packing,2027-01-29,1\nWO-2046 Birch desks,1,Cut panels,Panel saw,2027-01-15,1\nWO-2046 Birch desks,2,Rout and drill,CNC router,2027-01-21,1\nWO-2046 Birch desks,3,Band edges,Edge bander,2027-01-25,1\nWO-2046 Birch desks,4,Assemble,Assembly bench 2,2027-01-26,3\nWO-2046 Birch desks,5,Pack,Packing,2027-02-01,1\nWO-2047 Shelf units,1,Cut panels,Panel saw,2027-01-18,2\nWO-2047 Shelf units,2,Rout and drill,CNC router,2027-01-22,1\nWO-2047 Shelf units,3,Band edges,Edge bander,2027-01-26,2\nWO-2047 Shelf units,4,Assemble,Assembly bench 1,2027-01-28,2\nWO-2047 Shelf units,5,Pack,Packing,2027-02-02,1\nWO-2048 Stool frames,1,Weld frames,Weld cell,2027-01-19,4\nWO-2048 Stool frames,2,Powder coat,Powder coat line,2027-01-25,1\nWO-2048 Stool frames,3,Assemble,Assembly bench 2,2027-01-29,3\nWO-2048 Stool frames,4,Pack,Packing,2027-02-03,1\nWO-2049 Reception desk,1,Cut panels,Panel saw,2027-01-20,2\nWO-2049 Reception desk,2,Rout and drill,CNC router,2027-01-25,1\nWO-2049 Reception desk,3,Band edges,Edge bander,2027-01-28,2\nWO-2049 Reception desk,4,Assemble,Assembly bench 1,2027-02-01,3\nWO-2049 Reception desk,5,Pack,Packing,2027-02-04,1\nWO-2050 Table legs,1,Weld frames,Weld cell,2027-01-25,4\nWO-2050 Table legs,2,Powder coat,Powder coat line,2027-01-29,1\nWO-2050 Table legs,3,Assemble,Assembly bench 2,2027-02-03,1\nWO-2050 Table legs,4,Pack,Packing,2027-02-05,1\nWO-2051 Lab benches,1,Cut panels,Panel saw,2027-01-22,1\nWO-2051 Lab benches,2,Rout and drill,CNC router,2027-01-26,1\nWO-2051 Lab benches,3,Band edges,Edge bander,2027-02-01,1\nWO-2051 Lab benches,4,Assemble,Assembly bench 1,2027-02-04,3\nWO-2051 Lab benches,5,Pack,Packing,2027-02-09,1\nWO-2052 Coat racks,1,Weld frames,Weld cell,2027-01-29,2\nWO-2052 Coat racks,2,Powder coat,Powder coat line,2027-02-02,1\nWO-2052 Coat racks,3,Assemble,Assembly bench 2,2027-02-04,2\nWO-2052 Coat racks,4,Pack,Packing,2027-02-10,1\n", "orders": "Order,Supplier,Job,Step no,Due,Item,Cost\nPO-7101,Pinecrest Hardware,WO-2041 Oak desks,4,2027-01-15,\"Hinges, bolts, feet for 60\",420\nPO-7102,Vale Coatings,WO-2042 Bench frames,2,2027-01-11,\"Powder, graphite for 40\",200\nPO-7103,Alder Panel Co,WO-2043 Bookcases,1,2027-01-11,Plywood sheets for 80,2400\nPO-7104,Trimline Edging,WO-2043 Bookcases,3,2027-01-19,Edge tape for 80,320\nPO-7105,Boxwell Packaging,WO-2043 Bookcases,5,2027-01-21,Cartons for 80,240\nPO-7106,Quarry Board Supply,WO-2044 Meeting tables,1,2027-01-11,Plywood sheets for 24,720\nPO-7107,Trimline Edging,WO-2044 Meeting tables,3,2027-01-20,Edge tape for 24,96\nPO-7108,Kestrel Steel,WO-2045 Locker stands,1,2027-01-12,Steel tube for 90,2340\nPO-7109,Pinecrest Hardware,WO-2045 Locker stands,3,2027-01-22,\"Hinges, bolts, feet for 90\",630\nPO-7110,Boxwell Packaging,WO-2045 Locker stands,4,2027-01-27,Cartons for 90,270\nPO-7111,Quarry Board Supply,WO-2046 Birch desks,1,2027-01-12,Plywood sheets for 50,1500\nPO-7112,Trimline Edging,WO-2046 Birch desks,3,2027-01-22,Edge tape for 50,200\nPO-7113,Pinecrest Hardware,WO-2046 Birch desks,4,2027-01-21,\"Hinges, bolts, feet for 50\",350\nPO-7114,Boxwell Packaging,WO-2046 Birch desks,5,2027-01-27,Cartons for 50,150\nPO-7115,Alder Panel Co,WO-2047 Shelf units,1,2027-01-14,Plywood sheets for 120,3600\nPO-7116,Trimline Edging,WO-2047 Shelf units,3,2027-01-22,Edge tape for 120,480\nPO-7117,Pinecrest Hardware,WO-2047 Shelf units,4,2027-01-25,\"Hinges, bolts, feet for 120\",840\nPO-7118,Boxwell Packaging,WO-2047 Shelf units,5,2027-01-29,Cartons for 120,360\nPO-7119,Kestrel Steel,WO-2048 Stool frames,1,2027-01-14,Steel tube for 150,3900\nPO-7120,Vale Coatings,WO-2048 Stool frames,2,2027-01-22,\"Powder, graphite for 150\",750\nPO-7121,Alder Panel Co,WO-2049 Reception desk,1,2027-01-19,Plywood sheets for 6,180\nPO-7122,Boxwell Packaging,WO-2049 Reception desk,5,2027-02-02,Cartons for 6,18\nPO-7123,Kestrel Steel,WO-2050 Table legs,1,2027-01-22,Steel tube for 200,5200\nPO-7124,Pinecrest Hardware,WO-2050 Table legs,3,2027-02-02,\"Hinges, bolts, feet for 200\",1400\nPO-7125,Alder Panel Co,WO-2051 Lab benches,1,2027-01-21,Plywood sheets for 30,900\nPO-7126,Trimline Edging,WO-2051 Lab benches,3,2027-01-28,Edge tape for 30,120\nPO-7127,Kestrel Steel,WO-2052 Coat racks,1,2027-01-27,Steel tube for 75,1950\n", "suppliers": "Supplier,Sells,Lead time,Price against usual\nAlder Panel Co,panels,7,1\nQuarry Board Supply,panels,3,1.14\nKestrel Steel,steel,9,1\nIronbridge Tube,steel,4,1.21\nTrimline Edging,edging,4,1\nVale Coatings,powder,6,1\nBrightcoat,powder,3,1.3\nPinecrest Hardware,hardware,3,1\nBoxwell Packaging,cartons,2,1\n", "crews": "Crew,Stand-in cost per day\nPanel saw,640\nCNC router,980\nEdge bander,560\nWeld cell,890\nPowder coat line,1150\nAssembly bench 1,480\nAssembly bench 2,480\nPacking,390\n"}, "answers": {}, "ev": {"orders": ["PO-7104"], "main": "PO-7104", "days": 5}, "words": "floor", "today": "2027-01-11", "week": 5}};
@@ -1771,7 +1848,7 @@ let all={cur:'wedding',spaces:{}};
 try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.spaces&&NAMES[v.cur])all=v}catch{}
 const seen=()=>{try{return localStorage.getItem('tour-1')||Object.keys(all.spaces).length>0}catch{return true}};
 // When the browser runs out of room, the oldest ways back go first. The work itself always stays.
-const save=()=>{for(;;)try{localStorage.setItem(KEY,JSON.stringify(tour===null?all:{...all,cur:tourBack.cur,spaces:{...all.spaces,tour:undefined}}));return keep=true}catch{const l=Object.values(all.spaces).map(s=>s.log.filter(x=>x.was)).sort((a,b)=>b.length-a.length)[0];if(!l?.length)return keep=false;delete l.pop().was}};
+let quiet=false;const save=()=>{if(quiet)return keep;for(;;)try{localStorage.setItem(KEY,JSON.stringify(tour===null?all:{...all,cur:tourBack.cur,spaces:{...all.spaces,tour:undefined}}));return keep=true}catch{const l=Object.values(all.spaces).map(s=>s.log.filter(x=>x.was)).sort((a,b)=>b.length-a.length)[0];if(!l?.length)return keep=false;delete l.pop().was}};
 const fresh1=!seen();
 let W,word,view='map',wk=0,flat=false,open=false,run=null,sel='',tab='what',M,M0,R,base,T,by='job',zoom=innerWidth<820?34:30,kind='job',filter='',weak=null,done=null,offers=[],doneMsg='',chain=new Set();
 
@@ -1783,7 +1860,7 @@ const term=s=>s.replace(/\b(job|step|crew|supplier|order)(s?)\b/gi,(m,k,p)=>{con
 const active=th=>{const step=th.step.filter(s=>!s.done),ids=new Set(step.map(s=>s.id)),jobs=new Set(step.map(s=>s.job)),any=new Set(th.step.map(s=>s.job));return{...th,step,job:th.job.filter(j=>jobs.has(j.id)||!any.has(j.id)),order:th.order.filter(o=>!o.arrived&&ids.has(o.step))}};
 const rest=(th,next)=>{for(const k of['job','step','order']){const ids=new Set(next[k].map(x=>x.id));next[k].push(...th[k].filter(x=>!ids.has(x.id)))}return next};
 // Tasks that should be finished by now, though nobody said they are. Only in real work: the examples stand still on one day.
-const overdue=()=>!M0||W.today?[]:M0.data.things.step.filter(s=>M0.planned[s.id]+s.days<=M0.now).sort((a,b)=>M0.planned[a.id]-M0.planned[b.id]);
+const overdue=()=>!M0||W.today?[]:M0.data.things.step.filter(s=>M0.planEnd[s.id]<=M0.now).sort((a,b)=>M0.planned[a.id]-M0.planned[b.id]);
 const d=n=>day(M.toDate(n)),iso=n=>M.toDate(n);
 const jobOf=s=>T[T[s].job],stepName=s=>T[s].name===jobOf(s).name?T[s].name:`${T[s].name}, ${jobOf(s).name}`;
 const kindOfId=id=>{for(const k in KIND)if(W.things[k].some(x=>x.id===id))return k;return''};
@@ -1890,22 +1967,30 @@ function prep(){
   if(!th.job.length){M=M0=null;T=Object.fromEntries(Object.values(W.things).flat().map(x=>[x.id,x]));return}
   M0=createMap({today:today(),week:W.week,things:th,pull:true});base=M0.play();
   // An order that has not come holds its step, even if the plan says the step has begun.
-  const wait=new Set((W.ev?.orders||[]).map(o=>th.order.find(x=>x.id===o)?.step).filter(s=>M0.locked[s]));
-  // The same goes for what comes after it, and after a task that should be finished and is not: the same goal, the same person, or a task that waits for it.
-  const seeds=[...wait];if(W.ev?.step&&M0.planEnd[W.ev.step]<=M0.now)seeds.push(W.ev.step);
-  const many=new Set(th.crew.filter(c=>c.many).map(c=>c.id)),loose=new Set(th.job.filter(j=>j.any).map(j=>j.id));
-  for(const id of seeds){const a=th.step.find(s=>s.id===id);for(const s of th.step)if(M0.locked[s.id]&&!wait.has(s.id)&&s.id!==id&&(s.after?.includes(id)||M0.planned[s.id]>=M0.planEnd[id]&&(s.job===a.job&&!loose.has(s.job)||s.crew===a.crew&&!many.has(s.crew)))){wait.add(s.id);seeds.push(s.id)}}
-  M=wait.size?createMap({today:today(),week:W.week,pull:true,things:{...th,step:th.step.map(s=>wait.has(s.id)?{...s,held:true}:s)}}):M0;
+  M=mapFor(W.ev,th);
   T=Object.fromEntries(Object.values(W.things).flat().map(x=>[x.id,x]));
   R=M.play(W.ev||{},W.fixes);if(!R){W.fixes=[];R=M.play(W.ev||{})}
   if(sel&&!T[sel])sel='';
   chain=new Set();if(W.ev&&T[sel]&&kindOfId(sel)==='job')for(const c of whyOf(sel))chain.add(c.step);
+}
+// The plan as this problem finds it: what waits for something that has not come or is not finished has not begun.
+function mapFor(ev,th=active(W.things)){
+  const wait=new Set((ev?.orders||[]).map(o=>th.order.find(x=>x.id===o)?.step).filter(s=>M0.locked[s]));
+  // The same goes for what comes after it, and after a task that should be finished and is not: the same goal, the same person, or a task that waits for it.
+  const seeds=[...wait];if(ev?.step&&M0.planEnd[ev.step]<=M0.now)seeds.push(ev.step);
+  const many=new Set(th.crew.filter(c=>c.many).map(c=>c.id)),loose=new Set(th.job.filter(j=>j.any).map(j=>j.id));
+  for(const id of seeds){const a=th.step.find(s=>s.id===id);for(const s of th.step)if(M0.locked[s.id]&&!wait.has(s.id)&&s.id!==id&&(s.after?.includes(id)||M0.planned[s.id]>=M0.planEnd[id]&&(s.job===a.job&&!loose.has(s.job)||s.crew===a.crew&&!many.has(s.crew)))){wait.add(s.id);seeds.push(s.id)}}
+  return wait.size?createMap({today:today(),week:W.week,pull:true,things:{...th,step:th.step.map(s=>wait.has(s.id)?{...s,held:true}:s)}}):M0;
 }
 const moved=s=>R.end[s]>M.planEnd[s];
 // The step that decides when a goal is ready: the one that ends last.
 const lastMoved=j=>{const m=(M.stepsOf[j]||[]).filter(moved);return m.sort((a,b)=>R.end[a]-R.end[b]).at(-1)};
 // Goals this problem makes late, or later than they already were.
 const newly=r=>M.data.things.job.filter(j=>r.jobs[j.id].late>(base.jobs[j.id]?.late||0));
+// Tasks with a last day of their own that this makes late, or later.
+const missedBy=r=>Object.keys(r.missed).filter(s=>r.missed[s]>(base.missed[s]||0));
+const missedText=l=>`${l.slice(0,2).map(s=>`${T[s].name} has to be done by ${day(T[s].by)}`).join('. ')}${l.length>2?`. And ${l.length-2} more`:''}`;
+const slipped=r=>M.data.things.job.filter(j=>r.jobs[j.id].slip>0);
 const whyOf=j=>{const s=lastMoved(j);return s?M.why(R,s):[]};
 const evDays=()=>pl(W.ev.days,unit());
 function evText(e=W.ev){
@@ -1927,6 +2012,7 @@ function because(c){
   if(c.kind==='wait')return`${me}: waits for ${stepName(c.cause)}, done ${d(R.end[c.cause]-1)}.`;
   if(c.kind==='crew')return`${me}: ${isAre(T[R.given[c.step]||T[c.step].crew].name)} busy with ${stepName(c.cause)} until ${d(R.end[c.cause]-1)}.`;
   if(c.kind==='out')return M.locked[c.step]||R.start[c.step]<gone()?`${me}: is under way when ${isAre(T[c.cause].name)} ${word.away}. It ends ${d(R.end[c.step]-1)}.`:`${me}: ${isAre(T[c.cause].name)} ${word.away} until ${d(awayTill(c.cause,R.start[c.step]))}.`;
+  if(c.kind==='later')return`${me}: starts ${evDays()} later, ${d(R.start[c.step])}.`;
   if(c.kind==='slow')return`${me}: takes ${evDays()} longer and ends ${d(R.end[c.step]-1)}.`;
   return`${me}: starts as planned.`;
 }
@@ -1959,10 +2045,10 @@ function say(){
   if(run&&!run.done)return['Looking for a way to catch up','Each line is a real check on this schedule.',''];
   if(!e&&done)return['Saved',done.todo.length?`The schedule is updated. ${pl(done.todo.length,'thing')} to do now.`:'The schedule is updated.','good'];
   if(!e&&overdue().length+missing().length){const n=overdue().length,m=missing().length;return[[n&&pl(n,lw('step')),m&&pl(m,lw('order'))].filter(Boolean).join(' and ')+' to check',`${n===1&&!m&&T[overdue()[0].job].promised>today()&&!T[overdue()[0].job].free?`It was planned for ${d(M0.planEnd[overdue()[0].id]-1)}, and ${T[overdue()[0].job].name} is due ${d(M0.toDay(T[overdue()[0].job].promised))}`:`${n+m===1?'It was':'They were'} planned to be ${m?n?'finished':'here':'done'} by now`}. Say if ${n+m===1?'it is':'they are'}, and the plan stays true.`,'warn']}
-  if(!e)return[b.late?`${pl(b.late,J)} already planned late`:n===1?`Your ${J} is on time`:'Everything is on time',`${pl(n,J)}, ${pl(active(W.things).order.length,lw('order'))} on the way.${W.things.step.some(s=>s.done)?` ${W.things.step.filter(s=>s.done).length} of ${pl(W.things.step.length,lw('step'))} done.`:''}`,b.late?'bad':'good'];
+  if(!e)return[b.late?`${pl(b.late,J)} already planned late`:b.missed?`${pl(Object.keys(base.missed).length,lw('step'))} planned after its own date`:n===1?`Your ${J} is on time`:'Everything is on time',`${pl(n,J)}, ${pl(active(W.things).order.length,lw('order'))} on the way.${W.things.step.some(s=>s.done)?` ${W.things.step.filter(s=>s.done).length} of ${pl(W.things.step.length,lw('step'))} done.`:''}`,b.late||b.missed?'bad':'good'];
   if(W.fixes.length){const o=M.play(e,[]).total,save=o.fees-t.fees-R.cost;return[t.late?t.late===o.late?`Still ${pl(t.late,J)} late`:`${pl(t.late,J)} late, not ${o.late}`:`Every ${J} is on time again`,`${pl(W.fixes.length,'change')}. ${t.late&&o.lateDays>t.lateDays?`${pl(o.lateDays-t.lateDays,'late day')} fewer. `:''}${R.cost>0?`Costs ${usd(R.cost)}`:R.cost<0?`Saves ${usd(-R.cost)}`:'Costs nothing'}${save>0&&o.fees>t.fees?`, and you end up ${usd(save)} better off`:''}.`,t.late?'warn':'good']}
-  const fresh=newly(R).length,old=t.late-fresh;
-  return[fresh?`${pl(fresh,J)} will be late`:t.moved?(t.moved===1?`1 ${J} moves, but stays on time`:`${t.moved} ${plu(J)} move, but stay on time`):t.late?'Nothing moves':'Nothing moves. You have time.',`${plain(evText())}.${old&&!run?.done?` ${pl(old,J)} ${old===1?'was':'were'} late already.`:''}${t.fees?` That is ${usd(t.fees)} in ${word.costs}.`:''}${run?.done&&t.late?takers()?' Swaps don’t help, but someone could take over a task.':` None of the moves I know helps. Save it, then change who does ${an(lw('step'))} or move the date.`:''}`,fresh?'bad':'good'];
+  const fresh=newly(R).length,old=t.late-fresh,miss=missedBy(R),slip=slipped(R).length;
+  return[fresh?`${pl(fresh,J)} will be late`:miss.length?`${pl(miss.length,lw('step'))} will be late`:slip?(slip===1?`1 ${J} moves, but stays on time`:`${slip} ${plu(J)} move, but stay on time`):t.steps?`${pl(t.steps,lw('step'))} ${t.steps===1?'moves':'move'}, no date is missed`:t.late?'Nothing moves':'Nothing moves. You have time.',`${plain(evText())}.${miss.length?` ${missedText(miss)}.`:''}${old&&!run?.done?` ${pl(old,J)} ${old===1?'was':'were'} late already.`:''}${t.fees?` That is ${usd(t.fees)} in ${word.costs}.`:''}${run?.done&&t.late?takers()?' Swaps don’t help, but someone could take over a task.':` None of the moves I know helps. Save it, then change who does ${an(lw('step'))} or move the date.`:''}`,fresh||miss.length?'bad':'good'];
 }
 function banner(){const[h,p,c]=say();return`<div id="banner"><i class="dot ${c}"></i><div class="grow"><h1>${esc(h)}</h1><p class="soft">${esc(p)}</p></div>${acts()}</div>`}
 // One main button at a time. The rest is quiet.
@@ -1974,7 +2060,7 @@ function acts(panel){
   else if(!W.ev&&done)l=[go('data-open="what"','Show me what to do'),b('data-do="finished"','Done')];
   else if(!W.ev&&overdue().length+missing().length)l=[go('data-open="what"','Check them'),b('data-do="wrong"','What happened?')];
   else if(!W.ev)l=[go('data-do="wrong"','What happened?'),dueNow().length?b('data-open="what"',`${pl(dueNow().length,lw('order'))} to check`):view==='week'?'':b('data-open="what"','Today')];
-  else{const ready=W.fixes.length||run?.done||R.total.lateDays<=base.total.lateDays;if(!panel&&takers())return`<div class="acts">${go('data-open="what"','See who could help')+b('data-do="commit"',W.fixes.length?'Save this plan':'Save it as it is')+b('data-do="drop"','Close')}</div>`;l=[ready?go('data-do="commit"',W.fixes.length?'Save this plan':'Save it as it is'):go('data-do="plan"','Find a way to catch up'),W.today||ready?'':b('data-do="commit"','Just save it'),panel?'':b('data-open="what"',W.fixes.length?'See the plan':'Details'),b('data-do="drop"','Close')]}
+  else{const ready=W.fixes.length||run?.done||R.total.lateDays+R.total.missed<=base.total.lateDays+base.total.missed;if(!panel&&takers())return`<div class="acts">${go('data-open="what"','See who could help')+b('data-do="commit"',W.fixes.length?'Save this plan':'Save it as it is')+b('data-do="drop"','Close')}</div>`;l=[ready?go('data-do="commit"',W.fixes.length?'Save this plan':'Save it as it is'):go('data-do="plan"','Find a way to catch up'),W.today||ready?'':b('data-do="commit"','Just save it'),panel?'':b('data-open="what"',W.fixes.length?'See the plan':'Details'),b('data-do="drop"','Close')]}
   return`<div class="acts">${l.join('')}</div>`;
 }
 const seg=(name,opts,cur)=>`<div class="seg" role="group">${Object.entries(opts).map(([k,v])=>`<button data-${name}="${k}" aria-pressed="${k===String(cur)}">${v}</button>`).join('')}</div>`;
@@ -1997,8 +2083,9 @@ const weekName=()=>wk===0?'The next 7 days':wk===-1?'The 7 days before':`${day(w
 const dueNote=j=>{const r=R.jobs[j.id],n=overdue().filter(s=>s.job===j.id).length;return r.late?{more:`${pl(r.late,'day')} late`,tone:'bad'}:n?{more:`${pl(n,lw('step'))} not ticked off, so not sure yet`,tone:'warn'}:{more:'on time',tone:'good'}};
 const openText=()=>{const l=overdue(),m=missing();return l.length+m.length?`Not ticked off yet:\n${[...l.map(s=>`- ${stepName(s.id)} (${T[s.crew].name}), planned for ${d(M.planEnd[s.id]-1)}`),...m.map(o=>`- ${orderName(o)}, due ${day(o.due)}`)].join('\n')}\n\n`:''};
 // Would late goals be helped if the open work started as early as it can?
-const gain=()=>{if(W.ev||done||W.today||!base?.total.lateDays)return null;const r=M0.play({},[{kind:'sooner'}]);return r&&r.total.lateDays<base.total.lateDays?r:null};
-const gainHtml=()=>{const g=gain();return g?`<div class="card pad noprint" style="display:grid;gap:10px"><p><b>Some ${plu(lw('step'))} could start sooner.</b> ${g.total.lateDays?`That takes ${pl(base.total.lateDays,'late day')} down to ${g.total.lateDays}.`:`Then ${W.things.job.length===1?'it is':'everything is'} on time.`} <span class="soft">Check that none has a reason to wait.</span></p><div><button class="b" data-do="sooner">Start them sooner</button></div></div>`:''};
+const gain=()=>{if(W.ev||done||W.today||!base||!(base.total.lateDays+base.total.missed))return null;const r=M0.play({},[{kind:'sooner'}]);return r&&r.total.lateDays<=base.total.lateDays&&r.total.lateDays+r.total.missed<base.total.lateDays+base.total.missed?r:null};
+const soonerList=(r,m)=>{const l=m.data.things.step.filter(s=>r.start[s.id]<m.planned[s.id]).sort((a,b)=>r.start[a.id]-r.start[b.id]);return`<ul class="small rec">${l.slice(0,8).map(s=>`<li>${esc(stepName(s.id))}: ${d(m.planned[s.id])} → ${d(r.start[s.id])}</li>`).join('')}${l.length>8?`<li>and ${l.length-8} more</li>`:''}</ul>`};
+const gainHtml=()=>{const g=gain();return g?`<div class="card pad noprint" style="display:grid;gap:10px"><p><b>Some ${plu(lw('step'))} could start sooner.</b> ${g.total.lateDays?`That takes ${pl(base.total.lateDays,'late day')} down to ${g.total.lateDays}.`:g.total.missed?'That helps.':`Then ${W.things.job.length===1?'it is':'everything is'} on time.`} <span class="soft">Check that none has a reason to wait.</span></p>${soonerList(g,M0)}<div><button class="b" data-do="sooner">Start them sooner</button></div></div>`:''};
 // Why the date of a goal moved: one line for each saved change that moved it, in the order they were saved.
 const recOf=id=>W.log.filter(l=>l.jobs?.[id]).reverse();
 const recLine=(l,id)=>{const x=l.jobs[id];return`${day(l.on)}: ${l.say?`you wrote “${l.say}”. `:`${l.text.replace(/\.$/,'')}. `}${l.fix?.length?`Fix: ${l.fix.join('; ')}. `:''}${[x.fin?`Ticked off as finished.`:x.end[0]!==x.end[1]?`Expected finish: ${day(x.end[0])} → ${day(x.end[1])}.`:'',!x.fin&&x.due[0]!==x.due[1]?`Due date: ${x.due[0]?day(x.due[0]):'none'} → ${x.due[1]?day(x.due[1]):'none'}.`:''].filter(Boolean).join(' ')}`};
@@ -2012,7 +2099,7 @@ function vWeek(){
   return`<div id="weektop"><div id="say"><i class="dot ${c}"></i><h1>${esc(h)}</h1><p>${esc(p)}</p>${next?`<p class="small soft">${esc(next[1].name)} is due ${left===0?'today':left===1?'tomorrow':`in ${left} days, ${day(next[1].promised)}`}.</p>`:''}</div>${acts()}</div>
   ${gainHtml()}<div class="week card"><div class="row whead"><h2 class="grow">${weekName()}</h2><button class="b tiny" data-wk="-1" aria-label="7 days back">‹</button>${wk?'<button class="b tiny" data-wk="0">Today</button>':''}<button class="b tiny" data-wk="1" aria-label="7 days on">›</button></div>
   ${l.map(x=>`<section class="wday${x.l.length?'':' none'}"><h3>${x.date===today()?'Today, ':''}${wday(x.date)}</h3>${x.l.length?`<ul>${x.l.map(e=>`<li class="${e.soft?'soft':''}"><button class="lnk" data-sel="${esc(e.id)}"><b>${esc(e.who)}</b> ${esc(e.what)}${e.more?`<span class="small ${e.tone||'soft'}">${esc(e.more)}</span>`:''}</button>${e.done&&T[e.id]&&kindOfId(e.id)==='step'&&!W.today&&!W.ev?`<button class="b tiny" data-done="${esc(e.id)}">Done</button>`:''}</li>`).join('')}</ul>`:`<p class="small soft">${x.shut?'Weekend':'Nothing planned'}</p>`}</section>`).join('')}
-  ${after?`<p class="small soft pad">${pl(after,lw('step'))} ${after===1?'starts':'start'} later.</p>`:''}</div><div class="row noprint"><button class="b" data-do="weekcopy">Copy as a message</button><button class="b" data-do="weekprint">Print</button><button class="b" data-view="quick">Add more</button></div>`;
+  ${after?`<p class="small soft pad">${pl(after,lw('step'))} ${after===1?'starts':'start'} later.</p>`:''}</div><div class="row noprint"><button class="b" data-do="weekcopy">Copy as a message</button><button class="b" data-do="weekprint">Print</button><button class="b" data-do="precheck">Check a message</button><button class="b" data-view="quick">Add more</button></div>`;
 }
 function vBoard(){
   const D=M.data.things,ps=D.step.map(s=>M.planned[s.id]),lo=Math.max(Math.min(0,...ps),-10),hi=Math.max(...D.job.map(j=>Math.max(R.jobs[j.id].finish,R.jobs[j.id].promised)),lo+24)+3,w=hi-lo,lab=innerWidth<820?116:168;
@@ -2128,11 +2215,11 @@ function sayHtml(){
   if(a.ask)return`<p><b>${esc(a.ask)}</b></p>${extra}<div class="opts">${a.options.map(([l],i)=>`<button type="button" class="b" data-pick="${i}">${esc(l)}</button>`).join('')}</div>${more}`;
   if(a.no!==undefined)return a.no?`<p class="warn">${esc(a.no)}</p><p class="small soft">Say it with the name of a person, a ${lw('step')} or a ${lw('order')} in your plan. Nothing has changed.</p>`:'';
   if(a.link)return`<p>${esc(a.note)}</p><button type="button" class="b go mid" data-do="sayok">Open it</button>`;
-  if(a.event){const m=M0.play(a.event),t=m&&newly(m).length,n=m&&M0.data.things.step.filter(s=>m.end[s.id]>M0.planEnd[s.id]).length,e=a.event,swap=!m?'':e.orders?`. ${day(T[e.orders[0]].due)} → ${d(m.lands[e.orders[0]])}`:e.step&&e.later?`. ${d(M0.planned[e.step])} → ${d(m.start[e.step])}`:e.step?`. It ended ${d(M0.planEnd[e.step]-1)}, now ${d(m.end[e.step]-1)}`:'',x=e.crew?`. ${T[e.crew].name==='Me'?'You are':T[e.crew].name+' is'} back ${d(M0.toDay(e.from&&e.from>today()?e.from:today())+e.days)}`:'';return line(evText(e)+x+swap)+`<p class="${t?'bad':'soft'}">${n?`${pl(n,lw('step'))} ${n===1?'moves':'move'}${t?`, and ${pl(t,lw('job'))} will be late`:'. Nothing is late'}.`:'Nothing moves.'}</p>`+go('Show me what happens')+more}
+  if(a.event){const m=mapFor(a.event).play(a.event),t=m&&newly(m).length,miss=m?missedBy(m):[],n=m?.total.steps,e=a.event,swap=!m?'':e.orders?`. ${day(T[e.orders[0]].due)} → ${d(m.lands[e.orders[0]])}`:e.step&&e.later?`. ${d(M0.planned[e.step])} → ${d(m.start[e.step])}`:e.step?`. Planned to end ${d(M0.planEnd[e.step]-1)}, now ${d(m.end[e.step]-1)}`:'',x=e.crew?`. ${T[e.crew].name==='Me'?'You are':T[e.crew].name+' is'} back ${d(M0.toDay(e.from&&e.from>today()?e.from:today())+e.days)}`:'';return line(evText(e)+x+swap)+`<p class="${t||miss.length?'bad':'soft'}">${n?`${pl(n,lw('step'))} ${n===1?'moves':'move'}${t?`, and ${pl(t,lw('job'))} will be late`:miss.length?'':'. No date is missed'}.${miss.length?` ${esc(missedText(miss))}.`:''}`:'Nothing moves.'}</p>`+go('Show me what happens')+more}
   if(a.done){const b=before(a.done);return line(`${stepName(a.done)} is done`)+(b.length?`<p class="warn small">${b.length===1?'This comes':'These come'} before it and ${b.length===1?'is':'are'} still open: ${b.map(s=>esc(T[s].name)).join(', ')}.</p><button type="button" class="b go mid" data-do="sayall">${b.length===1?'That is done too':'They are done too'}</button><button type="button" class="b mid" data-do="sayok">Tick only ${esc(T[a.done].name)}</button>`:go('Tick it off'))+more}
   if(a.got)return line(`${orderName(T[a.got[0]])} is here`)+go('Tick it off')+more;
   if(a.ordered)return line(`${orderName(T[a.ordered[0][0]])} comes ${day(a.ordered[1])}, earlier than ${day(T[a.ordered[0][0]].due)}`)+go('Save the new day')+more;
-  if(a.promised)return line(a.day?`${stepName(a.day)} is now on ${day(a.promised[1])}, not ${day(T[a.day].start)}`:`${T[a.promised[0]].name} has to be ready by ${day(a.promised[1])}, not ${day(T[a.promised[0]].promised)}`)+(a.also?`<p>These have a set day too: ${a.also.map(s=>`${esc(T[s].name)}, ${day(T[s].start)}`).join('; ')}.</p><button type="button" class="b go mid" data-do="sayall">Move them along</button><button type="button" class="b mid" data-do="sayok">Change only ${esc(T[a.day].name)}</button>`:go('Change it'))+more;
+  if(a.promised)return line(a.day?`${stepName(a.day)} is now on ${day(a.promised[1])}, not ${day(T[a.day].start)}${a.keep?'':`. ${T[a.promised[0]].name} is due that day too`}`:`${T[a.promised[0]].name} has to be ready by ${day(a.promised[1])}, not ${day(T[a.promised[0]].promised)}`)+(a.also?`<p>These have a set day too: ${a.also.map(s=>`${esc(T[s].name)}, ${day(T[s].start)}`).join('; ')}.</p><button type="button" class="b go mid" data-do="sayall">Move them along</button><button type="button" class="b mid" data-do="sayok">Change only ${esc(T[a.day].name)}</button>`:go('Change it'))+more;
   if(a.give)return line(`${T[a.give[1]].name==='Me'?'You do':T[a.give[1]].name+' does'} ${stepName(a.give[0])}, not ${T[T[a.give[0]].crew].name==='Me'?'you':T[T[a.give[0]].crew].name}`)+go('Change it')+more;
   return'';
 }
@@ -2146,7 +2233,7 @@ function sayDo(all){
   if(a.done){const n=stepName(a.done);for(const s of all===true?[a.done,...before(a.done)]:[a.done])th.step.find(x=>x.id===s).done=true;return save(`${n}: done`,th,`${T[a.done].name}: done.`)}
   if(a.got){for(const o of th.order)if(a.got.includes(o.id))o.arrived=true;return save(`${T[a.got[0]].name} arrived`,th,`${T[a.got[0]].name} is ticked off.`)}
   if(a.ordered){for(const o of th.order)if(a.ordered[0].includes(o.id))o.due=a.ordered[1];return save(`${T[a.ordered[0][0]].name} comes ${day(a.ordered[1])}`,th,'Saved.')}
-  if(a.promised){const[j,v]=a.promised,x=th.job.find(o=>o.id===j);if(a.day){const s0=th.step.find(s=>s.id===a.day),by=Date.parse(v)-Date.parse(s0.start);s0.start=v;if(all===true)for(const s of th.step)if(a.also?.includes(s.id)){let t=new Date(Date.parse(s.start)+by).toISOString().slice(0,10);if(t<today())t=today();s.start=t}}if(!a.day||v>x.promised||x.promised===T[a.day].start)x.promised=v;delete x.free;return save(`${T[a.day||j].name} is now ${a.day?'on':'due'} ${day(v)}`,th,'Saved.')}
+  if(a.promised){const[j,v]=a.promised,x=th.job.find(o=>o.id===j);if(a.day){const s0=th.step.find(s=>s.id===a.day),by=Date.parse(v)-Date.parse(s0.start);s0.start=v;if(a.keep){const f=repair(th),s=f?.step.find(s=>s.id===a.day);if(!s||s.start!==v){draw();return toast(`${s0.name} can’t be on ${day(v)}: something before it is not done by then. Nothing was changed.`)}}if(all===true)for(const s of th.step)if(a.also?.includes(s.id)){let t=new Date(Date.parse(s.start)+by).toISOString().slice(0,10);if(t<today())t=today();s.start=t}}if(!a.keep){x.promised=v;delete x.free}return save(`${T[a.day||j].name} is now ${a.day?'on':'due'} ${day(v)}${a.day&&!a.keep?`, and ${T[j].name} is due then`:''}`,th,'Saved.')}
   if(a.give){const[s,c]=a.give,x=th.step.find(o=>o.id===s);x.crew=c;if(x.with)x.with=x.with.filter(y=>y!==c);return save(`${T[c].name} takes over ${stepName(s)}`,th,'Saved.')}
 }
 function wrong(){
@@ -2189,14 +2276,14 @@ function sToday(){
 }
 function until(){const e=W.ev;if(e.crew)return`${T[e.crew].name==='Me'?'You are back':`${T[e.crew].name} ${word.back}`} ${wday(iso(gone()+e.days))}`;if(e.step&&e.later)return`Now on ${wday(iso(R.start[e.step]))}`;if(e.step)return`Now ends ${wday(iso(R.end[e.step]-1))}`;const l=e.orders.map(o=>Math.max(M.due[o],M.now)+e.days);return e.orders.length>1?`They land from ${day(iso(Math.min(...l)))} to ${day(iso(Math.max(...l)))}`:`Lands ${wday(iso(l[0]))}`}
 function sWhat(){
-  const e=W.ev,t=R.total,js=M.data.things.job.filter(j=>R.jobs[j.id].moved).sort((a,b)=>R.jobs[b.id].late-R.jobs[a.id].late||R.jobs[b.id].slip-R.jobs[a.id].slip);
+  const e=W.ev,t=R.total,js=M.data.things.job.filter(j=>R.jobs[j.id].slip>0).sort((a,b)=>R.jobs[b.id].late-R.jobs[a.id].late||R.jobs[b.id].slip-R.jobs[a.id].slip);
   offers=M.fixes(e,W.fixes,R).slice(0,5);const own=offers.length,help=all.cur==='mine'&&t.moved&&!(run&&!run.done)?M.helpers(e,W.fixes,R).filter((o,i,l)=>l.findIndex(x=>x.fix.step===o.fix.step&&x.result.total.lateDays===o.result.total.lateDays)>i-3).slice(0,4):[];offers.push(...help);const same=e.orders&&(M.ships[T[e.orders[0]].supplier]||[]);
   return`<section><h2>${esc(evText())}</h2><label>How long: ${evDays()}<input type="range" id="days" min="1" max="30" value="${e.days}"></label><p>${esc(until())}</p>${same?.length>1?`<label>Which ${lws('order')}<select id="which"><option value="one">Only ${esc(orderName(T[e.main||e.orders[0]]))}</option><option value="all" ${e.orders.length>1?'selected':''}>All ${pl(same.length,'open '+lw('order'))} from here</option></select></label>`:''}</section>
   ${run?sRun():''}${doneMsg?`<p role="status">${esc(doneMsg)}</p>`:''}
-  ${run&&!run.done?'':`${W.fixes.length?`<section><h3>The plan</h3><ul class="list">${W.fixes.map((f,i)=>`<li><div>${esc(fixText(f))}<br><span class="small soft">${money(M.fixCost(f))}</span></div><button class="b tiny" data-unfix="${i}">Remove</button></li>`).join('')}</ul><div class="row"><button class="b tiny" data-do="nofix">Remove all</button><button class="b tiny" data-do="plan">Search again</button><button class="b tiny" data-do="keep">Keep to compare</button></div></section>`:''}
+  ${run&&!run.done?'':`${W.fixes.length?`<section><h3>The plan</h3><ul class="list">${W.fixes.map((f,i)=>`<li><div>${esc(fixText(f))}<br><span class="small soft">${money(M.fixCost(f))}</span>${f.kind==='sooner'?soonerList(R,M):''}</div><button class="b tiny" data-unfix="${i}">Remove</button></li>`).join('')}</ul><div class="row"><button class="b tiny" data-do="nofix">Remove all</button><button class="b tiny" data-do="plan">Search again</button><button class="b tiny" data-do="keep">Keep to compare</button></div></section>`:''}
   ${help.length?`<section><h3>Could someone take over a task?</h3><p class="small soft">Only you know who is able to. These would help the most.</p><ul class="list">${help.map((o,i)=>`<li><div>${esc(fixText(o.fix))}<br><span class="small soft">${effect(R,o.result)}</span></div><button class="b tiny" data-fix="${own+i}">Use</button></li>`).join('')}</ul></section>`:''}
   <details data-fold="own" ${folds.own?'open':''}><summary>Pick a fix yourself${own?` (${own})`:''}</summary>${W.fixes.length?'':'<div class="row" style="padding-bottom:8px"><button class="b tiny" data-do="keep">Keep to compare</button></div>'}${own?`<ul class="list">${offers.slice(0,own).map((o,i)=>`<li><div>${esc(fixText(o.fix))}<br><span class="small soft">${effect(R,o.result)}. ${money(M.fixCost(o.fix))}</span></div><button class="b tiny" data-fix="${i}">Use</button></li>`).join('')}</ul>`:`<p class="soft">${t.moved?'No single move helps from here.':'Nothing moves, so there is nothing to fix.'}</p>`}</details>
-  <details data-fold="why" ${folds.why||js.some(j=>j.id===sel)?'open':''}><summary>${js.length?`${pl(js.length,lw('job'))} moved, and why`:`No ${lw('job')} moves`}</summary><div class="in">${js.map(j=>{const r=R.jobs[j.id];return`<details data-job="${esc(j.id)}" ${sel===j.id?'open':''}><summary>${esc(j.name)}: ${d(r.finish)}, ${r.late?`<span class="bad">${pl(r.late,'day')} late</span>`:'<span class="good">on time</span>'}</summary><ol>${whyOf(j.id).map(c=>`<li>${esc(because(c))}</li>`).join('')}</ol></details>`}).join('')}</div></details>`}`;
+  <details data-fold="why" ${folds.why||js.some(j=>j.id===sel)?'open':''}><summary>${js.length?`${pl(js.length,lw('job'))} ${js.length===1?'finishes':'finish'} later, and why`:`Every ${lw('job')} finishes when it did`}</summary><div class="in">${js.map(j=>{const r=R.jobs[j.id];return`<details data-job="${esc(j.id)}" ${sel===j.id?'open':''}><summary>${esc(j.name)}: ${d(r.finish)}, ${r.late?`<span class="bad">${pl(r.late,'day')} late</span>`:'<span class="good">on time</span>'}</summary><ol>${whyOf(j.id).map(c=>`<li>${esc(because(c))}</li>`).join('')}</ol></details>`}).join('')}</div></details>`}`;
 }
 const folds={own:false,why:false,own2:false,how:false,opts:false};
 // The search, shown one step at a time. Every line is something the engine really did, with its own numbers.
@@ -2214,7 +2301,7 @@ function solve(){
     {t:'Tried moves together',more:p.tried?`${p.tried.toLocaleString('en-US')} ${p.tried===1?'combination':'combinations'} tried${p.stopped?', until time was up':''}.`:'There was nothing to combine.',focus:hit});
   if(p.fixes.length)steps.push({t:'Checked the plan',more:next<=was?`No ${lw('crew')} is booked twice, and everything lands before it is needed.`:'The plan has a problem. See Files, health of this schedule.',focus:new Set(D.job.map(j=>j.id))});
   const cost=p.result.cost>0?`for ${usd(p.result.cost)}`:p.result.cost<0?`and it saves ${usd(-p.result.cost)}`:'at no cost';
-  run={of:e,steps,n:0,fixes:p.fixes,done:false,good:!!p.fixes.length,line:!p.fixes.length?(b.total.lateDays?'Nothing it tried helps. Tell people early.':'Nothing is late, so there is nothing to fix.'):!t.lateDays?`Every promise is kept, ${cost}.`:b.total.lateDays>t.lateDays?`${b.total.lateDays} late days down to ${t.lateDays}, ${cost}.`:`Less slipping, ${cost}.`};
+  run={of:e,steps,n:0,fixes:p.fixes,done:false,good:!!p.fixes.length,line:!p.fixes.length?(b.total.lateDays+b.total.missed?'Nothing it tried helps. Tell people early.':'Nothing is late, so there is nothing to fix.'):!t.lateDays&&!t.missed?`Every promise is kept, ${cost}.`:b.total.lateDays>t.lateDays?`${b.total.lateDays} late days down to ${t.lateDays}, ${cost}.`:`Less slipping, ${cost}.`};
   tab='what';open=view!=='map'||flat;tick(run);
 }
 function tick(r){if(run!==r||r.done||W.ev!==r.of)return;if(r.n>=r.steps.length||matchMedia('(prefers-reduced-motion:reduce)').matches)return finish();r.n++;draw();$('body').querySelector('.run li:last-child')?.scrollIntoView({block:'nearest'});setTimeout(()=>tick(r),850)}
@@ -2227,7 +2314,7 @@ function sItem(){
   const ords=l=>l.map(o=>[go(o.id,orderName(o)),`${T[o.supplier].name}, ${o.arrived?'arrived':'due '+(o.id in R.lands?d(R.lands[o.id]):day(o.due))}`]);
   if(k==='step'&&x.done)return head+acts([`<button class="b" data-done="${esc(x.id)}">Not done after all</button>`])+`</section>${props([[word.job,go(x.job)],[word.crew,go(x.crew)],['Status','Done']])}`;
   if(k==='step'){const over=R.end[x.id]<=M.now,o=W.things.order.filter(o=>o.step===x.id),l=M.stepsOf[x.job],i=l.indexOf(x.id),q=M.lineUp[x.crew],n=q.indexOf(x.id);
-    return head+acts([W.today&&over?'':tryB({step:x.id,days:over?1:2},over?'It is not done yet':'It takes longer'),`<button class="b" data-done="${esc(x.id)}">Done</button>`])+`</section>${props([[word.job,go(x.job)],[word.crew,[x.crew,...(x.with||[])].filter(c=>T[c]).map(c=>go(c)).join(' and ')],['Starts',d(R.start[x.id])],['Ends',d(R.end[x.id]-1)],[cap(plu(unit())),R.end[x.id]-R.start[x.id]],['Before it',l[i-1]&&go(l[i-1])],['After it',l[i+1]&&go(l[i+1])],['Waits for',(x.after||[]).filter(w=>T[w]).map(w=>go(w,stepName(w))).join('<br>')],['Waiting for it',W.things.step.filter(s=>s.after?.includes(x.id)).map(s=>go(s.id,stepName(s.id))).join('<br>')],[`Next on ${esc(T[x.crew].name)}`,q[n+1]&&go(q[n+1],stepName(q[n+1]))]])}${o.length?`<section><h3>Needs these ${lws('order')}</h3>${li(ords(o))}</section>`:''}`}
+    return head+acts([W.today&&over?'':tryB({step:x.id,days:over?1:2},over?'It is not done yet':'It takes longer'),`<button class="b" data-done="${esc(x.id)}">Done</button>`])+`</section>${props([[word.job,go(x.job)],[word.crew,[x.crew,...(x.with||[])].filter(c=>T[c]).map(c=>go(c)).join(' and ')],['Starts',d(R.start[x.id])],['Ends',d(R.end[x.id]-1)],['Has to be done by',x.by?`${day(x.by)}${R.missed[x.id]?`, <span class="bad">${pl(R.missed[x.id],'day')} late</span>`:''}`:''],['I could not use',x.note?esc(x.note):''],[cap(plu(unit())),R.end[x.id]-R.start[x.id]],['Before it',l[i-1]&&go(l[i-1])],['After it',l[i+1]&&go(l[i+1])],['Waits for',(x.after||[]).filter(w=>T[w]).map(w=>go(w,stepName(w))).join('<br>')],['Waiting for it',W.things.step.filter(s=>s.after?.includes(x.id)).map(s=>go(s.id,stepName(s.id))).join('<br>')],[`Next on ${esc(T[x.crew].name)}`,q[n+1]&&go(q[n+1],stepName(q[n+1]))]])}${o.length?`<section><h3>Needs these ${lws('order')}</h3>${li(ords(o))}</section>`:''}`}
   if(k==='order')return head+acts(x.arrived?[`<button class="b" data-got="${esc(x.id)}">Not arrived after all</button>`]:[tryB({orders:[x.id],days:5},'It is late'),`<button class="b" data-got="${esc(x.id)}">Arrived</button>`])+`</section>${props([[word.supplier,go(x.supplier)],['Needed for',T[x.step]&&go(x.step,stepName(x.step))],['Due',x.id in R.lands?d(R.lands[x.id]):day(x.due)],[`${word.step} starts`,T[x.step]&&x.step in R.start&&d(R.start[x.step])],['Cost',Number.isFinite(x.cost)?usd(x.cost):''],['Status',x.arrived?'Arrived':'On the way']])}`;
   if(k==='crew'){const l=(M.lineUp[x.id]||[]).filter(s=>R.end[s]>M.now);return head+acts([l.length&&tryB({crew:x.id,days:3},x.name==='Me'?`I am ${word.away}`:`${esc(x.name)} is ${word.away}`),l.length&&`<button class="b" data-list="${esc(x.id)}">Copy this list</button>`])+`</section>${props([[cap(word.extra)+' cost a day',Number.isFinite(x.standin)?usd(x.standin):'not set'],['Days off',offNext(x).slice(0,6).map(offSay).join('<br>')+(offNext(x).length>6?`<br>and ${offNext(x).length-6} more`:'')]])}<section><h3>${pl(l.length,lw('step'))} to go</h3>${li(l.map(s=>[go(s,stepName(s)),`${d(R.start[s])} to ${d(R.end[s]-1)}`]))}</section>`}
   if(k==='supplier'){const l=W.things.order.filter(o=>o.supplier===x.id),open=l.filter(o=>!o.arrived);return head+acts([open.length&&tryB({orders:open.map(o=>o.id),days:5},'Everything is late')])+`</section>${props([['Sells',esc(x.sells)],['Lead time',Number.isFinite(x.lead)?pl(x.lead,unit()):'not set'],['Price against usual',Number.isFinite(x.price)?x.price+'x':'not set']])}<section><h3>${pl(open.length,lw('order'))} on the way</h3>${li(ords(open))}</section>`}
@@ -2246,9 +2333,9 @@ function loadReader(){
 }
 const readerLine=()=>{if($('nreader'))$('nreader').textContent=reader?`${MODEL||'The model'} is ready. ${MODEL?'It is a small model that':'It'} helps read loosely worded lines. It runs in your browser, and your notes stay there.`:readerJob?`Loading ${MODEL?MODEL+', ':''}the small model that helps read your notes. About 3.9 MB, once.`:(MODEL||'The model')+' did not load, so only the fixed rules read your notes. Your notes stay in your browser.'};
 function notes(before,after){
-  nb={before,after,said:[]};const ex=all.cur!=='mine';
-  $('dlg').innerHTML=`<form method="dialog" class="notes"><h2>Check my notes</h2><p>Paste notes, messages or emails. The lines that still state the old plan come out below.</p><label>Your notes<textarea id="ntext" maxlength="100000" spellcheck="false" style="white-space:pre-wrap;height:150px"></textarea></label><div class="row"><button type="button" class="b go" data-do="notecheck">Check them</button>${ex?'<button type="button" class="b" data-do="noteex">Fill in example notes</button>':''}<button class="b">Close</button></div><p id="nreader" class="small soft" role="status"></p><div id="nout" role="status"></div><label>Dates like 1/12 are<select id="ndates"><option value="mdy">Month first</option><option value="dmy" ${W.rawDates==='dmy'?'selected':''}>Day first</option></select></label><p class="small soft">It can miss lines, so still read the important ones. In a pasted chat or email, “tomorrow” counts from the day of the message. In plain notes, “tomorrow” and “Thursday” count from today, so check those lines yourself. Your notes are not saved.</p></form>`;
-  $('dlg').showModal();loadReader();readerLine();$('ntext').focus();
+  const only=before.things===after.things;nb={before,after,said:[],only};const ex=all.cur!=='mine'&&!only;
+  $('dlg').innerHTML=`<form method="dialog" class="notes"><h2>${only?'Check a message':'Check my notes'}</h2><p>${only?'Paste a message before you send it. A weekday that does not fit its date comes out below.':'Paste notes, messages or emails. The lines that still state the old plan come out below.'}</p><label>${only?'Your message':'Your notes'}<textarea id="ntext" maxlength="100000" spellcheck="false" style="white-space:pre-wrap;height:150px"></textarea></label><div class="row"><button type="button" class="b go" data-do="notecheck">${only?'Check it':'Check them'}</button>${ex?'<button type="button" class="b" data-do="noteex">Fill in example notes</button>':''}<button class="b">Close</button></div><p id="nreader" class="small soft" role="status"></p><div id="nout" role="status"></div><label>Dates like 1/12 are<select id="ndates"><option value="mdy">Month first</option><option value="dmy" ${W.rawDates==='dmy'?'selected':''}>Day first</option></select></label><p class="small soft">${only?'It only checks weekdays against dates. The message stays in your browser and is not saved.':`It can miss lines, so still read the important ones. In a pasted chat or email, “tomorrow” counts from the day of the message. In plain notes, “tomorrow” and “Thursday” count from today, so check those lines yourself. Your notes are not saved.`}</p></form>`;
+  $('dlg').showModal();if(!only){loadReader();readerLine()}$('ntext').focus();
 }
 const noteSays=f=>{const A=nb.after.things,B=nb.before.things,j=B.job.find(x=>x.id===f.job)?.name||'',s=B.step.find(x=>x.id===f.step)?.name,x=j+(s?`, ${s}`:f.order?`, ${lw('order')} ${f.order}`:'');
   if(f.kind==='late')return[x,`promised ${day(f.old)}`,`done ${day(f.now)}`];
@@ -2261,6 +2348,7 @@ async function noteCheck(){
   const all_=reviewNotes(nb.before,nb.after,t,{dates:$('ndates').value,...(reader&&{reader})}),l=all_.found,rows=t.replace(/\r\n?/g,'\n').split('\n'),cut=s=>esc(s.length>300?s.slice(0,300)+'…':s),quiet=all_.steps.filter(s=>!s.lines.length&&!s.ask.length),group=(h,g,c)=>g.length?`<section><h3>${h}</h3><ul class="found">${g.map(f=>{const[x,o,n]=noteSays(f);return`<li class="${c}">${f.from?`<p class="small soft">Answers line ${f.from}: ${cut(rows[f.from-1]||'')}</p>`:''}<p>${cut(f.text)}</p><span class="small soft">Line ${f.line}. ${esc(x)}${f.by?`. <b class="by">Read by ${MODEL||'the model'}</b>`:''}${f.why&&!f.sure?`. ${esc(cap(f.why))}`:''}</span><span><s>${esc(o)}</s> <b>${esc(n)}</b></span></li>`}).join('')}</ul></section>`:'',sure=l.filter(f=>f.sure),ask=l.filter(f=>!f.sure);
   nb.said=l.map(f=>{const[x,o,n]=noteSays(f);return`${f.sure?'':'Check: '}"${f.text}"\n  ${x}: ${o} is now ${n}`});
   $('nout').innerHTML=l.length?group(`${pl(sure.length,'line')} out of date`,sure,'late')+group('Check these too',ask,'mv')+'<div><button type="button" class="b" data-do="notecopy">Copy this list</button></div>':`<p>No line here gives an old date, ${lw('crew')} or ${lw('supplier')} that I could match. I can miss some.</p>`;
+  if(all_.odd?.length)$('nout').innerHTML=`<section><h3>Check ${all_.odd.length===1?'this date':'these dates'}</h3><ul class="found">${all_.odd.slice(0,40).map(o=>`<li class="mv"><p>${cut(o.text)}</p><span class="small soft">Line ${o.line}. “${esc(o.said)}” can’t be right. ${long(o.date)} is a ${esc(o.day)}.</span></li>`).join('')}</ul></section>`+(nb.only?'':$('nout').innerHTML);else if(nb.only)$('nout').innerHTML='<p>I found no weekday that does not fit its date. I can miss some.</p>';
   const fold=(h,g)=>g.length?`<details><summary>${h}</summary><ul class="list">${g.slice(0,60).map(([a,b])=>`<li><div>${a}<br><span class="small soft">${b}</span></div></li>`).join('')}</ul></details>`:'';
   $('nout').innerHTML+=fold(`${pl(all_.rest.length,'more line')} with a date that moved`,all_.rest.map(x=>[cut(x.text),`Line ${x.line}. ${day(x.old)} is an old date, but I can’t tell what it is about.`]))+fold(`${pl(quiet.length,'moved '+lw('step'))} with no note found`,quiet.map(s=>[esc(`${s.name}, ${nb.before.things.job.find(j=>j.id===s.job)?.name||''}`),`${day(s.old)} is now ${day(s.now)}. Is this written down somewhere else?`]));
   $('nout').scrollIntoView({block:'nearest'});
@@ -2313,7 +2401,7 @@ const opt=(l,v,t)=>l.map(x=>`<option value="${esc(x.id)}" ${x.id===v?'selected':
 // What a task can also wait for: any task of another goal. A new empty choice appears after each one that is filled in.
 const waitSel=(l,v)=>`<select data-after aria-label="Also waits for"><option value="">${v?'Nothing':'Also waits for...'}</option>${l.map(s=>`<option value="${esc(s.id)}" ${s.id===v?'selected':''}>Waits for ${esc(s.name)} (${esc(T[s.job].name)}, ends ${d(M0.planned[s.id]+s.days-1)})</option>`).join('')}</select>`;
 const waitList=()=>W.things.step.filter(s=>s.job!==form.id&&!s.done&&M0).sort((a,b)=>a.start<b.start?-1:a.start>b.start?1:0);
-const opRow=s=>`<div class="op" data-id="${esc(s.id||'')}"><input data-f="name" aria-label="${word.step}" placeholder="${word.step}" value="${esc(s.name||'')}"><select data-f="crew" aria-label="${word.crew}"><option value="">${word.crew}</option>${opt(W.things.crew,s.crew)}<option value="+">New ${lw('crew')}...</option></select><input type="date" data-f="start" aria-label="Start" value="${esc(s.start||'')}"><span class="dn" data-u="${plu(unit())}"><input type="number" min="1" max="400" data-f="days" aria-label="${cap(plu(unit()))}" value="${esc(s.days||1)}"></span><button type="button" class="b" data-delop aria-label="Remove this ${lw('step')}">✕</button>${waitList().length?`<div class="waits">${[...(s.after||[]).filter(w=>T[w]&&!T[w].done),''].map(w=>waitSel(waitList(),w)).join('')}</div>`:''}</div>`;
+const opRow=s=>`<div class="op" data-id="${esc(s.id||'')}"><input data-f="name" aria-label="${word.step}" placeholder="${word.step}" value="${esc(s.name||'')}"><select data-f="crew" aria-label="${word.crew}"><option value="">${word.crew}</option>${opt(W.things.crew,s.crew)}<option value="+">New ${lw('crew')}...</option></select><input type="date" data-f="start" aria-label="Start" value="${esc(s.start||'')}"><span class="dn" data-u="${plu(unit())}"><input type="number" min="1" max="400" data-f="days" aria-label="${cap(plu(unit()))}" value="${esc(s.days||1)}"></span><button type="button" class="b" data-delop aria-label="Remove this ${lw('step')}">✕</button>${waitList().length?`<div class="waits">${s.by?`<label class="small">Has to be done by<input type="date" data-f="by" value="${esc(s.by)}"></label>`:''}${[...(s.after||[]).filter(w=>T[w]&&!T[w].done),''].map(w=>waitSel(waitList(),w)).join('')}</div>`:''}</div>`;
 function edit(k,id){
   const x=id?W.things[k].find(o=>o.id===id):{},th=W.things;form={k,id,sure:null};let h='';
   if(k==='order'&&(!th.step.length))return toast(`Add a ${lw('job')} first.`);
@@ -2344,7 +2432,7 @@ function submit(fix){
     rows.forEach((r,i)=>{if(!r.name||!r.crew||r.crew==='+'||!r.start||!/^\d+$/.test(r.days)||+r.days<1)bad.push(`Step ${i+1} needs a name, a crew, a start date and whole ${plu(unit())}.`)});
     const lost=th.order.filter(o=>!o.arrived&&old.some(s=>s.id===o.step&&!kept.has(s.id)));if(lost.length)bad.push(`${lost.map(o=>o.id).join(', ')} is needed for a step you removed. Move or delete the order first.`);
     th.order=th.order.filter(o=>!old.some(s=>s.id===o.step&&!kept.has(s.id)));
-    th.step=[...th.step.filter(s=>s.job!==jid),...rows.map(r=>({...(old.find(s=>s.id===r.id)||{id:`${jid}/${++no}`,job:jid}),name:r.name,crew:r.crew,start:r.start,days:+r.days,after:r.after.length?r.after:undefined}))];
+    th.step=[...th.step.filter(s=>s.job!==jid),...rows.map(r=>({...(old.find(s=>s.id===r.id)||{id:`${jid}/${++no}`,job:jid}),name:r.name,crew:r.crew,start:r.start,days:+r.days,...('by'in r&&{by:r.by||undefined}),after:r.after.length?r.after:undefined}))];
     const cut=th.step.filter(s=>s.after?.some(w=>old.some(o=>o.id===w&&!kept.has(o.id))));if(cut.length)bad.push(`${cut.map(s=>s.name).join(', ')} waits for a step you removed. Change that first.`);
   }
   if(bad.length)return complain(bad);
@@ -2400,12 +2488,13 @@ const DO={
   undo:()=>{const i=W.log.findIndex(l=>l.was);if(i>=0)back(i)},
   plan:()=>solve(),skip:()=>finish(),
   wrong:()=>{bad.k='';wrong()},help,tour:()=>{wipe=first;$('dlg').close();leg(0)},shut:()=>{open=false;sel='';draw()},mine:()=>{if($('dlg').open)$('dlg').close();all.cur='mine';view='week';wk=0;run=null;sel='';done=null;open=false;draw()},
+  precheck:()=>{const x={today:today(),week:W.week,things:W.things};notes(x,x)},
   weekcopy:()=>copy(weekText()),weekprint:()=>print(),sayok:()=>sayDo(),sayall:()=>sayDo(true),ask:()=>{const v=bad.id,n=bad.days;$('dlg').close();if(v)attempt(bad.k==='order'?{orders:[v],days:n}:bad.k==='crew'?{crew:v,days:n,...(bad.from>today()&&{from:bad.from})}:{step:v,days:n})},
   nofix:()=>{W.fixes=[];doneMsg='';draw()},
   drop:()=>{open=false;sel='';run=null;W.ev=null;W.fixes=[];doneMsg='';draw()},
   keep:()=>{W.ideas.push({name:cap(evText())+(W.fixes.length?`, with ${W.fixes.length===1?'1 fix':W.fixes.length+' fixes'}`:', no fixes'),ev:W.ev,fixes:W.fixes});draw();toast('Kept. Compare it under More, Compare plans.')},
-  commit:()=>{run=null;const text=evText(),t=todo(),next=M.apply(W.ev,W.fixes,word.extra).things,more=[...W.fixes.map(fixText),`${pl(R.total.moved,lw('job'))} moved, ${R.total.late} late`];for(const s of next.step)delete s.held;rest(W.things,next);t.before={today:today(),week:W.week,things:W.things};t.after={things:next};change(text,next,more,{...(W.ev.say&&{say:W.ev.say}),...(W.fixes.length&&{fix:W.fixes.map(fixText)})});W.log[0].plan=true;W.ev=null;W.fixes=[];doneMsg='';done=t;tab='what';draw();open=true;draw();toast('The schedule is updated.',true)},
-  sooner:()=>{const g=gain();if(!g)return;const f=[{kind:'sooner'}];W.fixes=f;R=g;const t=todo(),next=M0.apply({},f).things;W.fixes=[];rest(W.things,next);t.before={today:today(),week:W.week,things:W.things};t.after={things:next};change(`Open ${plu(lw('step'))} start sooner`,next,[`${pl(base.total.lateDays,'late day')} before, ${g.total.lateDays} after`]);W.log[0].plan=true;done=t;tab='what';open=true;draw();toast('The schedule is updated.',true)},
+  commit:()=>{run=null;const text=evText(),t=todo(),next=M.apply(W.ev,W.fixes,word.extra).things,more=[...W.fixes.map(fixText),`${pl(R.total.steps,lw('step'))} moved. ${R.total.late?pl(R.total.late,lw('job'))+' late':`Every ${lw('job')} on time`}`];for(const s of next.step)delete s.held;rest(W.things,next);t.before={today:today(),week:W.week,things:W.things};t.after={things:next};change(text,next,more,{...(W.ev.say&&{say:W.ev.say}),...(W.fixes.length&&{fix:W.fixes.map(fixText)})});W.log[0].plan=true;W.ev=null;W.fixes=[];doneMsg='';done=t;tab='what';draw();open=true;draw();toast('The schedule is updated.',true)},
+  sooner:()=>{const g=gain();if(!g)return;const f=[{kind:'sooner'}];W.fixes=f;R=g;const t=todo(),next=M0.apply({},f).things;W.fixes=[];rest(W.things,next);t.before={today:today(),week:W.week,things:W.things};t.after={things:next};change(`Open ${plu(lw('step'))} start sooner`,next,[`${pl(base.total.lateDays+base.total.missed,'late day')} before, ${g.total.lateDays+g.total.missed} after`]);W.log[0].plan=true;done=t;tab='what';open=true;draw();toast('The schedule is updated.',true)},
   finished:()=>{done=null;open=false;draw()},
   notes:()=>notes(done.before,done.after),notecheck:noteCheck,noteex:noteExample,notecopy:()=>copy(nb.said.join('\n')),
   addop:()=>{const l=[...document.querySelectorAll('#ops .op[data-id]')],p=l[l.length-1];let start=today();if(p){const s=p.querySelector('[data-f=start]').value,n=+p.querySelector('[data-f=days]').value||1;if(s){const c=createMap({today:s,week:W.week,things:none()});start=c.toDate(c.toDay(s)+n)}}$('ops').insertAdjacentHTML('beforeend',opRow({start}));$('ops').lastElementChild.firstElementChild.focus()},
@@ -2475,7 +2564,10 @@ let raf;document.addEventListener('input',e=>{const t=e.target;
 document.addEventListener('keydown',e=>{if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&!$('dlg').open){e.preventDefault();if(view!=='map')$('q').focus()}if(e.key==='Escape'&&open&&!$('dlg').open){DO.shut()}if(e.key==='Escape')$('found').hidden=true;if(e.key==='Enter'&&e.target.id==='q')$('found').querySelector('button')?.click()});
 document.addEventListener('toggle',e=>{const f=e.target.dataset?.fold;if(f)folds[f]=e.target.open;const j=e.target.dataset?.job;if(j&&e.target.open&&sel!==j){sel=j;draw()}},true);
 const ro=new ResizeObserver(lines);ro.observe($('main'));let wide=innerWidth>820;addEventListener('resize',()=>{if(wide!==innerWidth>820){wide=!wide;draw()}});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!W.today&&!$('dlg').open&&view!=='data')draw()});
+// Another tab of this browser changed the plan: take it over, so that neither tab writes over the other.
+function sync(){if(tour!==null)return false;try{const s=localStorage.getItem(KEY),v=JSON.parse(s);if(!v?.spaces||JSON.stringify(v.spaces)===JSON.stringify(all.spaces))return false;const cur=all.cur;all=v;all.cur=cur;if(done&&view!=='quick')done=null;run=null;return true}catch{return false}}
+addEventListener('storage',e=>{if(e.key!==KEY||!sync())return;if($('dlg').open)return prep();quiet=true;draw();quiet=false});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();if(!document.hidden&&!W.today&&!$('dlg').open&&view!=='data')draw()});
 $('brand').innerHTML=MARK+`<span>${NAME}</span>`;if(all.cur==='mine')view='week';draw();document.fonts?.ready.then(lines);
 for(const k of['dragover','drop'])document.addEventListener(k,e=>{if(!$('plan'))return;e.preventDefault();if(k==='drop'&&e.dataTransfer.files[0])takeFile(e.dataTransfer.files[0])});
 addEventListener('hashchange',readLink);

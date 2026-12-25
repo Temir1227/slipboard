@@ -122,7 +122,7 @@ def run(data, problem, fixes):
         s["start"] = add_workdays(max(iso(s["start"]), today), n).isoformat()
     if pull:
         for k, s in steps.items():
-            if iso(s["start"]) >= today and not s.get("on") and k != (problem.get("later") and problem["step"]):
+            if iso(s["start"]) >= today and not s.get("on") and not s.get("note") and k != (problem.get("later") and problem["step"]):
                 s["start"] = max(today, on_workday(iso(s["from"])) if s.get("from") else today).isoformat()
     day = min(day, *[iso(s["start"]) for s in steps.values()])
     # Steps that started before today stay where they are. The others start on the first morning they can.
@@ -149,6 +149,7 @@ def run(data, problem, fixes):
                     line[x].pop(0)
                 begin(k, day)
         day = on_workday(day + ONE)
+    missed = sum(done[s["id"]] > iso(s["by"]) for s in T["step"] if s.get("by"))
     fees, late = 0, 0
     for j in T["job"]:
         end = max(done[s["id"]] for s in T["step"] if s["job"] == j["id"])
@@ -156,6 +157,6 @@ def run(data, problem, fixes):
             continue
         fees += max(0, (end - iso(j["promised"])).days) * j["fee"] if end > iso(j["promised"]) else 0
         late += end > iso(j["promised"])
-    return {"start": {k: d.isoformat() for k, d in begun.items()}, "fees": fees, "late": late, "cost": cost}
+    return {"start": {k: d.isoformat() for k, d in begun.items()}, "fees": fees, "late": late, "missed": missed, "cost": cost}
 
 print(json.dumps([[run(x["data"], c["problem"], c["fixes"]) for c in x["cases"]] for x in json.load(sys.stdin)]))

@@ -105,3 +105,12 @@ test('a first task that sounds like a heading is still a task', () => {
   for (const t of ['Task number 1, Ann, 1 days\nTask number 2, Bo, 2 days', 'Task 1, Ann, 2 days\nTask 2, Bo, 1 day', 'Goal poster, Ann, 2 days\nDue diligence, Bo, 3 days'])
     assert.equal(readPlan(t, { today: '2027-02-01', week: 7 }).items.length, 2, t);
 });
+test('days, hours and words people put after a date', () => {
+  const go = (text, today = '2027-04-05') => { const r = readPlan(text, { today, week: 7 }), m = makePlan(r, { today, week: 7 }); return { r, m, at: Object.fromEntries((m.tasks || []).map(t => [t.name, [t.who, t.start, t.days]])), step: Object.fromEntries((m.things?.step || []).map(s => [s.name, s])) }; };
+  const a = go('School Fair, by 24 April\n- cake stall sign up sheet - Priya, by 16/4\n- book the hall (Maya) by 7 April DONE\n- Priya to sell tickets 12-16 April\n- collect urn from church - Sue - thurs 22nd\n- set up hall fri 23 april evening everyone\n- get nails done, Sue\n- walk through, me, April 20 at 3pm');
+  assert.deepEqual(a.at['Sell tickets'], ['Priya', '2027-04-12', 5]); assert.deepEqual(a.at['collect urn from church'], ['Sue', '2027-04-22', 1]); assert.deepEqual(a.at['set up hall'], ['Everyone', '2027-04-23', 1]); assert.deepEqual(a.at['walk through'], ['Me', '2027-04-20', 1]); assert.ok(a.at['get nails done']);
+  assert.equal(a.m.tasks.some(t => /hall$/.test(t.name) && /book/.test(t.name)), false); assert.ok(a.r.notes.some(n => /Times of day/.test(n))); assert.equal(a.step['cake stall sign up sheet'].by, '2027-04-16'); assert.equal(a.step['Sell tickets'].by, undefined);
+  const b = go('Bath, by Jan 20\nVanity ships Jan 13\nSet the vanity, Joe, Jan 15 to Jan 16\nLumber gets here Jan 12\nFraming with lumber, Joe, 2 days\nPaint once the drywall is dry, Sam, Jan 18 to Jan 19', '2027-01-04');
+  assert.deepEqual(b.m.things.order.map(o => [o.name, o.due]), [['Vanity', '2027-01-13'], ['Lumber', '2027-01-12']]); const paint = b.m.things.step.find(s => /^Paint/.test(s.name)); assert.match(paint.note, /drywall is dry/);
+  const { createMap } = require('../engine.js'), m = createMap({ today: '2027-01-04', week: 7, things: b.m.things, pull: true }), r = m.play({}, [{ kind: 'sooner' }]); assert.equal(m.toDate(r.start[paint.id]), '2027-01-18'); assert.equal(m.toDate(r.start[b.step['Set the vanity'].id]) > '2027-01-13', true);
+});

@@ -105,9 +105,11 @@
   const GROUP = /^(everyone|everybody|all of us|all|the team|team|whole team|us|we)$/i;
   const TITLE = s => /^(me|i|us|we|my \w+|mom|dad)$/i.test(s) || /^(\p{Lu}[\p{L}.'’-]*)( (\p{Lu}[\p{L}.'’-]*|and|&|\+|of|the)){0,4}$/u.test(s) && s.length < 40;
   // 'Cabinets delivered Jan 8 from Lowe's', 'Tile arrives Friday': something that comes. It is no task of a person.
-  const LANDS = new RegExp(`^(.+?),? +(?:(?:is|are|gets?|will be|will|to be|should) +)?(?:delivered|delivery|arriv(?:es?|ing|al)|comes?|coming|due in|lands?|shows? up|here)(?: in(?= +(?:on|by|from|\\d+[/-]|${M}|${W}|today|tomorrow)))?,?(?: (?:from|by|via) ((?!the \\d)[^,]+?))?,?(?: +(?:on|by))? *(${DATE}|in ${LONG.replace(/\((?!\?)/g, '(?:')})(?:,? +(?:from|by|via) (.+))?$`, 'i'), later = (v, today, o) => { const m = v.match(/^in (.+)$/i), n = m && readDays(m[1], 7); return n ? iso(utc(today) + n * DAY) : null; };
+  const LANDS = new RegExp(`^(.+?),? +(?:(?:is|are|gets?|will be|will|to be|should) +)?(?:delivered|delivery|ships?|shipping|shipped|gets? here|arriv(?:es?|ing|al)|comes?|coming|due in|lands?|shows? up|here)(?: in(?= +(?:on|by|from|\\d+[/-]|${M}|${W}|today|tomorrow)))?,?(?: (?:from|by|via) ((?!the \\d)[^,]+?))?,?(?: +(?:on|by))? *(${DATE}|in ${LONG.replace(/\((?!\?)/g, '(?:')})(?:,? +(?:from|by|via) (.+))?$`, 'i'), later = (v, today, o) => { const m = v.match(/^in (.+)$/i), n = m && readDays(m[1], 7); return n ? iso(utc(today) + n * DAY) : null; };
   const DAYNAME = '(?:sun|mon|tues?|wednes|thurs?|fri|satur)day', WEEKLY = new RegExp(`^(I|\\p{L}[\\p{L} .'-]{0,30}?)(?: is| are| am|'s|’s|'m|’m)?,? +(?:away|off|out|gone|busy|unavailable|not available|not working|not here|doesn['’]?t work|does not work|don['’]?t work|do not work|never works?|can['’]?t work|cannot work)(?: on)? +(?:every +(${DAYNAME}(?:(?:,| and| &) *${DAYNAME})*)|(${DAYNAME}s(?:(?:,| and| &) *${DAYNAME}s)*))$`, 'iu');
   const ONLY = new RegExp(`^(I|\\p{L}[\\p{L} .'-]{0,30}?),? +(?:(?:can )?only (?:works?|comes?|is here|is available|is free)|(?:can )?(?:works?|comes?|is here|is available|is free) only)(?: on)? +((?:${DAYNAME}s?|weekends|weekdays)(?:(?:,| and| &) *${DAYNAME}s?)*)$`, 'iu');
+  // 'by 7 April DONE': finished. In small letters it only counts after a date, because 'get nails done' is a task.
+  const FIN = new RegExp(`\\s+DONE\\W*$|(?<=(?:${M}|${M}\\.? +\\d{1,2}(?:st|nd|rd|th)?|\\d[/.]\\d{1,2})) +(?:is |was )?(?:done|finished|complete)\\W*$`.replace(/DONE/, '(?:DONE|Done|FINISHED)')), TIME = /,? *(?:\bat |\bfrom |\baround |\bby |@ ?)?\b(?:\d{1,2}(?:[:.]\d\d)? ?[ap]\.?m\b\.?(?: *(?:-|–|to|until) *\d{1,2}(?:[:.]\d\d)? ?[ap]\.?m\b\.?)?|\d{1,2}:\d\d(?: *(?:-|–|to) *\d{1,2}:\d\d)?|noon\b|midday\b)/i;
   const WAITING = new RegExp(`^(?:wait(?:ing)?|allow|let|leave|drying|curing|dry|cure)\\b(.*)$`, 'i');
   const FETCH = /^(ask|request|collect|email|arrange|source|track down|order|buy|pick|choose|call|measure|get|book|pay|confirm|cancel|return|select|find|reserve|design|track|chase|receive|unload)\b/i;
   function list(lines, o) {
@@ -117,7 +119,7 @@
     // Blocks with an empty line between them: a first line without any details is the goal of the lines under it.
     const bare = t => !/[,;|\t]|\d/.test(t.replace(new RegExp(`,? *(?:by|due(?: on)?|on)? *(?:${DATE})\\.?$`, 'i'), '')), parts = t => /[,;|\t]/.test(t);
     const block = i => { const l = lines[i], n = lines[i + 1]; if (i && l.n === lines[i - 1].n + 1 || !n || n.n !== l.n + 1 || !bare(l.text.trim()) || LANDS.test(l.text.trim())) return false; const under = []; for (let k = i + 1; k < lines.length && lines[k].n === lines[k - 1].n + 1; k++) under.push(lines[k].text); return under.filter(parts).length >= under.length * .6 && !lines.every((x, k) => k === 0 || x.n !== lines[k - 1].n + 1); };
-    let goal = '', numbered = 0, solid = 0; const off = [], lands = [], doubt = [];
+    let goal = '', numbered = 0, solid = 0; let clock = false; const off = [], lands = [], doubt = [];
     lines.forEach((l, i) => {
       // 'Ana is on vacation Jan 5 to Jan 9' is no task. Those days stay free.
       const gone = l.text.replace(BULLET, '').trim().replace(/[.!]$/, '').match(new RegExp(`^(I|[\\p{L}][\\p{L} .'-]{0,30}?)(?: is| are| am| will be|'s|’s|'m|’m)?,? +(?:gone|away|off|out|sick|ill|busy|travell?ing|unavailable|not available|not here|not working|can['’]?t (?:work|come|make it|be there)|cannot (?:work|come)|won['’]?t be (?:here|there|in|around)|(?:doesn|don)['’]?t work|(?:on|has|have|having) (?:a |an )?(?:vacation|holiday|leave|trip|day off|days off)|on (?:his|her|their|my) (?:vacation|holiday))(?: from| on| until| till| through)?,? +(${DATE})(?: *(?:-|–|to|until|till|through|and) *(${DATE}|\\d{1,2}))?$`, 'iu'));
@@ -126,10 +128,15 @@
       if (only) { const v = only[2].toLowerCase(), on = /weekends/.test(v) ? [0, 6] : /weekdays/.test(v) ? [1, 2, 3, 4, 5] : v.match(/sun|mon|tue|wed|thu|fri|sat/g).map(d => WEEK.indexOf(d)), who = /^(i|me)$/i.test(only[1]) ? 'Me' : only[1].trim(); let a = null; for (let d = utc(o.today), n = 0; n < 367; n++, d += DAY) { const free = !on.includes(new Date(d).getUTCDay()) && n < 366; if (free) a ??= d; else if (a !== null) { off.push({ who, from: iso(a), to: iso(d - DAY), line: l.n, weekly: clean }); a = null; } } return; }
       if (weekly) { const days = (weekly[2] || weekly[3]).toLowerCase().match(/sun|mon|tue|wed|thu|fri|sat/g).map(d => WEEK.indexOf(d)), who = /^(i|me)$/i.test(weekly[1]) ? 'Me' : weekly[1].trim(); for (let d = utc(o.today), n = 0; n < 366; n++, d += DAY) if (days.includes(new Date(d).getUTCDay())) off.push({ who, from: iso(d), to: iso(d), line: l.n, weekly: clean }); return; }
       const comes = clean.match(LANDS); if (comes && !isGoal(l, i) && !FETCH.test(comes[1]) && !/[,;]/.test(comes[1]) && (date(comes[3]) || later(comes[3], o.today))) { const it = { line: l.n, name: cap(clean.replace(new RegExp(`,?(?: +(?:on|by))? *${comes[3].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i'), '')).slice(0, 120), thing: cap(comes[1].trim()), from: (comes[2] || comes[4] || '').trim(), due: date(comes[3]) || later(comes[3], o.today), goal }; lands.push(it); solid++; return; }
-      const head = isGoal(l, i), done = /^\s*(?:[-*•]\s*)?\[[xX✓]\]/.test(l.text) || /[✓✔✅]\s*$/.test(l.text) || /[,(]\s*done\)?\s*$/i.test(l.text);
-      let t = l.text.replace(BOX, '').replace(BULLET, '').replace(/^#+\s*/, '').replace(/[✓✔✅]\s*$/, '').replace(/[,(]\s*done\)?\s*$/i, '').trim().replace(/:$/, '').trim(); if (!t) return;
+      const head = isGoal(l, i), done = /^\s*(?:[-*•]\s*)?\[[xX✓]\]/.test(l.text) || /[✓✔✅]\s*$/.test(l.text) || /[,(]\s*done\)?\s*$/i.test(l.text) || FIN.test(l.text);
+      let t = l.text.replace(BOX, '').replace(BULLET, '').replace(/^#+\s*/, '').replace(/[✓✔✅]\s*$/, '').replace(/[,(]\s*done\)?\s*$/i, '').replace(FIN, '').trim().replace(/:$/, '').trim(); if (!t) return;
       const it = { line: l.n, name: '', goal, who: '', days: null, start: null, end: null, done, after: '', needs: [], no: '' };
       // Commas, brackets and spaced dashes split a line. What is left over is the name first, and then who does it.
+      // '3pm' is left out: whole days only. '12-16 April' and 'the 22nd' are written out in full.
+      if (new RegExp(DATE, 'i').test(t.replace(TIME, '')) && TIME.test(t)) { t = t.replace(TIME, ' ').replace(/ {2,}/g, ' ').trim(); clock = true; }
+      t = t.replace(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)? *(?:-|–|to) *(\\d{1,2})(?:st|nd|rd|th)? +(${M})\\b`, 'gi'), '$1 $3 to $2 $3');
+      t = t.replace(new RegExp(`(?:\\b${W},? +(?:the +)?|\\b(?:on|by|due|before|until) +the +)(\\d{1,2})(?:st|nd|rd|th)\\b(?! +(?:of|${M}))`, 'gi'), (s, n) => { const [y, mo] = o.today.split('-').map(Number); for (let i = 0; i < 3; i++) { const d = new Date(Date.UTC(y, mo - 1 + i, +n)); if (d.getUTCDate() === +n && iso(d) >= o.today) return (s.match(/^(on|by|due|before|until)\b/i)?.[0] || '') + ' ' + iso(d); } return s; });
+      t = t.replace(new RegExp(`(${DATE}) +(?:in the +)?(?:morning|afternoon|evening|night)\\b`, 'gi'), '$1').replace(new RegExp(`(${DATE}) +(everyone|everybody|all of us|me)$`, 'i'), '$1, $2');
       t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${W}) *(?:-|–|to) *(?:${W}),? +(?=(?:${M}|\\d{1,2}/))`, 'giu'), '').replace(new RegExp(`(${M}\\.? +\\d{1,2}) *[-–] *(\\d{1,2})(?![\\d/-])`, 'gi'), (s, a, b) => `${a} to ${a.replace(/\d+$/, b)}`).replace(new RegExp(`(${DATE}) +[-–—]+ +(${DATE})(?![\\p{L}\\p{N}])`, 'giu'), '$1 to $2').replace(new RegExp(`(?<![\\p{L}\\p{N}])(\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?) *[-–] *(\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?)(?![\\d/])`, 'gu'), '$1 to $2').replace(/\bno later than\b|\bat the latest\b|\blatest(?: by)?\b/gi, s => /than|by|latest$/i.test(s) && !/at the/i.test(s) ? 'by' : '').replace(/\bby +by\b/gi, 'by');
       const parts = t.split(/\s*[,;|()\t]\s*|\s+[-–—]+\s+/).map(s => s.trim()).filter(Boolean), rest = [];
       for (let p of parts) {
@@ -145,7 +152,7 @@
         if (one.test(p) && date(p)) { it.start = date(p); it.on = true; continue; }
         if (readDays(p, o.week) && /\D/.test(p)) { it.days = readDays(p, o.week); continue; }
         if ((m = p.match(/^(?:after|once|when|as soon as|waits? for|waiting (?:for|on)) +(.+)$/i)) && rest.length) { it.after += (it.after ? ';' : '') + m[1].replace(/ +(?:(?:has|have|is|are|gets?) +)?(?:come|comes|came|arrives?|arrived|here|in|ready|there|dry|over|delivered)(?: in)?$/i, ''); it.soft = m[1]; continue; }
-        if ((m = p.match(/^(?:@|by +|who: *|owner: *)(.+)$/i)) && rest.length && !date(m[1])) { it.who = m[1]; continue; }
+        if ((m = p.match(/^(?:@|by +|who: *|owner: *)(.+)$/i)) && rest.length && !date(m[1]) && !/\d/.test(m[1])) { it.who = m[1]; continue; }
         // The same things at the end of a piece, without a comma.
         for (let go = true; go;) { go = false;
           if ((m = p.match(new RegExp(`^(.+?) +(?:from +)?(${DATE}) +(?:to|until|through) +(${DATE})$`, 'i'))) && date(m[2]) && date(m[3])) { it.start = date(m[2]); it.end = date(m[3]); p = m[1]; go = true; }
@@ -167,6 +174,9 @@
     // Names seen at the end of a line are names in the middle of another line too.
     const sure = new Set(items.filter(x => x.who || x.rest.length > 1 && TITLE(x.rest.at(-1))).map(x => (x.who || x.rest.at(-1)).toLowerCase()));
     for (const it of items) { if (it.rest.length > 1 && !it.who) { const like = p => TITLE(p) || GROUP.test(p) || p.length < 30 && (count[p.toLowerCase()] > 1 || sure.has(p.toLowerCase())); let k = it.rest.length - 1; while (k > 0 && !sure.has(it.rest[k].toLowerCase())) k--; if (!k) { k = it.rest.length - 1; while (k > 0 && !like(it.rest[k])) k--; } if (k > 0) { it.who = it.rest[k]; it.rest.splice(k, 1); } } it.name = it.rest.join(', ').slice(0, 120) || it.name; delete it.rest; }
+    // 'Priya to sell tickets': Priya is known from another line.
+    for (const it of items) if (!it.who) { const m = it.name.match(/^(\p{Lu}[\p{L}'’-]+) (?:to|will|should|has to|needs to) (\p{Ll}.+)$/u); if (m && items.some(x => x.who && x.who.toLowerCase() === m[1].toLowerCase())) { it.who = m[1]; it.name = cap(m[2]); } }
+    if (clock) notes.push('Times of day are left out. Argus plans whole days.');
     // 'after ...' without a comma counts only when it names another line.
     for (const it of items) if (!it.after) { const m = it.name.match(/^(.+?) +(?:after|once) +(.+)$/i); if (m && find(m[2], items.filter(x => x !== it)).length) { it.name = m[1]; it.after = m[2]; } }
     const chat = items.filter(x => /^(hi|hey|hello|thanks?|thank you|ok|okay|yes|no|how|what|why|who|when|where|is|are|do|does|can|could|would|i|we|you|he|she|it|they|this|that|there|the|a|an|<|\{|\/\/|[-\d.,;]+$)(?=\b|$|\W)/i.test(x.name)).length;
@@ -193,7 +203,7 @@
     // The big day: one fixed day after everything else, in a list without goals. The rest has to be ready for it.
     let big = null; if (!items.some(x => x.goal) && items.length > 2) { const l = items.filter(x => x.on && x.start && !x.event && (!x.who || GROUP.test(x.who))).sort((a, b) => a.start < b.start ? 1 : -1), top = l[0]; if (top && (l.length === 1 || l[1].start < top.start) && !items.some(x => x !== top && x.end && x.end > top.start) && !lands.some(g => g.due > top.start) && !FETCH.test(top.name)) big = { line: top.line, name: top.name, date: top.start }; }
     // Words that change a date and that nothing here used. They are shown, never passed over.
-    for (const it of items) { const m = !it.wait && it.name.match(new RegExp(`\\b(?:not before|unless|except|only (?:on|after|if)|every|weekly|daily|(?:after|before|until|once|when|if|while|as soon as|later|earlier|lead time|works?|only|can['’]?t|cannot|won['’]?t|doesn['’]?t|not|no|except|half) .+|\\d+ ?(?:am|pm)|\\d+(?:\\.\\d+)? ?(?:days?|weeks?|months?|hours?|hrs?)|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|${M} \\d{1,2}|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?)`, 'i')); if (m) doubt.push({ line: it.line, text: m[0] }); }
+    for (const it of items) { const m = !it.wait && it.name.match(new RegExp(`\\b(?:not before|unless|except|only (?:on|after|if)|every|weekly|daily|(?:after|before|until|once|when|if|while|as soon as|later|earlier|lead time|works?|only|can['’]?t|cannot|won['’]?t|doesn['’]?t|not|no|except|half) .+|\\d+ ?(?:am|pm)|\\d+(?:\\.\\d+)? ?(?:days?|weeks?|months?|hours?|hrs?)|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|${M} \\d{1,2}|\\d{1,2}(?:st|nd|rd|th)?[ -]${M}|\\d{1,2}(?:st|nd|rd|th)|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?)\\b`, 'i')); if (m) doubt.push({ line: it.line, text: m[0] }); }
     return { columns: [], items, goals, notes, doubt, big, off, numbered: numbered > items.length / 2, either: !!seen.either, table: false, odd: items.length && !solid && !Object.keys(goals).length && !items.some(x => x.who) && chat >= items.length / 2 ? 'This does not look like a list of tasks.' : '' };
   }
 
@@ -323,12 +333,12 @@
       return { at, fin, late, end };
     }
     const best = [(x, y) => x.l - y.l, (x, y) => x.a - y.a || x.l - y.l, (x, y) => x.i - y.i].map(lay).sort((a, b) => a.late - b.late || a.end - b.end)[0], { at, fin } = best;
-    let moved = 0, past = 0, open = 0; const tight = [];
+    const noted = Object.fromEntries((read.doubt || []).map(x => [x.line, x.text.slice(0, 200)])); let moved = 0, past = 0, open = 0; const tight = [];
     for (const t of tasks) {
       const a = at.get(t), e = cal.toDate(fin.get(t) - 1); t.start = cal.toDate(a); t.end = e;
       if (t.x.start) { if (wants(t) === null) past++; else if (a !== wants(t)) moved++; } else if (t.x.end && t.x.end < today) past++;
       if (t.x.end && e > t.x.end && t.x.end >= today) tight.push(`"${t.x.name}" is planned to end ${say(e)}. It is due ${say(t.x.end)}.`);
-      things.step.push({ id: t.id, no: +t.id.split('/').pop(), name: t.x.name, job: t.g.j.id, crew: t.crew, start: t.start, days: t.days, ...(t.with.length && { with: t.with }), ...(t.x.on && { on: true }), ...(t.waits?.size || !grouped && !loose && t.pre.length ? { after: [...new Set([...(t.waits || []), ...(!grouped && !loose ? t.pre : [])])].filter(p => t.pre.includes(p)).map(p => p.id) } : {}) });
+      things.step.push({ id: t.id, no: +t.id.split('/').pop(), name: t.x.name, job: t.g.j.id, crew: t.crew, start: t.start, days: t.days, ...(t.with.length && { with: t.with }), ...(t.x.on && { on: true }), ...(t.x.end && !t.x.on && !t.x.start && (t.g.end && t.x.end < t.g.end) && { by: t.x.end }), ...(noted[t.x.line] && { note: noted[t.x.line] }), ...(t.waits?.size || !grouped && !loose && t.pre.length ? { after: [...new Set([...(t.waits || []), ...(!grouped && !loose ? t.pre : [])])].filter(p => t.pre.includes(p)).map(p => p.id) } : {}) });
     }
     for (const g of new Set(tasks.map(t => t.g))) { const e = tasks.filter(t => t.g === g).map(t => t.end).sort().at(-1); if (g.end && (g.own || g.end > g.j.promised)) { g.j.promised = g.end; delete g.j.free; } else if (g.own) { g.j.promised = e; g.j.free = true; open++; } else if (e > g.j.promised && !g.end) g.j.promised = e; }
     if (past) notes.push(`${past} ${past === 1 ? 'task was' : 'tasks were'} due before today and not marked done. ${past === 1 ? 'It is' : 'They are'} planned again from today.`);

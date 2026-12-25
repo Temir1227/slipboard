@@ -45,7 +45,7 @@
     //   {kind:'swap', order, supplier}   buy it elsewhere today
     //   {kind:'first', step, before}     let a ready step go ahead of the one that is waiting
     //   {kind:'standin', step}           hire a stand-in crew for one step
-    //   {kind:'sooner'}                  every open step starts as early as it can, in the same order. Steps with a fixed day stay.
+    //   {kind:'sooner'}                  every open step starts as early as it can, in the same order. Steps with a fixed day or a note (words the reader could not use) stay.
     //   {kind:'give', step, to}          somebody else takes the step over. Only a person knows who can do it, so plan() never picks this one.
     function play(problem = {}, fixes = []) {
       const late = new Set(problem.orders), line = { ...line0 }, bought = {}, standin = new Set(), given = {}, crewOf = id => given[id] ?? thing[id].crew, teamOf = id => team(thing[id]).map((c, i) => i ? c : standin.has(id) ? null : crewOf(id)).filter(c => c !== null);
@@ -74,7 +74,7 @@
         if (id in end) return true;
         if (busy.has(id)) return false; // two steps each wait for the other
         const s = thing[id], with_ = teamOf(id), offs = with_.map(c => off[c]).filter(Boolean);
-        const later = id === problem.step && problem.later; let at = pull && !locked[id] && !s.on ? Math.max(now, s.from ? toDay(s.from) : now) : planned[id], why = { kind: 'plan' };
+        const later = id === problem.step && problem.later; let at = pull && !locked[id] && !s.on && !s.note ? Math.max(now, s.from ? toDay(s.from) : now) : planned[id], why = { kind: 'plan' };
         if (!locked[id] || later) {
           busy.add(id);
           if (later) { at = Math.max(at, now, planned[id]) + problem.days; why = { kind: 'later', id }; }
@@ -97,7 +97,9 @@
       };
       for (const s of steps) if (!place(s.id)) return null;
 
-      const out = {}, total = { moved: 0, late: 0, lateDays: 0, fees: 0, slip: 0 };
+      const out = {}, total = { moved: 0, late: 0, lateDays: 0, fees: 0, slip: 0, steps: 0, missed: 0 }, missed = {};
+      // A step can have its own last day, apart from the goal it belongs to.
+      for (const s of steps) { total.steps += end[s.id] > planEnd[s.id]; if (s.by) { const n = end[s.id] - 1 - toDay(s.by); if (n > 0) { missed[s.id] = n; total.missed += n; } } }
       for (const j of jobs) {
         const mine = stepsOf[j.id];
         const finish = Math.max(...mine.map(s => end[s])) - 1, plan = Math.max(...mine.map(s => planEnd[s])) - 1, promised = toDay(j.promised), over = j.free ? 0 : Math.max(0, finish - promised);
@@ -107,7 +109,7 @@
         out[j.id] = { finish, plan, promised, slip: finish - plan, late: over, sooner, free: !!j.free, fee, moved };
         total.moved += moved; total.late += over > 0; total.lateDays += over; total.fees += fee; total.slip += Math.max(0, finish - plan);
       }
-      return { start, end, because, lands, jobs: out, cost, total, given, away: problem.crew && problem.days ? [gone, backAt - 1] : null, work: id => { const o = teamOf(id).map(c => off[c]).filter(Boolean); let n = 0; for (let d = start[id]; d < end[id]; d++) n += !o.some(x => x.has(d)); return Math.max(1, n); } };
+      return { start, end, because, lands, missed, jobs: out, cost, total, given, away: problem.crew && problem.days ? [gone, backAt - 1] : null, work: id => { const o = teamOf(id).map(c => off[c]).filter(Boolean); let n = 0; for (let d = start[id]; d < end[id]; d++) n += !o.some(x => x.has(d)); return Math.max(1, n); } };
     }
 
     const known = Number.isFinite;
@@ -133,7 +135,7 @@
     }
 
     // Best first: fewest days past a promise, then least money spent and owed, then least movement.
-    const better = (a, b) => a.total.lateDays - b.total.lateDays || a.cost + a.total.fees - b.cost - b.total.fees || a.total.slip - b.total.slip;
+    const better = (a, b) => a.total.lateDays + a.total.missed - b.total.lateDays - b.total.missed || a.cost + a.total.fees - b.cost - b.total.fees || a.total.slip - b.total.slip;
 
     // Every single fix worth trying now. Each one is played forward before it is offered. Fixes nobody gave a price for are not offered.
     function fixes(problem, chosen = [], now_ = play(problem, chosen), until = Infinity) {

@@ -37,7 +37,7 @@ You can type your own word for each of the five kinds, and say whether weekends 
 
 ## What is in it
 - **How it works**: a tour in four steps. It opens the first time, and it uses a copy of the example, so it never changes your work.
-- **Week**: day by day, who does what, what arrives, what is due. Copy it as a message or print it. It says which tasks are not ticked off yet, and offers to start work sooner when that helps a late goal.
+- **Week**: day by day, who does what, what arrives, what is due. Copy it as a message or print it. It says which tasks are not ticked off yet, and offers to start work sooner when that helps a late goal. "Check a message" finds a weekday that does not fit its date.
 - **Map**: shops, people and parts in 3D. A problem spreads over it from where it starts. Red is late, gold has moved. Drag to turn it. Use two fingers, or the wheel and Shift with a drag, to zoom and move it. There is a flat version too.
 - **Find a way to catch up**: the page shows its search one step at a time, with the real numbers from each step.
 - **Check my notes**: after a save, paste notes, messages or emails. It marks the lines that still state the old date, person or shop. When a line does not name the step in its own words ("boxes go out Feb 1"), the small model works out which step it is, and its answer counts only if that step really had that date. It can miss lines. In a pasted chat or email, "tomorrow" counts from the day of the message. In plain notes it counts from today and is never called certain.

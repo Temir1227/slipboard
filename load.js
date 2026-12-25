@@ -5,7 +5,7 @@
   'use strict';
   const TABLES = {
     jobs: { need: ['Job', 'Promised finish'], can: ['Late fee per day', 'Address', 'Customer', 'Any order', 'No due date'] },
-    steps: { need: ['Job', 'Step no', 'Step', 'Crew', 'Start', 'Workdays'], can: ['Waits for', 'Also there', 'Fixed day'] },
+    steps: { need: ['Job', 'Step no', 'Step', 'Crew', 'Start', 'Workdays'], can: ['Waits for', 'Also there', 'Fixed day', 'Due by', 'Note'] },
     orders: { need: ['Order', 'Supplier', 'Job', 'Step no', 'Due'], can: ['Item', 'Cost'], optional: true },
     suppliers: { need: ['Supplier', 'Sells', 'Lead time', 'Price against usual'], can: [], optional: true },
     crews: { need: ['Crew', 'Stand-in cost per day'], can: ['Several at once', 'Days off'], optional: true },
@@ -197,11 +197,11 @@
       const crew = match('steps', r, 'Crew', named(crews), r.Job + ' ' + r['Step no']), start = date('steps', r, 'Start');
       const name = text('steps', r, 'Step'), days = number('steps', r, 'Workdays', { whole: true, min: 1, max: 400 });
       if (start && input.week !== 7 && isWeekend(start)) { bad('steps', r.row, `Start ${start} is on a weekend. This page plans Monday to Friday.`); continue; }
-      if (!job || no === null || !crew || !start || !name || !days) continue;
+      const by = r['Due by'] ? date('steps', r, 'Due by') : ''; if (!job || no === null || !crew || !start || !name || !days) continue;
       const id = job + '/' + no;
       if (stepAt[id]) { bad('steps', r.row, `Step ${no} of this job is already on row ${stepAt[id].row}.`); continue; }
       const also = (r['Also there'] || '').split(';').map(s => s.trim()).filter(Boolean).map(n => { const c = crews.find(c => c.name.toLowerCase() === n.toLowerCase()); if (!c) bad('steps', r.row, `Also there: "${n}" is nobody in these tables.`); return c?.id; }).filter(c => c && c !== crew);
-      steps.push(stepAt[id] = { id, no, name, job, crew, start, days, ...(also.length && { with: also }), ...(yes(r['Fixed day']) && { on: true }), row: r.row });
+      steps.push(stepAt[id] = { id, no, name, job, crew, start, days, ...(also.length && { with: also }), ...(yes(r['Fixed day']) && { on: true }), ...(by && { by }), ...(r.Note && { note: r.Note.slice(0, 200) }), row: r.row });
     }
     // 'Waits for' names steps of other jobs, with ; between them: 'Load the truck', or 'Moving day / 2' when a name is used twice.
     // A job's name alone means the whole job. Names may hold a ; themselves, so the longest piece that fits is taken.
@@ -293,7 +293,7 @@
     const cell = v => { v = v === undefined || v === null ? '' : String(v); return /[",;\t\n]/.test(v) || v !== v.trim() ? '"' + v.replace(/"/g, '""') + '"' : v; };
     const csv = (k, rows) => [[...TABLES[k].need, ...TABLES[k].can], ...rows].map(r => r.map(cell).join(',')).join('\n') + '\n';
     const name = k => Object.fromEntries(things[k].map(x => [x.id, x.name])), job = name('job'), crew = name('crew'), sup = name('supplier'), no = {}, steps = [];
-    for (const j of things.job) things.step.filter(s => s.job === j.id).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)).forEach((s, i) => { no[s.id] = [j.name, i + 1]; steps.push([j.name, i + 1, s.name, crew[s.crew], s.start, s.days, s.after, (s.with || []).map(c => crew[c]).join('; '), s.on ? 'yes' : '']); });
+    for (const j of things.job) things.step.filter(s => s.job === j.id).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)).forEach((s, i) => { no[s.id] = [j.name, i + 1]; steps.push([j.name, i + 1, s.name, crew[s.crew], s.start, s.days, s.after, (s.with || []).map(c => crew[c]).join('; '), s.on ? 'yes' : '', s.by || '', s.note || '']); });
     for (const r of steps) r[6] = (r[6] || []).filter(w => no[w]).map(w => no[w].join(' / ')).join('; ');
     return {
       jobs: csv('jobs', things.job.map(j => [j.name, j.promised, j.fee || '', j.address, j.customer, j.any ? 'yes' : '', j.free ? 'yes' : ''])), steps: csv('steps', steps),

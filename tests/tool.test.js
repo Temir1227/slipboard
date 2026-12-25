@@ -337,7 +337,7 @@ test('waits that can not work are refused with the reason', () => {
 test('days off and shared steps match the day-by-day walk, and a saved plan holds still', () => {
   const sets = waiting.map((d0, k) => {
     const c0 = d0.things.crew, at = n => new Date(Date.parse(d0.today) + n * 864e5).toISOString().slice(0, 10);
-    const first = { ...d0, things: { ...d0.things, job: d0.things.job.map((j, i) => (i + k) % 3 ? j : { ...j, free: true, any: k % 2 === 0 }), crew: c0.map((c, i) => (i + k) % 3 === 0 ? c : { ...c, off: [[at((i * 3 + k) % 9), at((i * 3 + k) % 9 + i % 4)], [at(14 + i), at(15 + i)]] }), step: d0.things.step.map((x, i) => (i + k) % 5 ? x : { ...x, with: [c0[(i + 1) % c0.length].id] }).map((x, i) => (i + k) % 7 === 0 ? { ...x, on: true } : (i + k) % 7 === 3 ? { ...x, from: x.start } : x) } };
+    const first = { ...d0, things: { ...d0.things, job: d0.things.job.map((j, i) => (i + k) % 3 ? j : { ...j, free: true, any: k % 2 === 0 }), crew: c0.map((c, i) => (i + k) % 3 === 0 ? c : { ...c, off: [[at((i * 3 + k) % 9), at((i * 3 + k) % 9 + i % 4)], [at(14 + i), at(15 + i)]] }), step: d0.things.step.map((x, i) => (i + k) % 5 ? x : { ...x, with: [c0[(i + 1) % c0.length].id] }).map((x, i) => (i + k) % 7 === 0 ? { ...x, on: true } : (i + k) % 7 === 3 ? { ...x, from: x.start } : (i + k) % 7 === 5 ? { ...x, note: "?" } : x).map((x, i) => (i + k) % 4 ? x : { ...x, by: x.start }) } };
     // Settled once, so that it is a plan that respects all of it.
     const m0 = createMap(first); if (!m0.play()) return null; const data = m0.apply({ days: 0 }), map = createMap(data), cases = [{ problem: { days: 0 }, fixes: [] }]; assert.deepEqual(map.play().start, map.planned); assert.deepEqual(map.play().end, map.planEnd);
     for (const p of [...map.open.slice(0, 6).map(o => ({ orders: [o] })), ...c0.flatMap(c => [0, 3, 8].map(n => ({ crew: c.id, from: map.toDate(map.now + n) }))), ...running(data).map(x => ({ step: x.id })), ...data.things.step.filter(x => !map.locked[x.id]).slice(0, 8).map(x => ({ step: x.id, later: true }))]) {
@@ -349,7 +349,7 @@ test('days off and shared steps match the day-by-day walk, and a saved plan hold
   const walked = JSON.parse(execFileSync('python3', [path.join(__dirname, 'oracle.py')], { input: JSON.stringify(sets), maxBuffer: 1 << 28 }));
   let n = 0, saved = 0;
   sets.forEach(({ data, cases }, k) => { const map = createMap(data); cases.forEach((c, i) => {
-    const r = map.play(c.problem, c.fixes), w = walked[k][i], tell = JSON.stringify([k, data.today, data.week, c]); n++; for (const id in r.start) assert.equal(map.toDate(r.start[id]), w.start[id], tell + id); assert.deepEqual([r.total.fees, r.total.late], [w.fees, w.late], tell);
+    const r = map.play(c.problem, c.fixes), w = walked[k][i], tell = JSON.stringify([k, data.today, data.week, c]); n++; for (const id in r.start) assert.equal(map.toDate(r.start[id]), w.start[id], tell + id); assert.deepEqual([r.total.fees, r.total.late, Object.keys(r.missed).length], [w.fees, w.late, w.missed], tell);
     // Saved, the days away stay off, and nothing in the new plan moves by itself.
     const next = createMap(map.apply(c.problem, c.fixes)), q = next.play(); if (!c.fixes.length || c.fixes[0].kind !== 'standin') saved++; assert.deepEqual([q.start, q.end], [r.start, r.end], tell);
   }); });

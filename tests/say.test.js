@@ -65,3 +65,8 @@ test('a new date for a short task moves it and does not make it longer', () => {
     ['we have to move out by the 18th now', /2027-01-18/], ['the move is delayed to the 22nd', /2027-01-22/], ['we are moving on the 18th instead', /2027-01-18/], ['Moving day is Dec 20 now', 'no'], ['the kitchen is done except the plates', /^\? 1/]]);
   check(trip, [['the flight got moved to the 15th', /is later \| The thing itself/]]);
 });
+test('only the day a goal is about moves its due date', () => {
+  const bath = things('Garcia bath, by Jan 20:\n- Tile, Joe, 3 days\n- City inspection, Pat, on Jan 15\n- Set toilet, Joe, on Jan 20');
+  check(bath, [['Set toilet moved to Jan 25', 'Set toilet 5 later'], ['City inspection moved to Jan 21', 'City inspection 6 later']]);
+  const r = readSay('City inspection moved to Jan 13', { things: bath, today, week: 7 }); assert.equal(r.keep, true); assert.equal(readSay('fair moved to the 30th', { things: fair, today, week: 7 }).keep, undefined);
+});
