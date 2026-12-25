@@ -12,11 +12,32 @@ test('dates and lengths the way people write them', () => {
   assert.equal(readDays('1 week', 5), 5);
 });
 test('a typed list with goals', () => {
-  const { m, by } = go('Moving out, by Jan 12:\n- Pack the boxes, me, 3 days, needs boxes from U-Haul on Jan 5\n- Load the truck (Sam, 1 day)\n- Clean the old place, Dana\n\nNew place, by Jan 15\n- Paint the hall - me - 2 days, after Load the truck\n- Buy flour, eggs, butter, Mom\n- [x] Get the keys');
-  holds(m); assert.deepEqual(m.tasks.map(t => [t.goal, t.name, t.who, t.start]), [['Moving out', 'Pack the boxes', 'Me', '2027-01-06'], ['Moving out', 'Load the truck', 'Sam', '2027-01-09'], ['Moving out', 'Clean the old place', 'Dana', '2027-01-10'], ['New place', 'Paint the hall', 'Me', '2027-01-10'], ['New place', 'Buy flour, eggs, butter', 'Mom', '2027-01-12']]);
+  const { m, by } = go('Moving out, by Jan 12:\n- Pack the boxes, me, 3 days, needs boxes from U-Haul on Jan 5\n- Load the truck (Sam, 1 day, after pack the boxes)\n- Clean the old place, Dana, after load the truck\n\nNew place, by Jan 15\n- Paint the hall - me - 2 days, after Load the truck\n- Buy flour, eggs, butter, Mom\n- [x] Get the keys');
+  holds(m); assert.deepEqual(m.tasks.map(t => [t.goal, t.name, t.who, t.start]), [['Moving out', 'Pack the boxes', 'Me', '2027-01-06'], ['Moving out', 'Load the truck', 'Sam', '2027-01-09'], ['Moving out', 'Clean the old place', 'Dana', '2027-01-10'], ['New place', 'Paint the hall', 'Me', '2027-01-10'], ['New place', 'Buy flour, eggs, butter', 'Mom', '2027-01-04']]);
   assert.deepEqual(m.things.job.map(j => j.promised), ['2027-01-12', '2027-01-15']); assert.deepEqual(m.things.order.map(o => [o.name, o.due]), [['Boxes', '2027-01-05']]); assert.match(m.notes.join(), /1 finished task/);
 });
-test('a bare list runs from top to bottom', () => { const { m } = go('book venue\nsend invites\norder cake 2 days\nset up by Friday'); holds(m); assert.deepEqual(m.tasks.map(t => t.start), ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-08']); assert.equal(m.things.step[3].after.length, 1); });
+test('an order is only used when somebody wrote one', () => {
+  let { m } = go('1. book venue\n2. send invites\n3. order cake 2 days\n4. set up by Friday'); holds(m); assert.deepEqual(m.tasks.map(t => t.start), ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-08']); assert.equal(m.things.step[3].after.length, 1);
+  ({ m } = go('book venue, Ann\nsend invites, Bo\norder cake, Cy, 2 days')); holds(m); assert.deepEqual(m.tasks.map(t => t.start), [today, today, today]);
+});
+test('a deadline, a day, a name in the middle, and days away', () => {
+  const { r, m, by } = go('Winter fair, by Jan 23:\n- Order the bounce house, Lena, by Jan 9, $250 deposit\n- Print flyers, Tom, 3 days\n- Get snacks, Ana, on Jan 21\n- Set up tables Jan 23, everyone\n- Tom is on vacation Jan 5 to Jan 9\n- Me out Jan 11-12'); holds(m);
+  assert.deepEqual([by['Order the bounce house, $250 deposit'].who, by['Order the bounce house, $250 deposit'].start], ['Lena', today]); assert.equal(by['Get snacks'].start, '2027-01-21'); assert.deepEqual([by['Set up tables'].start, by['Set up tables'].who], ['2027-01-23', 'Everyone']);
+  assert.equal(by['Print flyers'].start, '2027-01-10'); assert.deepEqual(r.off.map(o => [o.who, o.from, o.to]), [['Tom', '2027-01-05', '2027-01-09'], ['Me', '2027-01-11', '2027-01-12']]); assert.equal(m.tasks.length, 4);
+});
+test('it says when something is not a plan, and does not say so about a plan', () => {
+  for (const t of ['hello how are you\nthanks for everything', 'timeStamp,AccX,AccY,GyrX\n2000,-679,1030,-25\n2010,-729,1030,-7\n2020,-700,1031,-9']) assert.ok(go(t).r.odd || !go(t).m.things, t);
+  for (const t of ['milk\neggs\nbread', 'Task,Owner,Days\nPack,me,2\nLoad,Sam,1', 'Paint the wall, Ann\nFix the door', 'Aufgabe;Verantwortlich;Dauer\nMalen;Anna;2 days\nPutzen;Bernd;1 day']) assert.equal(go(t).r.odd, '', t);
+});
+test('a heading is only believed when the cells agree', () => {
+  let x = go('task,start,deadline_hours,duration (hours),owner\nPaint,1,40,16,Ann\nSand,2,50,4,Bo\nWash,3,60,30,Ann'); assert.deepEqual(x.m.tasks.map(t => [t.name, t.days, t.due]), [['Paint', 2, null], ['Sand', 1, null], ['Wash', 4, null]]);
+  x = go('Milestone,Owner,DueDate,NextAction\nSign the lease,Ana,2027-02-04,Call\nPaint,Bo,2027-02-09,Buy paint\nOpen,Ana,2027-02-14,Post\nParty,Bo,2027-02-20,Invite'); assert.equal(x.m.tasks[0].name, 'Sign the lease');
+});
+test('an old plan can start again, and keeps its weekdays', () => {
+  const t = 'Task,Start,End,Status\nDig,2024-09-02,2024-09-04,Done\nPour,2024-09-05,2024-09-06,Done'; const r = readPlan(t, { today, week: 5 }); assert.equal(r.old, '2024-09-02');
+  const m = makePlan(r, { today, week: 5, begin: '2027-01-12' }); holds(m, { week: 5 }); assert.deepEqual(m.tasks.map(t => [t.start, t.end]), [['2027-01-18', '2027-01-20'], ['2027-01-21', '2027-01-22']]);
+});
+test('600 tasks are planned in a moment', () => { const at = Date.now(), { m } = go(Array.from({ length: 600 }, (_, i) => `- Task number ${i}, Ann, ${1 + i % 3} days`).join('\n')); assert.equal(m.tasks.length, 600); assert.ok(Date.now() - at < 3000); });
 test('tables with any headings', () => {
   let x = go('Task\tOwner\tDue date\tStatus\tNotes\nBook the movers\tme\t1/6\tDone\t\nPack kitchen\tme\t1/9\t\tneeds boxes\nPack bedroom\tSam\t1/9\t\t\nLoad truck\tme, Sam\t1/10\t\t\n'); holds(x.m); assert.equal(x.m.tasks.length, 3); assert.equal(x.by['Pack bedroom'].start, today); assert.equal(x.by['Load truck'].who, 'Me'); assert.ok(x.r.either);
   x = go('Office launch plan\n\nID,Task Name,Duration,Start,Finish,Predecessors,Resource Names\n1,Write spec,5 days,Mon 1/4/27,Fri 1/8/27,,Ann\n2,Build,10 days,Mon 1/11/27,Fri 1/22/27,1,Bob\n3,Test,3 days,Mon 1/25/27,Wed 1/27/27,"2FS+1 day",Ann\n4,Docs,3 days,Mon 1/11/27,Wed 1/13/27,1,Bob', { week: 5 }); holds(x.m, { week: 5 });

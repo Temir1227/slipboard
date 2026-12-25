@@ -5,12 +5,30 @@
 // sure is false when the line doesn't say which step or order the date is for, or reads like it already talks about the change.
 (function (root) {
   'use strict';
-  const DAY = 864e5, utc = iso => Date.parse(iso + 'T00:00:00Z'), iso = ms => new Date(ms).toISOString().slice(0, 10);
+  const VETO = .4, NEAR = .25, DAY = 864e5, utc = iso => Date.parse(iso + 'T00:00:00Z'), iso = ms => new Date(ms).toISOString().slice(0, 10);
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
   const SMALL = new Set(['co', 'inc', 'llc', 'ltd', 'the', 'and', 'group', 'supply', 'of', 'to', 'in', 'for', 'list', 'crew', 'cell', 'line', 'st', 'rd', 'ct', 'ln', 'ave', 'way', 'row']);
   const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’']s\b/g, '');
   const SHORT = { assy: 'assembly', asm: 'assembly', assem: 'assembly', pkg: 'packing', elec: 'electrical', plumb: 'plumbing' };
-  const MOVED = /\b(moved|pushed|slid|bumped)\b.*\b(from|off|back|out)\b|\b(supposed to|was going to|were going to|originally|used to|instead of|no longer|old date|cancel+ed)\b/i;
+  const MOVED = /\b(moved|pushed|slid|bumped|shifted|switched)\b.*\b(from|off|back|out|to)\b|\b(supposed to|was going to|were going to|originally|used to|instead of|no longer|old date|cancel+ed|postponed|rescheduled|delayed|called off|anymore|any more)\b/i;
+  // A line can name a step and its old date without stating the plan: it denies it, or tells how it went. Those are for a person to judge.
+  const SAYS = [
+    ['it says the date has moved', MOVED],
+    ['it says "not"', /\b(?:is|are|was|were|will|does|did|could|would)(?:n['’]?t| not)\b|\bcan(?:not|['’]?t)\b|\bwon['’]?t\b|\bno go\b|\bis off\b|\bnot (?:on|happening|doing|until|till|ready)\b|\bskip(?:ped|ping)?\b/i],
+    ['it sounds finished', /\b(?:went|looks|looked|turned out|came out) (?:great|good|well|fine|ok|okay|amazing|perfect|awesome|smooth\w*|bad\w*|terrible)\b|\b(?:already|yesterday|last (?:night|week|month|year)|years? ago|back then)\b|\b(?:all|is|are|it['’]?s|got it|now) (?:done|finished)\b(?! (?:by|on|before))|[-,!.]\s*(?:done|finished)\b(?! (?:by|on|before))|\b(?:we|i|he|she|they) (?:did|finished|went|had|got)\b|✅|☑|\[x\]/iu],
+    ['it may be about another event', /\b(?:on sale|(?:store|shop) (?:sale|closes?|closed)|sale (?:ends?|starts?|at)|free samples?|samples are|tickets? (?:are|on|go|left)|out sick|on vacation|(?:a )?different (?:one|wedding|project|job|event|house|team)|not ours|someone else['’]?s|another (?:one|wedding|project|team))\b/i],
+  ];
+  // 'What if tile starts 3/15 instead' asks, it doesn't state.
+  const NOWORDS = 'only the date fits, not the words';
+  const ASKS = /\b(?:what if|(?:can|could|should) (?:we|you|they|i) .*\bor\b|too (?:soon|early|late)|or is (?:that|it)|(?:if|in case|unless) .{0,40}\b(?:slips?|moves?|late|delay\w*|runs over|falls through)|any chance|would it be ok|how about|maybe we (?:can|could|should))\b/i;
+  // Dates are already cut out and stand as ' ; '. Only the words right around the date count: 'measuring 3/24. They won't do it without a sink' is still the plan.
+  function doubt(t) {
+    if (ASKS.test(t)) return 'it asks, or says "if"';
+    const l = t.split(/[.!?]+\s+|,\s+|\n/), at = l.map((x, i) => / ; /.test(` ${x} `) ? i : -1).filter(i => i >= 0);
+    if (!at.length) return (SAYS.find(x => x[1].test(t)) || [])[0];
+    const by = at.map(i => l[i]).join(' , '), next = at.map(i => ', ' + (l[i + 1] || '')).join(' ');
+    return (SAYS.find(x => x[1].test(by)) || (SAYS[2][1].test(next) ? SAYS[2] : SAYS[3][1].test(t) ? SAYS[3] : []))[0];
+  }
   // 'assembly', 'assembled' and 'assemble' share a stem. So do 'packing' and 'pack'.
   const stem = w => /\d/.test(w) ? w : w.replace(/(ing|ed|er|es|e|y|s)$/, m => w.length - m.length >= 3 ? '' : m).replace(/(.)\1$/, '$1');
   // Small words never name a step: 'on Monday' is not the step 'Test on phones'.
@@ -43,6 +61,15 @@
     text = text.replace(new RegExp(`\\b${M}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:-|to|until|through)\\s*(\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\s*(?:am|pm|:|\\/|days|people))`, 'gi'), (m, mo, a, b) => +b > +a && +b < 32 ? `${mo} ${a} ; ${mo} ${b}` : m)
       .replace(/(?<![\d/.-])(\d{1,2})\/(\d{1,2})\s*(?:-|to|until|through)\s*(\d{1,2})\/(\d{1,2})(?![\d/])/gi, '$1/$2 ; $3/$4')
       .replace(/(?<![\d/.-])(\d{1,2})\/(\d{1,2})-(\d{1,2})(?![\d/:-]|\s*(?:am|pm|"|in\b|inch))/gi, (m, a, b, c) => order === 'dmy' || +c <= +b || +c > 31 ? m : `${a}/${b} ; ${a}/${c}`);
+    const ORD = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth'];
+    const nth = w => { const m = w.toLowerCase().match(/^(twenty|thirty)[ -](\w+)$/); return w.toLowerCase() === 'thirtieth' ? 30 : m ? (m[1] === 'thirty' ? 30 : 20) + ORD.indexOf(m[2]) + 1 : ORD.indexOf(w.toLowerCase()) + 1; };
+    const OW = `((?:twenty|thirty)[ -](?:${ORD.slice(0, 9).join('|')})|thirtieth|${ORD.join('|')})`;
+    // 'april tenth', 'the tenth of april' and 'the tenth'.
+    text = text.replace(new RegExp(`\\b${M}\\s+(?:the\\s+)?${OW}\\b`, 'gi'), (m, mo, o) => `${mo} ${nth(o)}`).replace(new RegExp(`\\b${OW}\\s+of\\s+${M}(?![a-z])`, 'gi'), (m, o, mo) => `${mo} ${nth(o)}`)
+      .replace(new RegExp(`\\b(on|by|until|till|from|for|before|after|around|is|are|be|still|(?:sun|mon|tues|wednes|thurs|fri|satur)day) (?:the )?${OW}\\b(?!\\s+(?:of\\b|time|floor|round|day|week|coat|draft|version|half|quarter|one|step|phase|person|part|batch|set|thing))`, 'gi'), (m, p, o) => /\bthe /i.test(m) || /day$/i.test(p) ? `${p} the ${nth(o)}th` : m);
+    // 'march fifteen', the way a phone writes down speech.
+    const NUM = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ');
+    text = text.replace(new RegExp(`\\b${M}\\s+(?:(twenty|thirty)[ -])?(${NUM.slice().reverse().join('|')}|thirty)\\b(?!\\s*(?:people|of|or|days?|weeks?|guests|kids|times|pm|am|o'clock))`, 'gi'), (m, mo, t, n) => { const k = n.toLowerCase() === 'thirty' ? 30 : NUM.indexOf(n.toLowerCase()) + 1, v = t ? (/^tw/i.test(t) ? 20 : 30) + (k < 10 ? k : 99) : k; return v < 32 ? `${mo} ${v}` : m; });
     const month = s => MONTHS.indexOf(s.slice(0, 3).toLowerCase()) + 1;
     const cut = (re, take) => { text = text.replace(re, (...m) => take(...m) ? ' ; ' : m[0]); };
     cut(/\b(\d{4})-(\d\d)-(\d\d)\b/g, (_, y, m, d) => add(+y, +m, +d));
@@ -55,8 +82,12 @@
       for (let i = 0; i < 90; i++) for (const k of [i, -i]) { const at = new Date(utc(today) + k * DAY); if (at.getUTCDay() === n && at.getUTCDate() === +d) { dates.push(iso(+at)); return true; } }
       return false;
     });
+    if (order === 'dmy') cut(/(?<![\d/.,$€£-])(\d{1,2})\.(\d{1,2})(?:\.(\d{4}|\d\d)?)?(?![\d%]|\s*(?:am\b|pm\b|uhr\b|h\b|kg|km|cm|mm|m\b|l\b|eur|€|\$|x\b|million|hours?))/gi, (_, a, b, y) => add(+y || 0, +b, +a));
     // 'the 19th' has no month. It is the next 19th.
     cut(/\bthe (\d{1,2})(?:st|nd|rd|th)\b/gi, (_, d) => { for (let i = 0; i < 40; i++) { const s = iso(utc(today) + i * DAY); if (+s.slice(8) === +d) { dates.push(s); return true; } } return false; });
+    // '3-19' can be a date, a range or a score. It counts only when the line has no other date, and it is never sure.
+    let dash = false;
+    if (!dates.length) cut(/(?<![\d/.$:-]\s?)\b(\d{1,2})-(\d{1,2})\b(?![\d/.:%-]|\s*(?:am\b|pm\b|people|ppl|days?\b|hours?\b|hrs?\b|weeks?\b|min|times|pcs|kids|guests|inch|ft\b|x\b))/gi, (_, a, b) => order === 'dmy' ? +a > 12 && add(0, +b, +a) && (dash = true) : +b > 12 && add(0, +a, +b) && (dash = true));
     // 'Wednesday', 'tomorrow' and 'in 3 days' depend on when the note was written.
     let loose = false;
     if (!dates.length) {
@@ -66,7 +97,15 @@
       if (!dates.length) for (const re of [/(?<!\b(?:last|first|every|second|third|each) )\b(next )?(sun|mon|tues|wednes|thurs|fri|satur)day\b/gi, /(?<!\b(?:last|first|every|second|third|each) )\b(next )?(Sun|Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat)\b/g])
         cut(re, (_, next, w) => { const n = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(w.slice(0, 3).toLowerCase()), k = (n - wd + 7) % 7; return say(now + (next && k + (wd + 6) % 7 < 7 ? k + 7 : k) * DAY); });
     }
-    return { dates, text, loose };
+    return { dates, text, loose: loose || dash, dash };
+  }
+
+  // '13/3' and '13.03.27' put the day first. The whole text decides, so that '3/4' next to them is read the same way.
+  function dateOrder(text) {
+    let day = 0, month = 0;
+    for (const [, a, s, b] of text.matchAll(/(?<![\d/.-])(\d{1,2})([/.])(\d{1,2})(?:\2(?:\d{4}|\d\d))?(?![\d/])/g)) { if (s === '/' && +b > 12 && +a < 13) month++; if (+a > 12 && +a < 32 && +b < 13 && +b > 0 && (s === '/' || b.length === 2)) day++; }
+    if (/^\s*\[?\d{1,2}\.\d{1,2}\.\d{2,4},?\s+\d{1,2}:\d\d/m.test(text)) day++;
+    return day && !month ? 'dmy' : undefined;
   }
 
   function checkNotes(before, after, text, options = {}) {
@@ -122,6 +161,8 @@
       return top ? all.filter(x => x[1] === top).map(x => x[0]) : [];
     }
 
+    const fullName = (t, s) => { const has = new Set(stems(t)); return stems(s.name).filter(w => !FILLER.has(w)).every(w => has.has(w)); };
+
     // Every date the plan holds for this job, before and after.
     function factsOf(job, steps, orders) {
       const f = [];
@@ -142,9 +183,10 @@
       const text = words(part).filter(w => !/^\d/.test(w) && !skip.has(w) && !skip.has(w + 's')).join(' ');
       const said = options.reader.whichStep(text, list.map(s => s.name));
       if (!said.all) return null;
+      const bare = !words(text).some(w => !FILLER.has(w));
       const days = new Set(), fit = list.map(s => { const n = id(A.step, s.id), l = [s.start, lastDay(s), ...(n ? [n.start, lastDay(n)] : [])]; l.forEach(d => days.add(d)); return dates.includes(l[0]) || dates.includes(l[2]) ? 1 : dates.some(d => l.includes(d)) ? .7 : .04; });
       const raw = [said.all[0] * Math.min(.5, Math.max(.15, days.size / 45)), ...list.map((s, i) => said.all[i + 1] * fit[i])], sum = raw.reduce((x, y) => x + y) || 1;
-      return { steps: list.map((s, i) => [s, raw[i + 1] / sum]), said: Object.fromEntries(list.map((s, i) => [s.id, said.all[i + 1]])), not: said.all[0] };
+      return { steps: list.map((s, i) => [s, raw[i + 1] / sum]), said: Object.fromEntries(list.map((s, i) => [s.id, said.all[i + 1]])), not: said.all[0], bare };
     }
     // The old date this note still gives for a step, or null.
     const staleDay = (s, dates) => { const n = id(A.step, s.id); if (!n) return null; for (const [was, now] of [[s.start, n.start], [lastDay(s), lastDay(n)]]) if (dates.includes(was)) return dates.includes(now) || was === now ? null : was + now; return null; };
@@ -154,7 +196,7 @@
       const by = {}; for (const [s, p] of w.steps) { const k = staleDay(s, dates); if (k) (by[k] = by[k] || []).push([s, p]); }
       const best = Object.values(by).map(l => ({ p: l.reduce((n, x) => n + x[1], 0), alone: l.reduce((n, x) => n + w.said[x[0].id], 0), step: l.sort((a, b) => b[1] - a[1])[0][0] })).sort((a, b) => b.p - a.p)[0];
       // The date can't talk the model into a step when the words alone say 'not a step'.
-      return { p: best ? best.p : 0, step: best && best.step, sure: !!best && best.p >= options.reader.cut && best.alone * 1.25 >= w.not };
+      return { bare: w.bare, not: w.not, p: best ? best.p : 0, step: best && best.step, sure: !!best && best.p >= options.reader.cut && best.alone * 1.25 >= w.not };
     }
 
     function check(part, dates, job, named, loose, near = false) {
@@ -174,19 +216,21 @@
         const was = id(B.supplier, o.supplier), now = id(A.supplier, n.supplier);
         // Another order for the same job may still come from the old supplier.
         const other = !byId && mine.some(x => x !== o && id(A.order, x.id).supplier === o.supplier);
-        if (saysSupplier(part, was) && !saysSupplier(part, now) && !other) out.push({ sure: !MOVED.test(part), kind: 'supplier', job: job.id, order: o.id, old: was.name, now: now.name });
+        if (saysSupplier(part, was) && !saysSupplier(part, now) && !other) out.push({ sure: !doubt(part), kind: 'supplier', job: job.id, order: o.id, old: was.name, now: now.name });
       }
 
       const all = factsOf(job, stepsOf(job), mine);
-      let quiet = false;
+      let quiet = false, shaky = false, seen = false, maybe = false;
       // Words that only look like a step ('shops' in 'copy shop') don't count when that step has another date.
       const dated = f => dates.includes(f.old) || dates.includes(f.now);
       if (options.reader && !orders.length && dates.length && !MOVED.test(part) && !(steps.length && factsOf(job, steps, []).some(dated))) {
         const r = readStep(part, dates, stepsOf(job).sort((a, b) => a.no - b.no));
         if (r && r.sure) { steps = [r.step]; by = 'model'; }
-        else if (r) { steps = []; quiet = r.p < options.reader.low; }
+        else if (r) { steps = []; maybe = r.p >= options.reader.low; seen = near && (r.p >= NEAR || r.bare); quiet = r.p < options.reader.low && !r.bare; }
       }
-      if (near && !steps.length || quiet) return out;
+      // The line shares a word with the step, but the model reads it as something else: 'board meeting' is not the step 'Lay boards'.
+      else if (options.reader && steps.length && dates.length && !steps.some(s => fullName(part, s))) { const w = weigh(part, dates, stepsOf(job)); shaky = !!w && w.not >= VETO; }
+      if (near && !steps.length && !seen || quiet) return out;
       const facts = steps.length || orders.length ? factsOf(job, steps, orders) : all;
       for (const date of new Set(dates)) {
         const fits = facts.filter(f => f.old === date);
@@ -194,12 +238,13 @@
         const f = fits.find(x => x.what !== 'end') || fits[0];
         if (dates.includes(f.now) || out.some(x => x.step && x.step === f.step?.id)) continue;
         if (new Set(fits.filter(x => x.what === f.what).map(x => x.now)).size > 1) continue;
-        out.push({ sure: (steps.length > 0 || orders.length > 0) && !MOVED.test(part) && !loose, ...(by && { by }), kind: 'date', what: f.what, job: job.id, step: f.step?.id, order: f.order?.id, old: f.old, now: f.now });
+        const why = doubt(part) || (!steps.length && !orders.length ? (maybe ? 'it may be this step, and the date is the old one' : NOWORDS) : shaky ? 'it shares a word with this step, but may be about something else' : loose ? 'the date is written loosely' : '');
+        out.push({ sure: !why, why: why || (by ? 'it reads like this step, and the date is the old one' : 'it names this step, and the date is the old one'), ...(by && { by }), kind: 'date', what: f.what, job: job.id, step: f.step?.id, order: f.order?.id, old: f.old, now: f.now });
       }
 
       for (const s of steps.length ? steps : stepsOf(job).filter(s => saysCrew(part, id(B.crew, s.crew)))) {
         const n = id(A.step, s.id), was = id(B.crew, s.crew), now = n && id(A.crew, n.crew);
-        if (now && now.id !== was.id && saysCrew(part, was) && !saysCrew(part, now)) out.push({ sure: !MOVED.test(part), kind: 'crew', job: job.id, step: s.id, old: was.name, now: now.name });
+        if (now && now.id !== was.id && saysCrew(part, was) && !saysCrew(part, now)) out.push({ sure: !doubt(part), kind: 'crew', job: job.id, step: s.id, old: was.name, now: now.name });
       }
 
       const done = finish(A, job), wasDone = finish(B, job);
@@ -215,38 +260,90 @@
       const one = B.job.length === 1 ? B.job[0] : nearJob(read.text);
       if (one) return check(read.text, read.dates, one, false, read.loose, true);
       const r = readStep(read.text, read.dates, B.step); if (!r || !r.sure) return [];
-      return check(read.text, read.dates, id(B.job, r.step.job), false, true, true);
+      // Sure only when the line says the step's own words and no other project has such a step.
+      const job = id(B.job, r.step.job), own = fullName(read.text, r.step) && !B.step.some(s => s.job !== job.id && fullName(read.text, s));
+      return check(read.text, read.dates, job, false, read.loose || !own, true);
+    }
+
+    // Cuts a line into parts that each hold their own dates and words. 'tape, boxes, 3/9' stays one part.
+    function partsOf(line, day) {
+      const out = [];
+      for (const t of line.split(/[;,]\s+(?!\d{4}\b)|\.\s+(?=[A-Z])|\s+(?:&|\+|\/|and|then|but|while)\s+|\s*(?:->|→|\|)\s*/)) {
+        const r = day(t), said = words(r.text).some(w => !FILLER.has(w)), last = out[out.length - 1];
+        if (!last || last.dates.length && said) out.push({ t, dates: r.dates });
+        else { last.t += ', ' + t; last.dates = [...last.dates, ...r.dates]; }
+      }
+      const end = out[out.length - 1];
+      if (out.length > 1 && !end.dates.length) { out.pop(); out[out.length - 1].t += ', ' + end.t; }
+      return out;
+    }
+    function readLine(line, read, jobs, day, setHead, head) {
+      const one = (r, job, named) => job ? check(r.text, r.dates, job, named, r.loose) : noJob(r);
+      if (jobs.length === 1 && !read.dates.length && words(line).length <= jobWords.get(jobs[0]).length + 3) { setHead(jobs[0]); return one(read, jobs[0], true); }
+      if (jobs.length) setHead(null);
+      const job = jobs.length === 1 ? jobs[0] : jobs.length ? null : head;
+      const whole = () => jobs.length > 1 ? new Set(read.dates).size === 1 ? jobs.flatMap(j => one(read, j, true)) : [] : one(read, job, jobs.length > 0);
+      if (new Set(read.dates).size < 2) return jobs.length < 2 ? whole() : spread(line, jobs, day, one) || whole();
+      const parts = partsOf(line, day);
+      if (parts.length < 2) return whole();
+      let last = null; const found = [];
+      parts.forEach((p, i) => {
+        const r = day(p.t), j = jobsIn(r.text); if (j.length) last = j.length === 1 ? j[0] : null;
+        const mine = j.length > 1 ? j : [last || job];
+        // The doubt belongs to the whole line when it stands before the first date or after the last one.
+        for (const k of mine) for (const f of k ? one(r, k, jobs.length > 0) : jobs.length ? [] : one(r, null, false)) {
+          // 'was 3/22, now 3/29': the new date stands in the line, and no other step claims it.
+          const claimed = parts.some((q, n) => n !== i && q.dates.includes(f.now) && speaks(q, f, day));
+          if (f.kind === 'date' && read.dates.includes(f.now) && !claimed) continue;
+          found.push(f);
+        }
+      });
+      return found.length ? found : whole();
+    }
+    // Does this part name another step than the one found?
+    function speaks(q, f, day) {
+      const r = day(q.t), job = id(B.job, f.job), rule = stepsIn(r.text, job);
+      if (rule.length) return !rule.some(s => s.id === f.step);
+      if (!options.reader) return false;
+      const w = weigh(r.text, q.dates, stepsOf(job)); if (!w) return false;
+      const top = w.steps.slice().sort((a, b) => b[1] - a[1])[0];
+      return top[0].id !== f.step && top[1] >= .5;
+    }
+    // 'Shelf: weld 1/29 and table glue': several jobs, one date. Each part speaks for its own job when it can.
+    function spread(line, jobs, day, one) {
+      const parts = line.split(/[;,]\s+(?!\d{4}\b)|\.\s+(?=[A-Z])|\s+(?:and|then|but)\s+/).map(day), own = parts.filter(p => p.dates.length);
+      if (own.length !== 1) return null;
+      const j = jobsIn(own[0].text); return j.length === 1 && words(own[0].text).length > jobWords.get(j[0]).length + 1 && parts.some(p => p !== own[0] && words(p.text).length > 3) ? one(own[0], j[0], true) : null;
     }
 
     const out = [], seen = new Set();
-    let head = null, base = before.today, dated = false;
+    let head = null, base = before.today, dated = false, before1 = null, close = null;
+    const order = options.dates || dateOrder(text);
     text.replace(/\r\n?/g, '\n').split('\n').forEach((line, i) => {
-      if (!line.trim()) { head = null; return; }
+      if (!line.trim()) { head = close = before1 = null; return; }
       const full = line, stamp = line.match(CHAT);
       if (stamp || MAIL.test(line)) {
-        const at = readDates(stamp ? stamp[1].replace(/[.-]/g, m => /^\d{4}/.test(stamp[1]) ? '-' : '/') : line, before.today, options.dates);
+        const at = readDates(stamp ? stamp[1].replace(/[.-]/g, m => /^\d{4}/.test(stamp[1]) ? '-' : '/') : line, before.today, order);
         base = at.dates[0] && !at.loose ? at.dates[0] : before.today; dated = base === at.dates[0];
         if (!stamp) return;
         line = line.slice(stamp[0].length); if (!line.trim()) return;
       }
-      const day = t => { const r = readDates(t, base, options.dates); if (dated) r.loose = false; return r; };
+      const day = t => { const r = readDates(t, base, order); if (dated) r.loose = r.dash; return r; };
       const read = day(line), jobs = jobsIn(read.text);
-      let found = [];
-      if (jobs.length > 1) {
-        // Two jobs in one line: each part of the line speaks for its own job.
-        let last = null;
-        for (const part of line.split(/[;,]\s+(?!\d{4}\b)|\.\s+(?=[A-Z])|\s+(?:and|then|but)\s+/)) {
-          const r = day(part), j = jobsIn(r.text);
-          if (j.length) last = j.length === 1 ? j[0] : null;
-          if (last) found.push(...check(r.text, r.dates, last, true, r.loose));
+      let found = readLine(line, read, jobs, day, h => head = h, head);
+      // In a chat the topic often stands one message earlier: 'when does Lucia do the wall?' and then '3/25'.
+      if (stamp) {
+        const say = words(read.text).filter(w => !FILLER.has(w)).length;
+        if (!found.length && read.dates.length && !jobs.length && !doubt(read.text)) {
+          const same = close && i - close.i < 4 && say < 5 && close.found.filter(f => read.dates.includes(f.old) && !read.dates.includes(f.now));
+          if (same && same.length) found = same.map(f => ({ ...f, sure: false, why: 'it repeats the date from the message above', from: close.i + 1 }));
+          else if (before1 && i - before1.i < 3) {
+            const t = before1.line.replace(/[?!.]+\s*$/, '') + ' ' + line, r = day(t);
+            found = readLine(t, r, jobsIn(r.text), day, () => {}, head).filter(f => f.kind === 'date' && f.why !== NOWORDS).map(f => ({ ...f, sure: false, why: 'the topic comes from the message above', from: before1.i + 1 }));
+          }
         }
-      } else {
-        const bare = !read.dates.length && jobs.length === 1 && words(line).length <= jobWords.get(jobs[0]).length + 3;
-        if (jobs.length) head = bare ? jobs[0] : null;
-        const job = jobs[0] || head, parts = line.split(/[;,]\s+(?!\d{4}\b)/).map(p => day(p));
-        // 'weld 1/29, coat 2/2, pack 2/10': each date belongs to the step beside it.
-        if (job && parts.filter(p => p.dates.length).length > 1 && parts.every(p => !p.dates.length || stepsIn(p.text, job).length)) for (const p of parts) found.push(...check(p.text, p.dates, job, jobs.length > 0, p.loose));
-        else found = job ? check(read.text, read.dates, job, jobs.length > 0, read.loose) : noJob(read);
+        if (found.some(f => f.kind === 'date')) close = { i, found: found.filter(f => f.kind === 'date') };
+        if (say > 1) before1 = read.dates.length ? null : { i, line };
       }
       for (const f of found) {
         const key = [i, f.kind, f.step, f.order, f.old].join('|');
@@ -256,6 +353,26 @@
     return out;
   }
 
-  root.checkNotes = checkNotes;
-  if (typeof module !== 'undefined') module.exports = { checkNotes, readDates };
+  // Every step whose start moved, with the lines that still give its old date, and the dated lines nobody could place.
+  // {steps: [{step, name, job, old, now, lines, ask}], rest: [{line, text, old}]}
+  function reviewNotes(before, after, text, options = {}) {
+    const found = checkNotes(before, after, text, options), now = Object.fromEntries(after.things.step.map(s => [s.id, s.start]));
+    const steps = before.things.step.filter(s => now[s.id] && now[s.id] !== s.start).map(s => {
+      const mine = found.filter(f => f.kind === 'date' && f.step === s.id), pick = v => [...new Set(mine.filter(f => f.sure === v).map(f => f.line))];
+      return { step: s.id, name: s.name, job: s.job, old: s.start, now: now[s.id], lines: pick(true), ask: pick(false) };
+    });
+    const olds = new Set(steps.map(s => s.old)), told = new Set(found.map(f => f.line)), order = options.dates || dateOrder(text), rest = [];
+    let base = before.today;
+    text.replace(/\r\n?/g, '\n').split('\n').forEach((line, i) => {
+      const stamp = line.match(CHAT), t = stamp ? line.slice(stamp[0].length) : line;
+      if (stamp) base = readDates(stamp[1].replace(/[.-]/g, m => /^\d{4}/.test(stamp[1]) ? '-' : '/'), before.today, order).dates[0] || base;
+      if (told.has(i + 1) || MAIL.test(t)) return;
+      const r = readDates(t, base, order), old = r.dates.find(d => olds.has(d));
+      if (old && !(r.loose && !stamp)) rest.push({ line: i + 1, text: line.trim(), old });
+    });
+    return { found, steps, rest };
+  }
+
+  root.checkNotes = checkNotes; root.reviewNotes = reviewNotes;
+  if (typeof module !== 'undefined') module.exports = { checkNotes, reviewNotes, readDates };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

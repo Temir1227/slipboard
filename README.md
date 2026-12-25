@@ -53,7 +53,7 @@ A step starts when its material has landed, the step before it is done, any othe
 | `load.js` | reads and checks tables, and writes them |
 | `plan.js` | reads a plain list, a table with any headings or an Excel file, and sets the dates |
 | `notes.js` | finds lines in notes that still state the old plan |
-| `model.js` | the small model, 5.2 MB, loaded only when Check my notes opens |
+| `model.js` | the small model, 5.8 MB, loaded only when Check my notes opens |
 | `map3d.js` | draws the 3D map on a plain canvas, with no library |
 | `app.js`, `app.css`, `page.template.html` | the page |
 | `build.py` | puts it all in one file, `docs/index.html` |
@@ -66,7 +66,9 @@ python3 build.py
 node --test tests/*.test.js
 node tests/page.check.js <path to playwright> <path to chrome>
 ```
-The tests compare 14,314 cases with a second, separate day-by-day program in Python, read 3,000 messy made-up lists and tables, save 1,502 changed schedules and check that each one holds together, and try 26 broken sets of tables that must be refused. An earlier version of the note rules was scored on 58 out-of-date lines it had not seen, in made-up shop notes: it found 56, with no wrong flags. That is not proof on real notes.
+The tests compare 17,033 cases with a second, separate day-by-day program in Python, read 3,000 messy made-up lists and tables, save 1,502 changed schedules and check that each one holds together, and try 26 broken sets of tables that must be refused. An earlier version of the note rules was scored on 58 out-of-date lines it had not seen, in made-up shop notes: it found 56, with no wrong flags. That is not proof on real notes.
+
+The table reader was tried on 614 public files found by a search for plan and task spreadsheets. Rules were tuned on some of them. On 40 task tables kept aside, the first try found the right task column in 35. The five misses led to fixes that are in this version, so the 40 no longer count as unseen.
 
 ## Limits
 - It plans in whole days, with or without weekends. No hours, no shifts, no holidays.

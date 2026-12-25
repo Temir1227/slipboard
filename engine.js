@@ -37,13 +37,15 @@
     //   {kind:'swap', order, supplier}   buy it elsewhere today
     //   {kind:'first', step, before}     let a ready step go ahead of the one that is waiting
     //   {kind:'standin', step}           hire a stand-in crew for one step
+    //   {kind:'give', step, to}          somebody else takes the step over. Only a person knows who can do it, so plan() never picks this one.
     function play(problem = {}, fixes = []) {
-      const late = new Set(problem.orders), line = { ...line0 }, bought = {}, standin = new Set();
+      const late = new Set(problem.orders), line = { ...line0 }, bought = {}, standin = new Set(), given = {}, crewOf = id => given[id] ?? thing[id].crew;
       let cost = 0;
       for (const f of fixes) {
         cost += fixCost(f);
         if (f.kind === 'swap') { bought[f.order] = f.supplier; continue; }
-        const crew = thing[f.step].crew, l = line[crew].filter(s => s !== f.step);
+        const crew = crewOf(f.step), l = line[crew].filter(s => s !== f.step);
+        if (f.kind === 'give') { const to = (line[f.to] || []).slice(), k = to.findIndex(x => !locked[x] && byStart(f.step, x) < 0); to.splice(k < 0 ? to.length : k, 0, f.step); line[f.to] = to; line[crew] = l; given[f.step] = f.to; continue; }
         if (f.kind === 'standin') standin.add(f.step);
         else l.splice(l.indexOf(f.before), 0, f.step);
         line[crew] = l;
@@ -60,22 +62,22 @@
       const place = id => {
         if (id in end) return true;
         if (busy.has(id)) return false; // two steps each wait for the other
-        const s = thing[id];
+        const s = thing[id], who = crewOf(id);
         let at = planned[id], why = { kind: 'plan' };
         if (!locked[id]) {
           busy.add(id);
           for (const o of needs[id] || []) if (lands[o] + 1 > at && (late.has(o) || bought[o])) { at = lands[o] + 1; why = { kind: 'order', id: o }; }
-          if (s.crew === problem.crew && !standin.has(id) && gone === now && backAt > at) { at = backAt; why = { kind: 'out', id: s.crew }; }
+          if (who === problem.crew && !standin.has(id) && gone === now && backAt > at) { at = backAt; why = { kind: 'out', id: who }; }
           // A step that started stays where it is, so one before it can still be running. That is why this looks back past every started step.
           for (let p = before[id]; p; p = locked[p] ? before[p] : null) { if (!place(p)) return false; if (end[p] > at) { at = end[p]; why = { kind: 'step', id: p }; } }
           for (let q = ahead[id]; q; q = locked[q] ? ahead[q] : null) { if (!place(q)) return false; if (end[q] > at) { at = end[q]; why = { kind: 'crew', id: q }; } }
           for (const w of thing[id].after || []) if (thing[w]) { if (!place(w)) return false; if (end[w] > at) { at = end[w]; why = { kind: 'wait', id: w }; } }
-          if (s.crew === problem.crew && !standin.has(id) && at >= gone && at < backAt) { at = backAt; why = { kind: 'out', id: s.crew }; }
+          if (who === problem.crew && !standin.has(id) && at >= gone && at < backAt) { at = backAt; why = { kind: 'out', id: who }; }
           busy.delete(id);
         }
         start[id] = at; end[id] = at + s.days;
         // A crew that goes away in the middle of a step finishes it after it comes back.
-        if ((locked[id] || at < gone) && s.crew === problem.crew && !standin.has(id) && end[id] > gone) { end[id] += problem.days; if (problem.days) why = { kind: 'out', id: s.crew }; }
+        if ((locked[id] || at < gone) && who === problem.crew && !standin.has(id) && end[id] > gone) { end[id] += problem.days; if (problem.days) why = { kind: 'out', id: who }; }
         if (id === problem.step && problem.days) { end[id] = Math.max(end[id], now) + problem.days; if (why.kind === 'plan') why = { kind: 'slow', id }; }
         because[id] = why;
         return true;
@@ -92,7 +94,7 @@
         out[j.id] = { finish, plan, promised, slip: finish - plan, late: over, fee, moved };
         total.moved += moved; total.late += over > 0; total.lateDays += over; total.fees += fee; total.slip += Math.max(0, finish - plan);
       }
-      return { start, end, because, lands, jobs: out, cost, total };
+      return { start, end, because, lands, jobs: out, cost, total, given };
     }
 
     const known = Number.isFinite;
@@ -121,7 +123,7 @@
 
     // Every single fix worth trying now. Each one is played forward before it is offered. Fixes nobody gave a price for are not offered.
     function fixes(problem, chosen = [], now_ = play(problem, chosen), until = Infinity) {
-      const tries = [], out = [];
+      const tries = [];
       for (const o of problem.orders || []) {
         const own = thing[thing[o].supplier];
         if (chosen.some(f => f.order === o)) continue;
@@ -133,6 +135,15 @@
         if (b.kind === 'crew' && !locked[b.id]) tries.push({ kind: 'first', step: id, before: b.id });
         if ((b.kind === 'crew' || b.kind === 'out') && canHire(id)) tries.push({ kind: 'standin', step: id });
       }
+      return better_(tries, problem, chosen, now_, until);
+    }
+    // Who could take a step over? Every step that waits for its own person, with every other person, played forward.
+    function helpers(problem, chosen = [], now_ = play(problem, chosen)) {
+      const tries = []; for (const s of steps) { const b = now_.because[s.id]; if (locked[s.id] || now_.start[s.id] <= planned[s.id] || !['crew', 'out'].includes(b.kind) || chosen.some(f => f.step === s.id)) continue; for (const c of crews) if (c.id !== s.crew && c.id !== problem.crew && c.name !== 'Nobody yet') tries.push({ kind: 'give', step: s.id, to: c.id }); }
+      return better_(tries, problem, chosen, now_, Date.now() + 400);
+    }
+    function better_(tries, problem, chosen, now_, until) {
+      const out = [];
       for (const fix of tries) {
         if (Date.now() > until) break;
         const result = play(problem, [...chosen, fix]);
@@ -194,6 +205,7 @@
       for (const o of T.order) if (late.has(o.id)) o.due = toDate(r.lands[o.id]);
       for (const f of chosen) {
         if (f.kind === 'swap') { const o = at('order', f.order); o.cost += fixCost(f); o.supplier = f.supplier; o.due = toDate(r.lands[o.id]); }
+        if (f.kind === 'give') at('step', f.step).crew = f.to;
         if (f.kind === 'standin') {
           let name, n = 1; const from = thing[thing[f.step].crew].name;
           do name = `${from} ${extra}${n > 1 ? ' ' + n : ''}`; while (++n && T.crew.some(c => c.name === name));
@@ -203,7 +215,7 @@
       return { ...data, things: T };
     }
 
-    return { data, thing, apply, planned, locked, due, now, open, stepsOf, lineUp: line0, needs, ships, toDay, toDate, play, why, fixes, plan, weakSpots, fixCost };
+    return { data, thing, apply, planned, locked, due, now, open, stepsOf, lineUp: line0, needs, ships, toDay, toDate, play, why, fixes, helpers, plan, weakSpots, fixCost };
   }
 
   root.createMap = createMap;

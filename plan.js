@@ -39,24 +39,25 @@
 
   // What a column is, judged by its heading. The first pattern that fits best wins, and each kind is used once.
   const ROLES = {
-    after: [/^(depends on|dependency|dependencies|predecessors?|waits? for|blocked by|after|requires|prerequisites?)$/, /depend|predecessor|blocked/],
-    done: [/^(done|status|state|complete|completed|finished|progress|% ?complete|percent complete|checked)$/, /status|% ?complete/],
-    end: [/^(due|due date|deadline|end|end date|finish|finish date|promised finish|target date|due by|needed by|complete by|by when|by)$/, /due|deadline|finish|end date|target/],
-    start: [/^(start|start date|starts|begin|begins|begin date|from)$/, /start|begin/],
-    days: [/^(days|workdays|duration|length|how long|estimate|time needed|effort|days needed|duration days|lead time)$/, /duration|days|estimate|how long/],
-    who: [/^(who|owner|assigned to|assignee|assignees|assigned|person|responsible|crew|by whom|lead|staff|worker|machine|resource|resource names|team member|name of person)$/, /assign|owner|responsib|resource|\bwho\b/],
+    after: [/^(dependances?|depend de|vorganger|abhangigkeit(en)?|predecesoras?|dependencias?|зависимости|зависит от|前置任务|依赖|depends on|dependency|dependencies|predecessors?|waits? for|blocked by|after|requires|prerequisites?)$/, /depend|predecessor|blocked/],
+    done: [/^(statut|estado|erledigt|статус|готово|状态|状態|ステータス|进度|done|status|state|complete|completed|finished|progress|% ?complete|percent complete|checked)$/, /status|% ?complete/],
+    end: [/^(fin|date de fin|echeance|ende|enddatum|fallig|fallig am|frist|fecha de fin|fecha fin|vencimiento|fim|data de fim|prazo|срок|окончание|дата окончания|конец|дедлайн|结束|结束日期|结束时间|截止日期|終了|終了日|期限|due|due date|deadline|end|end date|finish|finish date|promised finish|target date|due by|needed by|complete by|by when|by)$/, /due|deadline|finish|end date|target/],
+    start: [/^(debut|date de debut|beginn|startdatum|anfang|inicio|fecha de inicio|fecha inicio|data de inicio|начало|дата начала|开始|开始日期|开始时间|開始|開始日|start|start date|starts|begin|begins|begin date|from)$/, /start|begin/],
+    days: [/^(duree|dauer|tage|duracion|duracao|jours|dias|длительность|дней|дни|工期|期間|持续时间|days|workdays|duration|length|how long|estimate|time needed|effort|days needed|duration days|lead time)$/, /duration|days|estimate|how long/],
+    who: [/^(responsable|verantwortlich|zustandig|bearbeiter|ressourcen?|responsavel|encargado|ответственный|исполнитель|кто|负责人|担当|担当者|who|owner|assigned to|assignee|assignees|assigned|person|responsible|crew|by whom|lead|staff|worker|machine|resource|resource names|team member|name of person)$/, /assign|owner|responsib|resource|\bwho\b/],
     no: [/^(#|no|nr|id|step no|number|task id|wbs|key|issue key)$/],
-    goal: [/^(goal|job|project|group|phase|section|category|area|room|event|epic|bucket|workstream|part|list|milestone|parent|parent task|team|site|order|customer|client)$/, /project|category|phase|section|group/],
-    task: [/^(task|tasks|task name|step|activity|to do|todo|to dos|what|action|action item|work|summary|title|subject)$/, /task|activity|action|to ?do/, /^(item|items|name|description|details|job)$/],
+    goal: [/^(projet|projekt|proyecto|projeto|etape|проект|этап|раздел|阶段|项目|フェーズ|工程|goal|job|project|group|phase|section|category|area|room|event|epic|bucket|workstream|part|list|milestone|parent|parent task|team|site|order|customer|client)$/, /project|category|phase|section|group/],
+    task: [/^(taches?|aufgaben?|vorgang|vorgangsname|tareas?|actividad(es)?|tarefas?|atividades?|задач[аи]|работ[аы]|название|任务|任务名称|任務|タスク|タスク名|作業|作業名|工作|task|tasks|task name|step|activity|to do|todo|to dos|what|action|action item|work|summary|title|subject)$/, /task|activity|action|to ?do/, /^(item|items|name|(?:item|project|ticket|issue|card) (?:title|name)|description|details|job)$/],
   };
   const KINDS = { task: 'Task', goal: 'Goal', who: 'Who does it', days: 'How long', start: 'Start', end: 'Due', done: 'Done or not', after: 'Waits for', no: 'Number', '': 'Not used' };
   function guess(heads) {
     const out = heads.map(() => ''), h = heads.map(flat), used = new Set();
-    for (let level = 0; level < 3; level++) for (const [role, tests] of Object.entries(ROLES)) { if (used.has(role) || !tests[level]) continue; const i = h.findIndex((x, k) => x && !out[k] && (level !== 1 || !/\d/.test(x) && x.split(' ').length < 5) && tests[level].test(x)); if (i >= 0) { out[i] = role; used.add(role); } }
+    for (let level = 0; level < 3; level++) for (const [role, tests] of Object.entries(ROLES)) { if (used.has(role) || !tests[level]) continue; const i = h.findIndex((x, k) => x && !out[k] && !(level && /colou?r|\btype$|\blink$|\burl$/.test(x)) && (level !== 1 || !/\d/.test(x) && x.split(' ').length < 5) && tests[level].test(x)); if (i >= 0) { out[i] = role; used.add(role); } }
     return out;
   }
-  const DONE = /^(done|complete|completed|finished|closed|yes|y|x|true|100 ?%|✓|✔|✅|☑|resolved|cancel+ed|n\/a)$/i;
+  const DONE = /^(done|complete|completed|finished|closed|yes|y|x|true|100 ?%|✓|✔|✅|☑|resolved|cancel+ed|n\/a|termine|terminée?|erledigt|fertig|hecho|completad[oa]|concluid[oa]|concluíd[oa]|готово|выполнен[оа]|сделано|完了|已完成|完成)$/i;
 
+  const EMPTY = /^(-|–|n\/?a|tbd|tba|\?|0)$/i, unitOf = h => /hour|hrs?\b|\(h\)|heures?|stunden/i.test(h) ? ' hours' : /\bmin/i.test(h) ? ' minutes' : /week|wk|semaine|woche/i.test(h) ? ' weeks' : '';
   function table(rows, o) {
     const notes = [], seen = {}, wide = Math.max(...rows.map(r => r.length)), cell = (r, i) => (r[i] ?? '').trim();
     // A loose fit has to look like a heading: a few words, and no number. "Task 12, Ann, 2 days" is a task.
@@ -65,11 +66,20 @@
     if (o.heading === true && at < 0) at = 0; if (o.heading === false) at = -1;
     const heads = Array.from({ length: wide }, (_, i) => at < 0 ? '' : cell(rows[at], i)), body = rows.map((r, i) => ({ r, line: i + 1 })).slice(at + 1).filter(x => x.r.some(c => (c ?? '').trim())), roles = guess(heads);
     const col = i => body.map(x => cell(x.r, i)).filter(Boolean), share = (i, f) => { const l = col(i); return l.length ? l.filter(f).length / l.length : 0; };
+    // A heading is only believed when the cells agree with it. 'start' over plain numbers is no date.
+    const near = (k, i) => o.columns?.[i] !== k, drop = (k, bad) => { const i = roles.indexOf(k); if (i >= 0 && near(k, i) && col(i).length && bad(i)) roles[i] = ''; };
+    for (const k of ['start', 'end']) drop(k, i => share(i, v => !!readDate(v, o.today, o.dates) || EMPTY.test(v)) < .3);
+    drop('days', i => share(i, v => !!readDays(v, o.week) || /^0+(\.0+)?$|^-$/.test(v)) < .3);
+    drop('who', i => share(i, v => /\p{L}/u.test(v)) < .3);
+    drop('task', i => share(i, v => /\p{L}/u.test(v)) < .3);
+    // A goal that is different on every row groups nothing. A milestone like that is the task itself.
+    drop('goal', i => { const l = col(i); if (l.length < 4 || new Set(l).size < l.length * .9) return false; const t = roles.indexOf('task'); if (share(i, v => /\p{L}{3}/u.test(v)) > .6 && !/\d$/.test(l[0]) && (t < 0 || /next|action|note|desc/i.test(heads[t]))) { if (t >= 0) roles[t] = ''; roles[i] = 'task'; return false; } return true; });
     // Columns nobody named are judged by what is in them.
+    const likely = i => { const l = col(i), long = l.join('').length / l.length; return new Set(l).size / l.length * 100 + Math.min(40, long) - (long > 120 ? 40 : 0) - (/note|comment|remark|descr|detail|url|link|path|file|attach/i.test(heads[i]) ? 50 : 0) - (share(i, v => /^\S*[_\d/.]\S*$/.test(v)) > .6 ? 60 : 0); };
     const free = () => heads.map((_, i) => i).filter(i => !roles[i]), has = k => roles.includes(k);
-    if (!has('end') && !has('start')) for (const i of free()) if (!has('end') && share(i, v => !!readDate(v, o.today, o.dates)) > .7) roles[i] = 'end';
+    if (!has('end') && !has('start')) for (const i of free()) if (!has('end') && !/number|\bno\b|\bid\b|wbs|version/i.test(heads[i]) && share(i, v => !!readDate(v, o.today, o.dates)) > .7) roles[i] = 'end';
     if (!has('days')) for (const i of free()) if (!has('days') && at < 0 && share(i, v => !!readDays(v, o.week)) > .8) roles[i] = 'days';
-    if (!has('task')) { const l = free().filter(i => col(i).length && share(i, v => /\p{L}/u.test(v)) > .6).sort((a, b) => new Set(col(b)).size * 100 + col(b).join('').length / 50 - new Set(col(a)).size * 100 - col(a).join('').length / 50); if (l.length) roles[l[0]] = 'task'; else { const g = roles.indexOf('goal'); if (g >= 0) roles[g] = 'task'; } }
+    if (!has('task')) { const l = free().filter(i => col(i).length && share(i, v => /\p{L}/u.test(v)) > .6).sort((a, b) => likely(b) - likely(a)); if (l.length) roles[l[0]] = 'task'; else { const g = roles.indexOf('goal'); if (g >= 0) roles[g] = 'task'; } }
     if (!has('who') && at < 0) for (const i of free()) if (!has('who') && col(i).length > 2 && new Set(col(i)).size <= col(i).length * .7 && share(i, v => /^\p{L}[\p{L} .'-]{0,24}$/u.test(v)) > .8) roles[i] = 'who';
     for (const [i, k] of Object.entries(o.columns || {})) if (+i < wide) { if (k) roles.forEach((r, j) => { if (r === k) roles[j] = ''; }); roles[i] = k; }
     const columns = heads.map((h, i) => ({ name: h || `Column ${i + 1}`, role: roles[i], sample: col(i).slice(0, 2).join(', ') })).filter((c, i) => heads[i] || col(i).length ? Object.assign(c, { i }) : false);
@@ -84,21 +94,25 @@
       if (ix.goal < 0 && !others && wide > 1) { goal = name; continue; }
       const read = (k, f) => { const v = get(x, k); if (!v || /^(-|–|n\/?a|tbd|tba|\?)$/i.test(v)) return null; const r = f(v); if (r === null) (unread[k] ??= []).push(v); return r; };
       const state = get(x, 'done'), number = ix.no >= 0 ? get(x, 'no') : String(items.length + 1);
-      items.push({ line: x.line, name: name.replace(/\s+/g, ' ').slice(0, 120), goal: goal.replace(/\s+/g, ' ').slice(0, 80), who: get(x, 'who'), days: read('days', v => readDays(v, o.week)), start: read('start', v => readDate(v, o.today, o.dates, seen)), end: read('end', v => readDate(v, o.today, o.dates, seen)), done: DONE.test(state) || state === '1' && /%|percent|progress/i.test(heads[ix.done]), after: get(x, 'after'), no: number });
+      items.push({ line: x.line, name: name.replace(/\s+/g, ' ').slice(0, 120), goal: goal.replace(/\s+/g, ' ').slice(0, 80), who: get(x, 'who'), days: read('days', v => readDays(/^\d+(\.\d+)?$/.test(v) ? v + unitOf(heads[ix.days]) : v, o.week) || (/^0+(\.0+)?$/.test(v) ? 1 : null)), start: read('start', v => readDate(v, o.today, o.dates, seen)), end: read('end', v => readDate(v, o.today, o.dates, seen)), done: DONE.test(state) || state === '1' && /%|percent|progress/i.test(heads[ix.done]), after: get(x, 'after'), no: number });
     }
     for (const [k, l] of Object.entries(unread)) notes.push(`${KINDS[k]}: I could not read ${[...new Set(l)].slice(0, 3).map(v => `"${v.slice(0, 40)}"`).join(', ')}${l.length > 3 ? ` and ${l.length - 3} more` : ''}. I left ${l.length === 1 ? 'it' : 'them'} out.`);
     if (filled) notes.push('An empty goal cell takes the goal above it.');
-    return { columns, items, notes, either: !!seen.either, table: true, heading: at + 1 };
+    return { columns, items, notes, either: !!seen.either, table: true, heading: at + 1, odd: at < 0 || guess(heads).filter(Boolean).length > (guess(heads).includes('task') ? 0 : 1) ? '' : 'None of these headings is one I know, so this may not be a list of tasks.' };
   }
 
   const BULLET = /^\s*(?:[-*•–▪◦‣·]|\d{1,3}[.)])\s+/, BOX = /^\s*(?:[-*•]\s*)?\[( |x|X|✓)?\]\s*/;
+  const GROUP = /^(everyone|everybody|all of us|all|the team|team|whole team|us|we)$/i;
   const TITLE = s => /^(me|i|us|we|my \w+|mom|dad)$/i.test(s) || /^(\p{Lu}[\p{L}.'’-]*)( (\p{Lu}[\p{L}.'’-]*|and|&|\+|of|the)){0,4}$/u.test(s) && s.length < 40;
   function list(lines, o) {
     const notes = [], seen = {}, items = [], goals = {}, date = v => readDate(v, o.today, o.dates, seen);
     const marked = lines.filter(l => BULLET.test(l.text) || BOX.test(l.text)).length, one = new RegExp(`^(?:${DATE})$`, 'i');
     const isGoal = (l, i) => { const t = l.text.trim(); if (/^#+\s/.test(t) || /:$/.test(t)) return true; if (BULLET.test(l.text) || BOX.test(l.text) || /^\s/.test(l.text)) return false; const n = lines[i + 1]?.text; return !!n && (marked ? BULLET.test(n) || BOX.test(n) : /^\s+\S/.test(n)); };
-    let goal = '';
+    let goal = '', numbered = 0, solid = 0; const off = [];
     lines.forEach((l, i) => {
+      // 'Ana is on vacation Jan 5 to Jan 9' is no task. Those days stay free.
+      const gone = l.text.replace(BULLET, '').trim().replace(/[.!]$/, '').match(new RegExp(`^(I|[\\p{L}][\\p{L} .'-]{0,30}?)(?: is| are| am| will be|'s|’s|'m|’m)?,? +(?:gone|away|off|out|sick|ill|busy|travell?ing|unavailable|not available|not here|(?:on|has|have|having) (?:a |an )?(?:vacation|holiday|leave|trip|day off|days off)|on (?:his|her|their|my) (?:vacation|holiday))(?: from| on| until| till| through)?,? +(${DATE})(?: *(?:-|–|to|until|till|through|and) *(${DATE}|\\d{1,2}))?$`, 'iu'));
+      if (gone && date(gone[2])) { const a = date(gone[2]), b = gone[3] ? /^\d+$/.test(gone[3]) ? a.slice(0, 8) + gone[3].padStart(2, '0') : date(gone[3]) : a, till = /\b(until|till|through) +\S+( \S+)?$/i.test(l.text) && !gone[3]; if (b && b >= a) { off.push({ who: /^(i|me)$/i.test(gone[1]) ? 'Me' : gone[1].trim(), from: till ? o.today : a, to: b, line: l.n }); return; } }
       const head = isGoal(l, i), done = /^\s*(?:[-*•]\s*)?\[[xX✓]\]/.test(l.text) || /[✓✔✅]\s*$/.test(l.text) || /[,(]\s*done\)?\s*$/i.test(l.text);
       let t = l.text.replace(BOX, '').replace(BULLET, '').replace(/^#+\s*/, '').replace(/[✓✔✅]\s*$/, '').replace(/[,(]\s*done\)?\s*$/i, '').trim().replace(/:$/, '').trim(); if (!t) return;
       const it = { line: l.n, name: '', goal, who: '', days: null, start: null, end: null, done, after: '', needs: [], no: '' };
@@ -108,30 +122,36 @@
         let m;
         if ((m = p.match(new RegExp(`^needs? (.+?)(?: from (.+?))?,? (?:by|on|due|arriv\\w+(?: on)?|comes?(?: on)?) (${DATE})$`, 'i'))) && date(m[3])) { it.needs.push({ name: m[1], from: m[2] || '', due: date(m[3]) }); continue; }
         if ((m = p.match(new RegExp(`^(?:by|due(?: on| by)?|before|until|deadline:?|ends?(?: on)?|finish(?: by)?) +(${DATE})$`, 'i'))) && date(m[1])) { it.end = date(m[1]); continue; }
-        if ((m = p.match(new RegExp(`^(?:starts?(?: on)?|from|on) +(${DATE})$`, 'i'))) && date(m[1])) { it.start = date(m[1]); continue; }
+        if ((m = p.match(new RegExp(`^(?:starts?(?: on)?|from|on) +(${DATE})$`, 'i'))) && date(m[1])) { it.start = date(m[1]); it.on = /^on /i.test(p); continue; }
         if ((m = p.match(new RegExp(`^(?:from +)?(${DATE}) +(?:to|until|through) +(${DATE})$`, 'i'))) && date(m[1]) && date(m[2])) { it.start = date(m[1]); it.end = date(m[2]); continue; }
-        if (one.test(p) && date(p)) { it.end = date(p); continue; }
+        // 'by Jan 9' is a deadline. 'on Jan 9', or the date alone, is the day itself.
+        if (one.test(p) && date(p)) { it.start = date(p); it.on = true; continue; }
         if (readDays(p, o.week) && /\D/.test(p)) { it.days = readDays(p, o.week); continue; }
         if ((m = p.match(/^(?:after|once|waits? for) +(.+)$/i)) && rest.length) { it.after += (it.after ? ';' : '') + m[1]; continue; }
         if ((m = p.match(/^(?:@|by +|who: *|owner: *)(.+)$/i)) && rest.length && !date(m[1])) { it.who = m[1]; continue; }
         // The same things at the end of a piece, without a comma.
         for (let go = true; go;) { go = false;
           if ((m = p.match(new RegExp(`^(.+?) +(?:by|due|before|until) +(${DATE})$`, 'i'))) && date(m[2])) { it.end = date(m[2]); p = m[1]; go = true; }
+          else if ((m = p.match(new RegExp(`^(.+?) +(?:on +)?(${DATE})$`, 'i'))) && date(m[2]) && !/\b(the|a|for|every|each|next|last|this|before|after|until|from|since)$/i.test(m[1])) { it.start = date(m[2]); it.on = true; p = m[1]; go = true; }
           else if ((m = p.match(new RegExp(`^(.+?) +${LONG}$`, 'i'))) && !/\b(for|in|every|within|the|last|first|next)$/i.test(m[1])) { it.days ??= readDays(p.slice(m[1].length), o.week); p = m[1]; go = true; }
           else if ((m = p.match(/^(.+?) +@(\S+)$/))) { it.who = m[2]; p = m[1]; go = true; }
         }
         rest.push(p);
       }
       it.rest = rest; it.name = rest[0] || t;
-      if (head) { goal = rest.join(', ') || t; goals[goal] = { ...goals[goal], ...(it.end && { end: it.end }) }; return; }
+      if (head) { goal = rest.join(', ') || t; const e = it.end || it.on && it.start; goals[goal] = { ...goals[goal], ...(e && { end: e }) }; return; }
+      if (it.on && !it.end && !(it.days > 1)) it.end = it.start; if (/^\s*\d{1,3}[.)]\s/.test(l.text)) numbered++; if (it.on || it.end || it.days || it.start || BULLET.test(l.text) || BOX.test(l.text)) solid++;
       items.push(it);
     });
     // The last left-over piece is a person when it looks like a name, or is on two lines or more.
     const count = {}; for (const it of items) if (it.rest.length > 1) { const k = it.rest.at(-1).toLowerCase(); count[k] = (count[k] || 0) + 1; }
-    for (const it of items) { if (it.rest.length > 1 && !it.who) { const p = it.rest.at(-1); if (TITLE(p) || count[p.toLowerCase()] > 1 && p.length < 30) { it.who = p; it.rest.pop(); } } it.name = it.rest.join(', ').slice(0, 120) || it.name; delete it.rest; }
+    // Names seen at the end of a line are names in the middle of another line too.
+    const sure = new Set(items.filter(x => x.who || x.rest.length > 1 && TITLE(x.rest.at(-1))).map(x => (x.who || x.rest.at(-1)).toLowerCase()));
+    for (const it of items) { if (it.rest.length > 1 && !it.who) { const like = p => TITLE(p) || GROUP.test(p) || p.length < 30 && (count[p.toLowerCase()] > 1 || sure.has(p.toLowerCase())); let k = it.rest.length - 1; while (k > 0 && !sure.has(it.rest[k].toLowerCase())) k--; if (!k) { k = it.rest.length - 1; while (k > 0 && !like(it.rest[k])) k--; } if (k > 0) { it.who = it.rest[k]; it.rest.splice(k, 1); } } it.name = it.rest.join(', ').slice(0, 120) || it.name; delete it.rest; }
     // 'after ...' without a comma counts only when it names another line.
     for (const it of items) if (!it.after) { const m = it.name.match(/^(.+?) +(?:after|once) +(.+)$/i); if (m && find(m[2], items.filter(x => x !== it)).length) { it.name = m[1]; it.after = m[2]; } }
-    return { columns: [], items, goals, notes, either: !!seen.either, table: false };
+    const chat = items.filter(x => /^(hi|hey|hello|thanks?|thank you|ok|okay|yes|no|how|what|why|who|when|where|is|are|do|does|can|could|would|i|we|you|he|she|it|they|this|that|there|the|a|an|<|\{|\/\/|[-\d.,;]+$)(?=\b|$|\W)/i.test(x.name)).length;
+    return { columns: [], items, goals, notes, off, numbered: numbered > items.length / 2, either: !!seen.either, table: false, odd: items.length && !solid && !Object.keys(goals).length && !items.some(x => x.who) && chat >= items.length / 2 ? 'This does not look like a list of tasks.' : '' };
   }
 
   const words = s => flat(s).split(' ').filter(w => w && !['the', 'a', 'an', 'of', 'to', 'is', 'are', 'done', 'finished'].includes(w));
@@ -152,29 +172,42 @@
     // It is a table when tabs, or the same number of commas or semicolons, cut most lines into columns. Bullets mean a list.
     const cut = c => lines.filter(l => l.text.split(c).length > 1).length / lines.length, bullets = lines.filter(l => BULLET.test(l.text) || BOX.test(l.text)).length / lines.length;
     let rows = null; const { parse } = root.planParse || {};
+    // The same number of cells on nearly every line, under a first line without dates or numbers, is a table too, whatever the headings say.
+    const steady = c => { if (lines.length < 3 || cut(c) < .8) return false; const l = parse(text, c).rows.filter(r => r.some(x => (x ?? '').trim())), n = l[0]?.length || 0; if (n < 3 || l.filter(r => r.length === n).length < l.length * .8) return false; const cells = l[0].map(x => (x ?? '').trim()); return !cells.some(x => readDate(x, o.today) || readDays(x, o.week) || /^\d/.test(x) || /^(me|i)$/i.test(x)) && (n > 3 || cells.some(x => /_|[a-z][A-Z]/.test(x))) && !cells.some(x => /^(after|by|needs?|due) /i.test(x)); };
     const first = lines.slice(0, 15).some(l => [',', ';'].some(c => guess(l.text.split(c)).filter(Boolean).length > 1));
-    const by = cut('\t') > .5 ? '\t' : bullets < .3 && first ? [',', ';'].sort((a, b) => cut(b) - cut(a)).find(c => cut(c) > .6) : null; if (by) rows = parse(text, by).rows;
-    const r = rows ? table(rows, o) : list(lines, o); r.goals ??= {};
+    // Cells with several lines inside quotes hide the columns from a line by line look.
+    const quoted = c => { if (!text.includes('"') || guess(lines[0].text.split(c)).filter(Boolean).length < 3) return false; const l = parse(text, c).rows.filter(r => r.some(x => (x ?? '').trim())); return l.length > 1 && l.length < lines.length && l.filter(r => r.length === l[0].length).length > l.length * .8; };
+    const by = cut('\t') > .5 ? '\t' : [',', ';'].find(quoted) || (bullets < .3 && first ? [',', ';'].sort((a, b) => cut(b) - cut(a)).find(c => cut(c) > .6) : bullets < .3 ? [',', ';', '|'].find(steady) ?? null : null); if (o.heading === undefined && by && !first) o.heading = by !== '\t' || undefined; if (by) rows = parse(text, by).rows;
+    const r = rows ? table(rows, o) : list(lines, o); r.goals ??= {}; r.off ??= [];
+    // Most dates long past: an old plan. The page asks if it should start again.
+    const days = r.items.flatMap(x => [x.start, x.end]).filter(Boolean).sort(); if (days.length && days[Math.floor(days.length * .8)] < iso(utc(o.today) - 45 * DAY)) r.old = days[0];
+    if (r.items.length > 600) r.odd ||= 'This is far longer than a plan. It may be data and not a list of tasks.';
     if (r.items.length > 600) { r.notes.unshift(`There are ${r.items.length} tasks. I used the first 600.`); r.items.length = 600; }
     return r;
   }
 
-  // options: {today, week, any: true | false | undefined, things: a plan to add to, me: the name used when nobody is named}
+  // options: {today, week, begin: a new first day for the whole list, any: true | false | undefined, things: a plan to add to, me: the name used when nobody is named}
   function makePlan(read, options) {
     const { today, week } = options, notes = [], old = options.things || { job: [], step: [], order: [], supplier: [], crew: [] }, blank = { job: [], step: [], order: [], supplier: [], crew: [] };
     const cal = root.createMap({ today, week, things: blank }), now = cal.now, off = s => week !== 7 && [0, 6].includes(new Date(utc(s)).getUTCDay()), dayOf = s => cal.toDay(s) + (off(s) ? 1 : 0);
-    const all = read.items, items = all.filter(x => !x.done), left = all.length - items.length; if (left) notes.push(`${left} finished ${left === 1 ? 'task is' : 'tasks are'} left out.`);
+    // An old plan, or one that is finished, can be used again from a new first day. Weekdays stay weekdays.
+    let all = read.items; const firsts = all.flatMap(x => [x.start, x.end]).filter(Boolean).sort();
+    if (options.begin && firsts.length) { let by = Math.round((utc(options.begin) - utc(firsts[0])) / DAY); if (week !== 7) by = Math.ceil(by / 7) * 7; const mv = s => s && iso(utc(s) + by * DAY); all = all.map(x => ({ ...x, done: false, start: mv(x.start), end: mv(x.end) })); read = { ...read, items: all, goals: Object.fromEntries(Object.entries(read.goals || {}).map(([k, g]) => [k, { ...g, end: mv(g.end) }])) }; }
+    const items = all.filter(x => !x.done), left = all.length - items.length; if (left) notes.push(`${left} finished ${left === 1 ? 'task is' : 'tasks are'} left out.`);
     if (!items.length) return { things: null, notes: [...notes, all.length ? 'Everything on this list is done.' : 'There are no tasks yet.'], tasks: [] };
     const things = { job: old.job.map(x => ({ ...x })), step: old.step.map(x => ({ ...x })), order: old.order.map(x => ({ ...x })), supplier: old.supplier.map(x => ({ ...x })), crew: old.crew.map(x => ({ ...x })) };
-    const grouped = items.some(x => x.goal), dated = items.filter(x => x.start || x.end).length >= items.length / 2, linked = items.some(x => x.after);
-    // In order, or any order? When most tasks have their own dates, or a table or a list without goals says what waits for what, those decide. Anything else is taken from top to bottom.
-    const loose = options.any ?? (dated || linked && (read.table || !grouped));
+    const grouped = items.some(x => x.goal);
+    // In order, or side by side? An order is never made up: only a numbered list, or a written 'after', gives one.
+    const loose = options.any ?? !read.numbered;
 
     // People. The first name of several does the task, because one task has one person here.
-    const crews = {}, who = {}; for (const c of things.crew) crews[c.name.toLowerCase()] = c; let shared = 0, nobody = 0;
+    // A list with its own dates and no names at all doesn't say that one person does everything, so its tasks may overlap.
+    const alone = !items.some(x => x.who) && !old.step.length && items.length > 1 && items.filter(x => x.start || x.end).length >= items.length * .6; if (alone) notes.push('Nobody is named, so tasks may run at the same time.');
+    const crews = {}; for (const c of things.crew) crews[c.name.toLowerCase()] = c; let shared = 0, nobody = 0;
     const person = raw => { let l = raw.split(/\s*(?:,|;|\/|&|\+|\band\b)\s*/i).map(s => s.replace(/^@/, '').trim()).filter(Boolean); if (l.length > 1) shared++; let n = l[0] || ''; if (/^(i|myself|my ?self)$/i.test(n)) n = 'Me'; if (/^me$/i.test(n)) n = 'Me';
       if (!n || /^(tbd|tba|\?|-|n\/a|none|nobody|unassigned|open)$/i.test(n)) { nobody++; n = items.some(x => x.who) ? 'Nobody yet' : options.me || 'Me'; }
-      n = cap(n).slice(0, 60); return (crews[n.toLowerCase()] ??= (() => { const c = { id: 'crew:' + n.toLowerCase(), name: n, ...(n === 'Nobody yet' && { many: true }) }; things.crew.push(c); return c; })()).id; };
+      if (GROUP.test(n)) n = 'Everyone';
+      n = cap(n).slice(0, 60); return (crews[n.toLowerCase()] ??= (() => { const c = { id: 'crew:' + n.toLowerCase(), name: n, ...((/^(Nobody yet|Everyone)$/.test(n) || alone) && { many: true }) }; things.crew.push(c); return c; })()).id; };
     // Goals. A task without a goal is its own goal, so its own date is kept.
     const jobs = {}; for (const j of things.job) jobs[j.name.toLowerCase()] = { j, own: false, last: null };
     const count = {}, tasks = items.map(x => {
@@ -210,14 +243,25 @@
     const base = {}; for (const s of old.step) if (!s.done) (base[s.crew] ??= []).push([cal.toDay(s.start), cal.toDay(s.start) + s.days]);
     const many = Object.fromEntries(things.crew.map(c => [c.id, !!c.many]));
     const wants = t => { if (!t.x.start) return null; const s = dayOf(t.x.start); return s >= now || s + t.days > now ? s : null; };
+    // Days somebody is away. They stay free when the dates are set.
+    const away = {}; for (const c of things.crew) for (const [a, b] of c.off || []) (away[c.id] ??= []).push([cal.toDay(a), cal.toDay(b) + 1]);
+    for (const x of read.off || []) { const id = person(x.who), c = things.crew.find(c => c.id === id); (c.off = [...(c.off || [])]).push([x.from, x.to]); (away[id] ??= []).push([cal.toDay(x.from), cal.toDay(x.to) + 1]); notes.push(`${c.name === 'Me' ? 'You are' : c.name + ' is'} away ${x.from === x.to ? 'on ' + say(x.from) : `from ${say(x.from)} to ${say(x.to)}`}. Those days stay free.`); }
+    const spot = new Map(tasks.map((t, i) => [t, i]));
     function lay(rule) {
-      const busy = {}; for (const c in base) busy[c] = base[c].slice(); const at = new Map(), rest = new Set(tasks);
-      const fits = (c, a, n) => many[c] || !(busy[c] || []).some(([p, q]) => a < q && a + n > p);
-      const soon = t => { const w = wants(t); let a = Math.max(now, t.land ?? now, t.floor ?? now, ...t.pre.map(p => at.get(p) + p.days)); if (w !== null) { if (w < now && !t.pre.length && !t.land && fits(t.crew, w, t.days)) return w; a = Math.max(a, w); } while (!fits(t.crew, a, t.days)) a++; return a; };
+      // Taken days for each person. A place only ever moves later, so each task keeps its last try.
+      const busy = {}, take = (c, a, z) => { const k = busy[c] ??= new Set(); for (let d = a; d < z; d++) k.add(d); }; for (const c in base) for (const [a, z] of base[c]) take(c, a, z); for (const c in away) for (const [a, z] of away[c]) take(c, a, z);
+      const at = new Map(), wait = new Map(tasks.map(t => [t, t.pre.length])), ready = [];
+      const hit = (c, a, n) => { const k = busy[c]; if (many[c] || !k) return -1; for (let d = a + n - 1; d >= a; d--) if (k.has(d)) return d; return -1; };
+      const push = (t, a) => { for (let d; (d = hit(t.crew, a, t.days)) >= 0;) a = d + 1; return a; };
+      const soon = t => { const w = wants(t); let a = Math.max(now, t.land ?? now, t.floor ?? now, ...t.pre.map(p => at.get(p) + p.days)); if (w !== null) { if (w < now && !t.pre.length && !t.land && hit(t.crew, w, t.days) < 0) return w; a = Math.max(a, w); } return push(t, a); };
+      const add = t => ready.push({ t, a: soon(t), l: last(t) - t.days, i: spot.get(t) }); for (const t of tasks) if (!t.pre.length) add(t);
       // Work that is under way comes first, because it already has its place.
-      while (rest.size) {
-        const ready = [...rest].filter(t => t.pre.every(p => at.has(p))).map(t => ({ t, a: soon(t), l: last(t) - t.days, i: tasks.indexOf(t) }));
-        ready.sort((x, y) => (y.a < now) - (x.a < now) || rule(x, y) || x.i - y.i); const { t, a } = ready[0]; at.set(t, a); (busy[t.crew] ??= []).push([a, a + t.days]); rest.delete(t);
+      const first = (x, y) => (y.a < now) - (x.a < now) || rule(x, y) || x.i - y.i;
+      while (ready.length) {
+        let k = 0; for (let i = 1; i < ready.length; i++) if (first(ready[i], ready[k]) < 0) k = i;
+        const { t, a } = ready[k]; ready[k] = ready.at(-1); ready.pop(); at.set(t, a); take(t.crew, a, a + t.days);
+        if (!many[t.crew]) for (const x of ready) if (x.t.crew === t.crew && x.a < a + t.days && a < x.a + x.t.days) x.a = x.a < now ? soon(x.t) : push(x.t, x.a);
+        for (const p of post.get(t)) { const n = wait.get(p) - 1; wait.set(p, n); if (!n) add(p); }
       }
       let late = 0, end = 0; for (const t of tasks) { const e = at.get(t) + t.days - 1, by = t.x.end ? cal.toDay(t.x.end) : null; if (by !== null) late += Math.max(0, e - by); if (t.g.end) late += Math.max(0, e - cal.toDay(t.g.end)); end += e; }
       return { at, late, end };
@@ -238,7 +282,7 @@
     if (shared) notes.push(`${shared} ${shared === 1 ? 'task has' : 'tasks have'} more than one person. The first one is used.`);
     if (nobody && items.some(x => x.who)) notes.push(`${nobody} ${nobody === 1 ? 'task has' : 'tasks have'} nobody yet. ${nobody === 1 ? 'It is' : 'They are'} under "Nobody yet".`);
     const names = things.crew.map(c => c.name); for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (root.planParse.typo(names[i], names[j]) && flat(names[i]) !== flat(names[j])) notes.push(`"${names[i]}" and "${names[j]}" look like the same person. They are planned as two.`);
-    return { things, notes, loose, grouped, tasks: tasks.map(t => ({ id: t.id, name: t.x.name, goal: t.g.j.name, who: things.crew.find(c => c.id === t.crew).name, start: t.start, end: t.end, days: t.days, due: t.x.end, late: !!(t.g.j.promised && t.end > t.g.j.promised), line: t.x.line })) };
+    return { things, notes, loose, grouped, due: tasks.some(t => t.x.end || t.g.end), tasks: tasks.map(t => ({ id: t.id, name: t.x.name, goal: t.g.j.name, who: things.crew.find(c => c.id === t.crew).name, ask: !t.x.who && items.some(x => x.who), start: t.start, end: t.end, days: t.days, due: t.x.end, late: !!(t.g.j.promised && t.end > t.g.j.promised), line: t.x.line })) };
   }
   const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s, say = s => new Date(s + 'T00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
 

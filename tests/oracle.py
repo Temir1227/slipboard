@@ -23,7 +23,7 @@ def run(data, problem, fixes):
     EVERY_DAY = data.get("week") == 7
     T = data["things"]
     today = on_workday(iso(data["today"]))
-    steps = {s["id"]: s for s in T["step"]}
+    steps = {s["id"]: dict(s) for s in T["step"]}
     orders = {o["id"]: o for o in T["order"]}
     rate = {c["id"]: c.get("standin") for c in T["crew"]}
     shops = {s["id"]: s for s in T["supplier"]}
@@ -46,6 +46,14 @@ def run(data, problem, fixes):
             o = orders[f["order"]]
             due[f["order"]] = add_workdays(today, shops[f["supplier"]]["lead"])
             cost += o["cost"] * (shops[f["supplier"]]["price"] / shops[o["supplier"]]["price"] - 1)
+            continue
+        if f["kind"] == "give":
+            s = steps[f["step"]]
+            line[s["crew"]].remove(f["step"])
+            s["crew"] = f["to"]
+            q = line.setdefault(f["to"], [])
+            at = next((n for n, k in enumerate(q) if iso(steps[k]["start"]) >= today and (steps[k]["start"], k) > (s["start"], f["step"])), len(q))
+            q.insert(at, f["step"])
             continue
         q = line[steps[f["step"]]["crew"]]
         q.remove(f["step"])

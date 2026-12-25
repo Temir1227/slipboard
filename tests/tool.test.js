@@ -67,6 +67,7 @@ test('two customers called Reyes, and shortened names: it asks, and does not gue
 });
 
 test('every date, fee and cost matches the day-by-day walk', () => {
+  let given = 0;
   assert.ok(clean.length >= 40, 'clean plans: ' + clean.length);
   assert.equal(new Set(clean.map(c => new Date(c.input.today).getUTCDay())).size, 7);
   const sets = [sample().data, ...clean.map(c => c.got.data)].map((data, k) => {
@@ -76,6 +77,7 @@ test('every date, fee and cost matches the day-by-day walk', () => {
       const problem = { ...p, days };
       cases.push({ problem, fixes: [] });
       for (const o of map.fixes(problem).slice(0, 4)) cases.push({ problem, fixes: [o.fix] });
+      for (const o of map.helpers(problem).slice(0, 2)) { cases.push({ problem, fixes: [o.fix] }); const next = createMap(map.apply(problem, [o.fix])); assert.deepEqual(next.play().start, map.play(problem, [o.fix]).start); given++; }
       if (!k || days === 7) cases.push({ problem, fixes: map.plan(problem).fixes });
     }
     return { data, cases };
@@ -92,7 +94,7 @@ test('every date, fee and cost matches the day-by-day walk', () => {
       near(r.cost, w.cost);
     });
   });
-  console.log(`${sets.length} plans, ${n} cases compared`);
+  console.log(`${sets.length} plans, ${n} cases compared, ${given} with a task handed over`); assert.ok(given > 100);
 });
 
 test('with no problem, nothing moves', () => {
@@ -291,7 +293,7 @@ test('with waits between jobs, every date still matches the day-by-day walk', ()
     const map = createMap(data), cases = [{ problem: { days: 0 }, fixes: [] }];
     for (const p of [...map.open.map(o => ({ orders: [o] })), ...data.things.crew.map(c => ({ crew: c.id })), ...running(data).map(s => ({ step: s.id }))]) {
       const problem = { ...p, days: 6 }; cases.push({ problem, fixes: [] });
-      for (const o of map.fixes(problem).slice(0, 3)) cases.push({ problem, fixes: [o.fix] });
+      for (const o of [...map.fixes(problem).slice(0, 3), ...map.helpers(problem).slice(0, 1)]) cases.push({ problem, fixes: [o.fix] });
     }
     return { data, cases };
   });
@@ -338,7 +340,7 @@ test('any order, several at once, away later and overdue steps match the day-by-
     const map = createMap(data), cases = [{ problem: { days: 0 }, fixes: [] }], over = data.things.step.filter(s => map.planned[s.id] + s.days <= map.now).slice(-3);
     for (const p of [...map.open.map(o => ({ orders: [o] })), ...data.things.crew.flatMap(c => [0, 2, 5, 9].map(n => ({ crew: c.id, from: map.toDate(map.now + n) }))), ...[...running(data), ...over].map(s => ({ step: s.id }))]) {
       const problem = { ...p, days: 4 }; cases.push({ problem, fixes: [] });
-      for (const o of map.fixes(problem).slice(0, 3)) cases.push({ problem, fixes: [o.fix] });
+      for (const o of [...map.fixes(problem).slice(0, 3), ...map.helpers(problem).slice(0, 1)]) cases.push({ problem, fixes: [o.fix] });
     }
     return { data, cases };
   });
