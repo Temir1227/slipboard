@@ -21,7 +21,19 @@ Every plan has the same few kinds of things, with the same links between them. O
 | where things come from | shop | supplier | supplier |
 | something on its way | delivery | delivery | delivery |
 
-For your own plan, pick the closest set, type your own word for any of the five, and say whether weekends count.
+## Your own plan
+Press **Make my own plan** and write one line for each task, paste a table, or open an Excel or CSV file with any headings. The page shows how it reads each line, and sets the dates itself: who is free, what has to end first, and what is due soonest. Only the task is needed.
+
+```
+Moving out, by Jan 12:
+- Pack the boxes, me, 3 days, needs boxes from U-Haul on Jan 6
+- Load the truck, Sam, 1 day
+- Clean the old place, Dana, after load the truck
+```
+
+In your own plan nothing counts as done until you say so. Each day the page asks about the tasks and deliveries that should be finished by then. **More**, **Files and sharing** has a link that opens the plan on another device, a copy to keep, and a calendar file. The link holds the plan itself, after the # sign, so it is not sent to the web server. Anyone who has the link can read the plan.
+
+You can type your own word for each of the five kinds, and say whether weekends count.
 
 ## What is in it
 - **How it works**: a tour in four steps. It opens the first time, and it uses a copy of the example, so it never changes your work.
@@ -29,16 +41,17 @@ For your own plan, pick the closest set, type your own word for any of the five,
 - **Find a way to catch up**: the page shows its search one step at a time, with the real numbers from each step.
 - **Check my notes**: after a save, paste notes, messages or emails. It marks the lines that still state the old date, person or shop. When a line does not name the step in its own words ("boxes go out Feb 1"), the small model works out which step it is, and its answer counts only if that step really had that date. It can miss lines. A weekday alone is read as the next one and is never called certain.
 - **Schedule**: every task on a board, by part or by person, with deliveries and promised dates.
-- **Lists**: tables of the five kinds. Add, edit and delete. A change that breaks the schedule is refused with the reason.
-- **More**: compare plans, load and save files, and a history with a way back.
+- **Lists**: tables of the five kinds. Add, edit and delete. When dates clash, it says why and offers to move them.
+- **More**: add a list, compare plans, share and save the plan, and a history with a way back.
 
 ## How it works
-A step starts when its material has landed, the step before it is done, any other step it waits for is done, and the person, crew or machine is free. `engine.js` plays a delay through those three rules. Every fix is played through the whole schedule before it is offered. The plan search tries many combinations. It is not a proof that nothing cheaper exists.
+A step starts when its material has landed, the step before it is done, any other step it waits for is done, and the person, crew or machine is free. A task that has not been marked done holds up what comes after it. `engine.js` plays a delay through those rules. Every fix is played through the whole schedule before it is offered. The plan search tries many combinations. It is not a proof that nothing cheaper exists.
 
 | File | Job |
 |---|---|
 | `engine.js` | dates, reasons, fixes, saving a new schedule |
 | `load.js` | reads and checks tables, and writes them |
+| `plan.js` | reads a plain list, a table with any headings or an Excel file, and sets the dates |
 | `notes.js` | finds lines in notes that still state the old plan |
 | `model.js` | the small model, 4.9 MB, loaded only when Check my notes opens |
 | `map3d.js` | draws the 3D map on a plain canvas, with no library |
@@ -53,12 +66,13 @@ python3 build.py
 node --test tests/*.test.js
 node tests/page.check.js <path to playwright> <path to chrome>
 ```
-The tests compare 9,720 cases with a second, separate day-by-day program in Python (3,323 of them have steps that wait for other jobs), save 1,502 changed schedules and check that each one holds together, and try 26 broken sets of tables that must be refused. The note checker was scored on 58 out-of-date lines it had not seen, in made-up shop notes: it found 56, with no wrong flags. That is not proof on real notes.
+The tests compare 14,314 cases with a second, separate day-by-day program in Python, read 3,000 messy made-up lists and tables, save 1,502 changed schedules and check that each one holds together, and try 26 broken sets of tables that must be refused. The note checker was scored on 58 out-of-date lines it had not seen, in made-up shop notes: it found 56, with no wrong flags. That is not proof on real notes.
 
 ## Limits
 - It plans in whole days, with or without weekends. No hours, no shifts, no holidays.
-- A person or machine does one step at a time, and the steps of a job run one after another. A step can also wait for any step of another job.
-- It is not connected to any other system. Up to 100 jobs and 600 steps.
+- A person does one step at a time, and the steps of a job run one after another, unless you say otherwise for that person or job. One step has one person.
+- It guesses what each column of a table is. The page shows the guess, and you can change it.
+- It is not connected to any other system. A shared link is a copy, so two people do not see each other's changes. Up to 600 steps.
 - It has not been used on a real plan yet.
 - On 74 made-up everyday notes it had not seen, the small model named the right step for 40 of the 55 notes that have one. Of the 42 steps it named, 40 were right. It mixes up steps that are close to each other, such as sewing a dress and altering it.
 - The rule behind it was tested on 337,886 real flights that followed a late plane. It found 74% of the late ones, and 90% of its warnings were right. It beat a simpler model by 3.5 points. The mark set in advance was 10, so that test was missed.

@@ -4,23 +4,23 @@
 (function (root) {
   'use strict';
   const TABLES = {
-    jobs: { need: ['Job', 'Promised finish'], can: ['Late fee per day', 'Address', 'Customer'] },
+    jobs: { need: ['Job', 'Promised finish'], can: ['Late fee per day', 'Address', 'Customer', 'Any order'] },
     steps: { need: ['Job', 'Step no', 'Step', 'Crew', 'Start', 'Workdays'], can: ['Waits for'] },
     orders: { need: ['Order', 'Supplier', 'Job', 'Step no', 'Due'], can: ['Item', 'Cost'], optional: true },
     suppliers: { need: ['Supplier', 'Sells', 'Lead time', 'Price against usual'], can: [], optional: true },
-    crews: { need: ['Crew', 'Stand-in cost per day'], can: [], optional: true },
+    crews: { need: ['Crew', 'Stand-in cost per day'], can: ['Several at once'], optional: true },
   };
-  const LIMIT = { jobs: 100, steps: 600, orders: 1000 };
+  const LIMIT = { jobs: 600, steps: 600, orders: 1000 };
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
   const FILLER = new Set(['co', 'inc', 'llc', 'ltd', 'the', 'and', 'group', 'grp']);
   const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const flat = s => s.toLowerCase().replace(/\(.*?\)/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
   // Comma, semicolon or tab. Cells copied from a spreadsheet arrive with tabs.
-  function parse(text) {
+  function parse(text, by) {
     text = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
     const head = text.split('\n').find(l => l.trim()) || '';
-    const sep = ['\t', ';', ','].sort((a, b) => head.split(b).length - head.split(a).length)[0];
+    const sep = by || ['\t', ';', ','].sort((a, b) => head.split(b).length - head.split(a).length)[0];
     const rows = [];
     let row = [], cell = '', quoted = false;
     for (let i = 0; i < text.length; i++) {
@@ -125,6 +125,7 @@
       if (!ok || n < min || n > max || (whole && n % 1)) { bad(table, r.row, `${h} "${v}" should be a ${whole ? 'whole ' : ''}number${min ? ` of ${min} or more` : ''}.`); return null; }
       return n;
     };
+    const yes = v => /^(y|yes|x|true|1)$/i.test(v || '');
     const isWeekend = iso => [0, 6].includes(new Date(iso + 'T00:00Z').getUTCDay());
 
     // Finds the one thing a written name means, or asks. list: [{id, name, text}]
@@ -174,7 +175,7 @@
 
     unique('jobs', read.jobs, 'Job', 'Job');
     const jobs = read.jobs.map(r => ({ id: 'job:' + r.Job.toLowerCase(), name: text('jobs', r, 'Job'), promised: date('jobs', r, 'Promised finish'),
-      fee: number('jobs', r, 'Late fee per day', { blank: 0 }), address: r.Address, customer: r.Customer, row: r.row }));
+      fee: number('jobs', r, 'Late fee per day', { blank: 0 }), address: r.Address, customer: r.Customer, ...(yes(r['Any order']) && { any: true }), row: r.row }));
     const jobList = read.jobs.filter(r => r.Job).map(r => ({ id: 'job:' + r.Job.toLowerCase(), name: r.Job, text: [r.Job, r.Address, r.Customer].join(' ') }));
 
     unique('suppliers', read.suppliers, 'Supplier', 'Supplier');
@@ -184,7 +185,7 @@
         lead: number('suppliers', r, 'Lead time', { whole: true, max: 400, blank: undefined }), price: number('suppliers', r, 'Price against usual', { min: 0.01, max: 100, blank: undefined }) }))
       : listFrom(read.orders, 'Supplier', 'sup:').map(({ id, name }) => ({ id, name }));
     const crews = read.crews.length
-      ? read.crews.map(r => ({ id: 'crew:' + r.Crew.toLowerCase(), name: text('crews', r, 'Crew'), standin: number('crews', r, 'Stand-in cost per day', { blank: undefined }) }))
+      ? read.crews.map(r => ({ id: 'crew:' + r.Crew.toLowerCase(), name: text('crews', r, 'Crew'), standin: number('crews', r, 'Stand-in cost per day', { blank: undefined }), ...(yes(r['Several at once']) && { many: true }) }))
       : listFrom(read.steps, 'Crew', 'crew:').map(({ id, name }) => ({ id, name }));
     const named = list => list.map(x => ({ ...x, text: x.name }));
 
@@ -200,11 +201,12 @@
       steps.push(stepAt[id] = { id, no, name, job, crew, start, days, row: r.row });
     }
     // 'Waits for' names steps of other jobs, with ; between them: 'Load the truck', or 'Moving day / 2' when a name is used twice.
-    // A job's name alone means its last step. Names may hold a ; themselves, so the longest piece that fits is taken.
+    // A job's name alone means the whole job. Names may hold a ; themselves, so the longest piece that fits is taken.
     const named1 = raw => {
       const v = raw.toLowerCase().replace(/\s+/g, ' ').trim(), m = v.match(/^(.*\S)\s*\/\s*(\d+)$/), at = m && stepAt['job:' + m[1] + '/' + +m[2]];
       if (at) return [at];
       const by = steps.filter(s => s.name.toLowerCase() === v), mine = steps.filter(s => s.job === 'job:' + v).sort((a, b) => a.no - b.no);
+      if (!by.length && mine.length > 1 && jobs.find(j => j.id === mine[0].job)?.any) return Object.assign(mine, { whole: true });
       return [...new Set([...by, ...mine.slice(-1)])];
     };
     const stepsRead = !errors.some(e => e.table === 'steps') && !questions.some(q => q.table === 'steps');
@@ -215,8 +217,8 @@
         let j = parts.length, fits = [];
         while (j > i && !(fits = named1(parts.slice(i, j).join(';'))).length) j--;
         if (!fits.length) { bad('steps', r.row, `Waits for "${parts[i].trim()}" fits no step in this table.`); continue; }
-        if (fits.length > 1) { bad('steps', r.row, `Waits for "${parts.slice(i, j).join(';').trim()}" fits more than one step. Write the job and the step number, such as "${jobs.find(x => x.id === fits[0].job).name} / ${fits[0].no}".`); i = j - 1; continue; }
-        if (!after.includes(fits[0].id)) after.push(fits[0].id);
+        if (fits.length > 1 && !fits.whole) { bad('steps', r.row, `Waits for "${parts.slice(i, j).join(';').trim()}" fits more than one step. Write the job and the step number, such as "${jobs.find(x => x.id === fits[0].job).name} / ${fits[0].no}".`); i = j - 1; continue; }
+        for (const f of fits) if (!after.includes(f.id)) after.push(f.id);
         i = j - 1;
       }
       if (after.length) s.after = after;
@@ -237,11 +239,14 @@
       orders.push({ id, name: r.Item || 'Order ' + id, supplier, step: job + '/' + no, due, cost, row: r.row });
     }
 
+    // When the only trouble is dates that clash, draft holds the plan as written, so that the dates can be moved.
+    let draft = null;
     // With no problem entered nothing may move, so a plan that already clashes with itself is listed, not mapped.
     if (!errors.length && !questions.length) {
       const map = root.createMap({ today: input.today, week: input.week, things: { supplier: suppliers, order: orders, step: steps, crew: crews, job: jobs } });
       // Steps that wait for each other, in the same job or through others, can never start.
-      const T0 = map.thing, prior = id => { const l = map.stepsOf[T0[id].job].slice().sort((a, b) => T0[a].no - T0[b].no), i = l.indexOf(id); return [...(i ? [l[i - 1]] : []), ...(T0[id].after || [])]; };
+      draft = map.data;
+      const T0 = map.thing, prior = id => { const l = map.stepsOf[T0[id].job].slice().sort((a, b) => T0[a].no - T0[b].no), i = l.indexOf(id); return [...(i && !T0[T0[id].job].any ? [l[i - 1]] : []), ...(T0[id].after || [])]; };
       const state = {}, looped = new Set(), visit = (id, path) => {
         if (state[id] === 2) return;
         if (state[id] === 1) { const ring = path.slice(path.indexOf(id)); ring.forEach(x => looped.add(x)); bad('steps', T0[id].row, ring.length === 1 ? `${T0[id].name} at ${T0[T0[id].job].name} waits for itself.` : `These wait for each other, so none can start: ${ring.map(x => `${T0[x].name} at ${T0[T0[x].job].name}`).join(', ')}.`); return; }
@@ -249,18 +254,20 @@
       };
       for (const s of steps) visit(s.id, []);
       const T = map.thing, say = id => `${T[id].name} at ${T[T[id].job].name}`, end = id => map.planned[id] + T[id].days, last = id => map.toDate(end(id) - 1);
+      // What started already is a fact, so two started steps may overlap. Anything later has to wait for the longest one.
+      const clash = (l, say2) => { for (let i = 1, top = l[0]; i < l.length; i++) { if (map.planned[l[i]] < end(top) && !(map.locked[l[i]] && map.locked[top])) say2(l[i], top); if (end(l[i]) > end(top)) top = l[i]; } };
       for (const j of jobs) {
         const l = map.stepsOf[j.id];
         if (!l) { bad('jobs', j.row, `${j.name} has no steps.`); continue; }
         const inOrder = l.slice().sort((a, b) => T[a].no - T[b].no);
-        const far = (a, b) => (Date.parse(a) - Date.parse(b)) / 86400000, done = last(l[l.length - 1]);
-        for (let i = 1; i < l.length; i++) if (far(T[l[i]].start, last(l[i - 1])) > 90) sure('steps', T[l[i]].row, `${say(l[i])} starts ${T[l[i]].start}, more than three months after the step before it ends (${last(l[i - 1])}). Is that right?`);
+        const far = (a, b) => (Date.parse(a) - Date.parse(b)) / 86400000, done = map.toDate(Math.max(...l.map(end)) - 1);
+        if (!j.any) for (let i = 1; i < l.length; i++) if (far(T[l[i]].start, last(l[i - 1])) > 90) sure('steps', T[l[i]].row, `${say(l[i])} starts ${T[l[i]].start}, more than three months after the step before it ends (${last(l[i - 1])}). Is that right?`);
         if (Math.abs(far(j.promised, done)) > 90) sure('jobs', j.row, `${j.name} is promised for ${j.promised}, but its last step ends ${done}. Is that right?`);
         if (far(input.today, done) > 30) sure('jobs', j.row, `${j.name} ended ${done}, over a month ago. Finished jobs can be left out. Keep it?`);
-        for (let i = 1; i < inOrder.length; i++) if (map.planned[inOrder[i]] < end(inOrder[i - 1])) bad('steps', T[inOrder[i]].row, `${say(inOrder[i])} starts ${T[inOrder[i]].start}, before step ${T[inOrder[i - 1]].no} is done on ${last(inOrder[i - 1])}. Steps of a job run one after another.`);
+        if (!j.any) clash(inOrder, (a, b) => bad('steps', T[a].row, `${say(a)} starts ${T[a].start}, before step ${T[b].no} is done on ${last(b)}. Steps of a job run one after another.`));
       }
-      for (const l of Object.values(map.lineUp)) for (let i = 1; i < l.length; i++) if (map.planned[l[i]] < end(l[i - 1])) bad('steps', T[l[i]].row, `${T[T[l[i]].crew].name} is booked twice: ${say(l[i])} starts ${T[l[i]].start}, and ${say(l[i - 1])} runs to ${last(l[i - 1])}. If these are two teams, give them two names.`);
-      for (const s of steps) for (const w of s.after || []) if (!looped.has(s.id) && map.planned[s.id] < end(w)) bad('steps', s.row, `${say(s.id)} waits for ${say(w)}, which ends ${last(w)}. It starts ${s.start}, and that is too early.`);
+      for (const [c, l] of Object.entries(map.lineUp)) if (!T[c].many) clash(l, (a, b) => bad('steps', T[a].row, `${T[c].name} is booked twice: ${say(a)} starts ${T[a].start}, and ${say(b)} runs to ${last(b)}. If these are two teams, give them two names.`));
+      for (const s of steps) for (const w of s.after || []) if (!looped.has(s.id) && map.planned[s.id] < end(w) && !(map.locked[s.id] && map.locked[w])) bad('steps', s.row, `${say(s.id)} waits for ${say(w)}, which ends ${last(w)}. It starts ${s.start}, and that is too early.`);
       for (const o of orders) {
         if (map.locked[o.step]) { if (o.due >= input.today) bad('orders', o.row, `${o.id} is due ${o.due}, but its step started ${T[o.step].start}. Correct the start or the due date, or leave the order out if it has arrived.`); continue; }
         if (map.due[o.id] >= map.planned[o.step]) bad('orders', o.row, `${o.id} is due ${o.due}, but its step starts ${T[o.step].start}. It has to land at least a day before.`);
@@ -270,12 +277,12 @@
       const gone = steps.filter(s => map.locked[s.id]).length;
       if (gone) notes.push(`${gone} step${gone === 1 ? '' : 's'} started before today. Their start stays. If their crew goes away, what is left of them waits until it is back.`);
       if (!orders.length) notes.push('No open orders. The map can only show what happens when a crew is away.');
-      for (const j of jobs) if (map.stepsOf[j.id]) { const l = map.stepsOf[j.id], e = end(l[l.length - 1]) - 1; if (e > map.toDay(j.promised)) notes.push(`${j.name} is planned to finish ${map.toDate(e)}, already after its promised date.`); }
+      for (const j of jobs) if (map.stepsOf[j.id]) { const l = map.stepsOf[j.id], e = Math.max(...l.map(end)) - 1; if (e > map.toDay(j.promised)) notes.push(`${j.name} is planned to finish ${map.toDate(e)}, already after its promised date.`); }
       if (orders.length && !orders.some(o => Number.isFinite(o.cost)) || !read.suppliers.length) notes.push('No prices for buying elsewhere. Add the suppliers table and order costs to see those fixes.');
       if (!read.crews.length) notes.push('No prices for stand-in crews. Add the crews table to see those fixes.');
       if (!errors.length && !questions.length) return { data: map.data, errors, questions, notes, matches, slash };
     }
-    return { data: null, errors, questions, notes, matches, slash };
+    return { data: null, draft, errors, questions, notes, matches, slash };
   }
 
   // The other way round: the same tables, from the schedule on the page. Steps are numbered in the order they happen.
@@ -286,13 +293,13 @@
     for (const j of things.job) things.step.filter(s => s.job === j.id).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0)).forEach((s, i) => { no[s.id] = [j.name, i + 1]; steps.push([j.name, i + 1, s.name, crew[s.crew], s.start, s.days, s.after]); });
     for (const r of steps) r[6] = (r[6] || []).filter(w => no[w]).map(w => no[w].join(' / ')).join('; ');
     return {
-      jobs: csv('jobs', things.job.map(j => [j.name, j.promised, j.fee || '', j.address, j.customer])), steps: csv('steps', steps),
+      jobs: csv('jobs', things.job.map(j => [j.name, j.promised, j.fee || '', j.address, j.customer, j.any ? 'yes' : ''])), steps: csv('steps', steps),
       orders: things.order.length ? csv('orders', things.order.map(o => [o.id, sup[o.supplier], ...(no[o.step] || ['', '']), o.due, o.name, o.cost])) : '',
       suppliers: things.supplier.length ? csv('suppliers', things.supplier.map(s => [s.name, s.sells, s.lead, s.price])) : '',
-      crews: things.crew.length ? csv('crews', things.crew.map(c => [c.name, c.standin])) : '',
+      crews: things.crew.length ? csv('crews', things.crew.map(c => [c.name, c.standin, c.many ? 'yes' : ''])) : '',
     };
   }
 
-  Object.assign(root, { toTables, loadTables: load, kindOf, TABLES });
+  Object.assign(root, { toTables, loadTables: load, kindOf, TABLES, planParse: { parse, typo } });
   if (typeof module !== 'undefined') module.exports = { load, toTables, kindOf, parse, sameWord, typo, TABLES };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

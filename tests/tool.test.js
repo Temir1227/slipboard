@@ -170,7 +170,7 @@ const broken = [
   ['a missing table', { steps: '' }, 'steps', null, /needed/],
   ['an open quotation mark', swap('orders', '42 sq ft"', '42 sq ft'), 'orders', null, /quotation mark|More cells/],
   ['an unquoted comma', swap('orders', '"Zellige backsplash, 42 sq ft"', 'Zellige backsplash, 42 sq ft'), 'orders', 3, /More cells/],
-  ['too many jobs', { jobs: SAMPLE.jobs.split('\n')[0] + '\n' + [...Array(101).keys()].map(i => `J${i},,,2027-02-01,`).join('\n') }, 'jobs', null, /up to 100/],
+  ['too many jobs', { jobs: SAMPLE.jobs.split('\n')[0] + '\n' + [...Array(601).keys()].map(i => `J${i},,,2027-02-01,`).join('\n') }, 'jobs', null, /up to 600/],
   ['a price in words', swap('suppliers', '4,1.18', '4,more'), 'suppliers', 3, /number/],
 ];
 for (const [name, change, table, row, says] of broken) test('refused: ' + name, () => {
@@ -329,4 +329,22 @@ test('waits that can not work are refused with the reason', () => {
   says(move({ clean: 'Hand in the keys' }), /wait for each other/);
   says(move({ clean: 'Load the truck' }, { clean: '2027-01-07' }), /which ends 2027-01-07.*too early/);
   says(load({ today: '2027-01-04', week: 7, dates: '', answers: {}, tables: { jobs: 'Job,Promised finish\nA,2027-01-06\nB,2027-01-06\nC,2027-01-09', steps: 'Job,Step no,Step,Crew,Start,Workdays,Waits for\nA,1,Paint,X,2027-01-04,1,\nB,1,Paint,Y,2027-01-04,1,\nC,1,Dry,Z,2027-01-07,1,Paint' } }), /more than one step.*A \/ 1/);
+});
+
+// Jobs whose steps go in any order, crews that can do several things at once, time away that starts later, and steps that should be finished but are not.
+test('any order, several at once, away later and overdue steps match the day-by-day walk', () => {
+  const sets = waiting.map((d0, k) => {
+    const data = { ...d0, things: { ...d0.things, job: d0.things.job.map((j, i) => (i + k) % 3 ? j : { ...j, any: true }), crew: d0.things.crew.map((c, i) => (i + k) % 4 ? c : { ...c, many: true }) } };
+    const map = createMap(data), cases = [{ problem: { days: 0 }, fixes: [] }], over = data.things.step.filter(s => map.planned[s.id] + s.days <= map.now).slice(-3);
+    for (const p of [...map.open.map(o => ({ orders: [o] })), ...data.things.crew.flatMap(c => [0, 2, 5, 9].map(n => ({ crew: c.id, from: map.toDate(map.now + n) }))), ...[...running(data), ...over].map(s => ({ step: s.id }))]) {
+      const problem = { ...p, days: 4 }; cases.push({ problem, fixes: [] });
+      for (const o of map.fixes(problem).slice(0, 3)) cases.push({ problem, fixes: [o.fix] });
+    }
+    return { data, cases };
+  });
+  const walked = JSON.parse(execFileSync('python3', [path.join(__dirname, 'oracle.py')], { input: JSON.stringify(sets), maxBuffer: 1 << 28 }));
+  let n = 0;
+  sets.forEach(({ data, cases }, k) => { const map = createMap(data); cases.forEach((c, i) => { const r = map.play(c.problem, c.fixes), w = walked[k][i]; n++; for (const id in r.start) assert.equal(map.toDate(r.start[id]), w.start[id], JSON.stringify([k, data.today, data.week, c, id])); assert.deepEqual([r.total.fees, r.total.late], [w.fees, w.late], JSON.stringify([k, data.today, data.week, c])); }); });
+  console.log(`${n} more cases compared`);
+  for (const { data } of sets) { const m = createMap(data), p = { crew: data.things.crew[0].id, days: 4, from: m.toDate(m.now + 3) }, next = m.apply(p, []); assert.deepEqual(createMap(next).play().start, m.play(p).start); const back = settle({ today: data.today, week: data.week, dates: '', tables: toTables(next.things), answers: {} }); assert.deepEqual(back.errors, []); assert.deepEqual(back.data.things.job.map(j => !!j.any), next.things.job.map(j => !!j.any)); }
 });

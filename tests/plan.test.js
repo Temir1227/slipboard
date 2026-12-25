@@ -1,0 +1,55 @@
+// node --test tests/plan.test.js   Messy lists and tables, and the plans made from them.
+const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), path = require('path');
+const { createMap } = require('../engine.js'), { load, toTables } = require('../load.js'), { readPlan, makePlan, readXlsx, toText, readDate, readDays } = require('../plan.js');
+const today = '2027-01-04', go = (text, o = {}) => { const r = readPlan(text, { today, week: 7, ...o }), m = makePlan(r, { today, week: 7, ...o }); return { r, m, by: Object.fromEntries(m.tasks.map(t => [t.name, t])) }; };
+// Every plan has to pass the same strict check as a loaded file, and stay still when nothing is wrong.
+const holds = (m, o = {}) => { if (!m.things) return; const back = load({ today, week: 7, ...o, dates: '', answers: {}, tables: toTables(m.things) }); assert.deepEqual(back.errors, []); const map = createMap({ today, week: 7, ...o, things: m.things }); assert.deepEqual(map.play().start, map.planned); };
+
+test('dates and lengths the way people write them', () => {
+  for (const [v, want] of [['2027-01-09', '2027-01-09'], ['1/9', '2027-01-09'], ['1/9/27', '2027-01-09'], ['25/1', '2027-01-25'], ['Jan 9', '2027-01-09'], ['January 9th, 2027', '2027-01-09'], ['9 jan', '2027-01-09'], ['Sat 1/9/27', '2027-01-09'], ['12/20', '2026-12-20'], ['6/1', '2027-06-01'], ['today', today], ['tomorrow', '2027-01-05'], ['Friday', '2027-01-08'], ['next Monday', '2027-01-11'], ['2/30', null], ['soon', null], ['1/9/2027 0:00', '2027-01-09']]) assert.equal(readDate(v, today), want, v);
+  assert.equal(readDate('9/1', today, 'dmy'), '2027-01-09');
+  for (const [v, want] of [['2 days', 2], ['3', 3], ['1.5 days', 2], ['1 week', 7], ['two weeks', 14], ['4h', 1], ['12 hours', 2], ['half a day', 1], ['half day', 1], ['a day', 1], ['2d', 2], ['30 min', 1], ['long', null]]) assert.equal(readDays(v, 7), want, v);
+  assert.equal(readDays('1 week', 5), 5);
+});
+test('a typed list with goals', () => {
+  const { m, by } = go('Moving out, by Jan 12:\n- Pack the boxes, me, 3 days, needs boxes from U-Haul on Jan 5\n- Load the truck (Sam, 1 day)\n- Clean the old place, Dana\n\nNew place, by Jan 15\n- Paint the hall - me - 2 days, after Load the truck\n- Buy flour, eggs, butter, Mom\n- [x] Get the keys');
+  holds(m); assert.deepEqual(m.tasks.map(t => [t.goal, t.name, t.who, t.start]), [['Moving out', 'Pack the boxes', 'Me', '2027-01-06'], ['Moving out', 'Load the truck', 'Sam', '2027-01-09'], ['Moving out', 'Clean the old place', 'Dana', '2027-01-10'], ['New place', 'Paint the hall', 'Me', '2027-01-10'], ['New place', 'Buy flour, eggs, butter', 'Mom', '2027-01-12']]);
+  assert.deepEqual(m.things.job.map(j => j.promised), ['2027-01-12', '2027-01-15']); assert.deepEqual(m.things.order.map(o => [o.name, o.due]), [['Boxes', '2027-01-05']]); assert.match(m.notes.join(), /1 finished task/);
+});
+test('a bare list runs from top to bottom', () => { const { m } = go('book venue\nsend invites\norder cake 2 days\nset up by Friday'); holds(m); assert.deepEqual(m.tasks.map(t => t.start), ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-08']); assert.equal(m.things.step[3].after.length, 1); });
+test('tables with any headings', () => {
+  let x = go('Task\tOwner\tDue date\tStatus\tNotes\nBook the movers\tme\t1/6\tDone\t\nPack kitchen\tme\t1/9\t\tneeds boxes\nPack bedroom\tSam\t1/9\t\t\nLoad truck\tme, Sam\t1/10\t\t\n'); holds(x.m); assert.equal(x.m.tasks.length, 3); assert.equal(x.by['Pack bedroom'].start, today); assert.equal(x.by['Load truck'].who, 'Me'); assert.ok(x.r.either);
+  x = go('Office launch plan\n\nID,Task Name,Duration,Start,Finish,Predecessors,Resource Names\n1,Write spec,5 days,Mon 1/4/27,Fri 1/8/27,,Ann\n2,Build,10 days,Mon 1/11/27,Fri 1/22/27,1,Bob\n3,Test,3 days,Mon 1/25/27,Wed 1/27/27,"2FS+1 day",Ann\n4,Docs,3 days,Mon 1/11/27,Wed 1/13/27,1,Bob', { week: 5 }); holds(x.m, { week: 5 });
+  assert.deepEqual(x.m.tasks.map(t => [t.name, t.who, t.days]), [['Write spec', 'Ann', 5], ['Build', 'Bob', 10], ['Test', 'Ann', 3], ['Docs', 'Bob', 3]]); assert.equal(x.by.Test.start, '2027-01-25'); assert.ok(x.by.Docs.start >= '2027-01-11'); assert.ok(x.m.things.step[2].after.length);
+  x = go('What\tWho\tWhen\nKITCHEN\t\t\nTile\tJo\t2027-01-20\nPaint\tJo\t2027-01-21\nBATH\t\t\nPlumb\tAl\t2027-01-10'); holds(x.m); assert.deepEqual(x.m.things.job.map(j => [j.name, j.promised]), [['KITCHEN', '2027-01-21'], ['BATH', '2027-01-10']]);
+  // No headings at all.
+  x = go('Pack kitchen\tMe\t1/9\nPack bedroom\tSam\t1/9\nLoad truck\tMe\t1/10\nSweep\tSam\t1/11'); holds(x.m); assert.deepEqual(x.r.columns.map(c => c.role), ['task', 'who', 'end']);
+  // The person can say what a column is.
+  x = go('Foo\tBar\nPack\tMe\nLoad\tSam', { heading: true, columns: { 0: 'who', 1: 'task' } }); assert.deepEqual(x.m.tasks.map(t => [t.name, t.who]), [['Me', 'Pack'], ['Sam', 'Load']]);
+});
+test('what can not work is said, not hidden', () => {
+  let x = go('- a one, me, after b one\n- b one, me, after a one'); holds(x.m); assert.match(x.m.notes.join(), /wait for each other/);
+  x = go('- sweep, me, after the big party'); assert.match(x.m.notes.join(), /no task has that name/);
+  x = go('Task,Who,Due\nOld thing,me,12/20\nNew,me,1/8\nNew,Danna,sometime\nZ,Dana,1/3'); holds(x.m); assert.match(x.m.notes.join(), /2 tasks were due before today/); assert.match(x.m.notes.join(), /same person/); assert.match(x.r.notes.join(), /could not read "sometime"/); assert.equal(x.m.things.job[2].name, 'New (2)');
+  for (const t of ['', '\n\n', '- [x] done']) assert.equal(go(t).m.things, null);
+});
+test('a plan made from its own files is the same plan', () => { const a = go('Hall:\n- paint, Jo, 2 days\n- dry, Al, 1 day\nYard:\n- dig, Al, 3 days, after paint').m, b = go(toTables(a.things).steps); holds(b.m); assert.deepEqual(b.m.tasks.map(t => [t.goal, t.name, t.who, t.start]), a.tasks.map(t => [t.goal, t.name, t.who, t.start])); });
+test('adding to a plan keeps what is there', () => { const a = go('Hall:\n- paint, Jo, 2 days\n- dry, Al, 1 day').m, r = readPlan('Hall:\n- hang the lamp, Jo\nYard:\n- dig, Jo, 1 day', { today, week: 7 }), b = makePlan(r, { today, week: 7, things: a.things }); holds(b); assert.deepEqual(b.things.step.slice(0, 2), a.things.step); assert.equal(b.things.job.length, 2); assert.ok(b.tasks[0].start > b.things.step[1].start); });
+test('an Excel file: merged cells, real dates, a hidden sheet', async () => {
+  const s = await readXlsx(fs.readFileSync(path.join(__dirname, 'files/opening.xlsx'))); assert.deepEqual(s.map(x => x.name), ['Read me', 'Plan']);
+  const { r, m } = go(toText(s[1].rows)); holds(m); assert.deepEqual(m.tasks.map(t => [t.goal, t.name, t.who, t.days, t.due]), [['Kitchen', 'Fit the oven & hood', 'Bek', 3, '2027-01-20'], ['Front', 'Paint "Open" sign', 'Ana', 1, '2027-01-15'], ['Front', 'Hang the sign', 'Bek', 1, '2027-01-18'], ['Front', 'Print menus — spéciaux', 'Chi', 1, '2027-01-19']]); assert.equal(r.either, false);
+});
+test('3,000 random messy inputs: never a crash, never a plan that breaks the rules', () => {
+  let x = 77; const n = k => (x = (x * 48271) % 2147483647) % k, pick = l => l[n(l.length)], word = () => pick(['pack', 'load', 'Clean up', 'paint, twice', 'fix; it', 'a/b', 'é ü', '5', '"q"', 'ship by', 'wait for Sam']), who = () => pick(['me', 'Sam', 'Dana', 'Sam & Al', '', 'TBD', 'crew 2']), date = () => pick(['1/9', '2027-01-20', 'Friday', 'soon', '', '12/1', 'Jan 30', '1/2/27', '1/10']), dur = () => pick(['2 days', '1 week', '', '3', '9d', 'x']);
+  for (let k = 0; k < 3000; k++) {
+    const names = Array.from({ length: 1 + n(14) }, () => word() + (n(3) ? ' ' + n(9) : '')), week = pick([5, 7]); let t;
+    if (n(2)) { const cols = ['Task', 'Owner', 'Due', 'Days', 'Depends on', 'Project', 'Status', 'Start'].filter((c, i) => !i || n(3)); t = [cols, ...names.map(w => cols.map(c => c === 'Task' ? w : c === 'Owner' ? who() : /Due|Start/.test(c) ? date() : c === 'Days' ? dur() : c === 'Depends on' ? pick(['', names[n(names.length)], String(n(15)), '1, 2']) : c === 'Project' ? pick(['A', 'B', '', 'C / 2']) : pick(['', 'done', 'open'])))].map(r => r.join('\t')).join('\n'); }
+    else t = names.map(w => (n(4) ? '- ' : n(2) ? '' : 'Goal ' + n(4) + ':\n- ') + [w, who(), dur(), date() && 'by ' + date(), n(3) ? '' : 'after ' + pick(names), n(5) ? '' : 'needs wood from Oak on ' + date()].filter(Boolean).join(pick([', ', ' - ']))).join('\n');
+    try { const { m } = go(t, { week, any: pick([undefined, true, false]) }); holds(m, { week }); if (m.things && !n(4)) { const more = makePlan(readPlan('X:\n- one, Sam, 2 days\n- two, me', { today, week }), { today, week, things: m.things }); holds(more, { week }); } } catch (e) { e.message += '\nINPUT ' + week + '\n' + t; throw e; }
+  }
+});
+
+test('a first task that sounds like a heading is still a task', () => {
+  for (const t of ['Task number 1, Ann, 1 days\nTask number 2, Bo, 2 days', 'Task 1, Ann, 2 days\nTask 2, Bo, 1 day', 'Goal poster, Ann, 2 days\nDue diligence, Bo, 3 days'])
+    assert.equal(readPlan(t, { today: '2027-02-01', week: 7 }).items.length, 2, t);
+});

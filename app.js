@@ -29,22 +29,116 @@ const today=()=>W.today||localDay();
 const MARK='<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M3 24C10 13 17 9 24 9s14 4 21 15c-7 11-14 15-21 15S10 35 3 24z"/><circle cx="24" cy="24" r="9.5"/><circle cx="24" cy="24" r="3.5" class="pupil"/></svg>';
 // Messages from the loader use the plain names of the tables. The page says them in this schedule's own words.
 const term=s=>s.replace(/\b(job|step|crew|supplier|order)(s?)\b/gi,(m,k,p)=>{const w=word[k.toLowerCase()],t=p?plu(w):w;return m[0]===m[0].toUpperCase()?cap(t):t.toLowerCase()});
-const active=th=>({...th,order:th.order.filter(o=>!o.arrived)});
+// What is still to come. Finished tasks and things that have arrived stay in the lists, and leave the schedule.
+const active=th=>{const step=th.step.filter(s=>!s.done),ids=new Set(step.map(s=>s.id)),jobs=new Set(step.map(s=>s.job)),any=new Set(th.step.map(s=>s.job));return{...th,step,job:th.job.filter(j=>jobs.has(j.id)||!any.has(j.id)),order:th.order.filter(o=>!o.arrived&&ids.has(o.step))}};
+const rest=(th,next)=>{for(const k of['job','step','order']){const ids=new Set(next[k].map(x=>x.id));next[k].push(...th[k].filter(x=>!ids.has(x.id)))}return next};
+// Tasks that should be finished by now, though nobody said they are. Only in real work: the examples stand still on one day.
+const overdue=()=>!M0||W.today?[]:M0.data.things.step.filter(s=>M0.planned[s.id]+s.days<=M0.now).sort((a,b)=>M0.planned[a.id]-M0.planned[b.id]);
 const d=n=>day(M.toDate(n)),iso=n=>M.toDate(n);
 const jobOf=s=>T[T[s].job],stepName=s=>`${T[s].name}, ${jobOf(s).name}`;
 const kindOfId=id=>{for(const k in KIND)if(W.things[k].some(x=>x.id===id))return k;return''};
 const orderName=o=>o.name.startsWith('Order ')?o.name:`${o.name} (${o.id})`;
 const kindWord=k=>word[k];
 
+// Your own plan, from a plain list, a pasted table or a file. It shows how it reads each line before anything is made.
+let book=null,readT=0,arrived=null;
+const HOME='https://temir1227.github.io/slipboard/';
+const EXAMPLE=`Moving out, by ${day(new Date(Date.now()+12*864e5).toISOString().slice(0,10))}:
+- Pack the boxes, me, 3 days, needs boxes from U-Haul on ${day(new Date(Date.now()+2*864e5).toISOString().slice(0,10))}
+- Load the truck, Sam, 1 day
+- Clean the old place, Dana, 1 day
+
+New place, by ${day(new Date(Date.now()+16*864e5).toISOString().slice(0,10))}:
+- Paint the bedroom, me, 2 days, after load the truck
+- Put up the shelves, Sam, 1 day`;
+const draftRead=()=>{const D=W.draft??={},o={today:today(),week:W.week,dates:D.dates||(/^en-US|^en$/.test(navigator.language||'en-US')?'mdy':'dmy'),columns:D.columns,heading:D.heading};const r=readPlan(D.text||'',o);return{r,m:makePlan(r,{today:today(),week:W.week,any:D.any,things:W.things.job.length&&!D.replace?W.things:undefined}),o}};
+function vQuick(){
+  const D=W.draft??={},adding=W.things.job.length>0;
+  return`<div class="quick"><div class="card pad qleft"><h1>${adding?'Add to your plan':'What do you have to get done?'}</h1><p>Write it the way you would tell a friend, one line for each task. Or paste a table, or open an Excel or CSV file with any headings.</p>
+  <textarea id="plan" class="${isTab()?'tab':''}" spellcheck="false" aria-label="Your list" placeholder="Pack the boxes, me, 3 days&#10;Load the truck, Sam&#10;Clean the old place, Dana, by Friday">${esc(D.text||'')}</textarea>
+  <div class="row"><label class="b filebtn">Open a file<input type="file" id="planfile" accept=".xlsx,.csv,.tsv,.txt,.json"></label>${D.text?'<button class="b" data-do="cleardraft">Clear</button>':'<button class="b" data-do="sample">Show me an example</button>'}</div><p id="plansaid" class="small bad" role="status"></p>
+  <details data-fold="how" ${folds.how?'open':''}><summary>What you can write on a line</summary><ul class="small how"><li><b>Pack the boxes, me, 3 days</b>: the task, who does it, how long it takes</li><li><b>by Jan 12</b> or <b>by Friday</b>: when it is due</li><li><b>after Load the truck</b>: what has to end first</li><li><b>needs boxes from U-Haul on Jan 6</b>: something that has to arrive</li><li><b>Moving out, by Jan 12:</b> a goal, with its tasks below it as - lines</li></ul><p class="small soft">Only the task itself is needed. Without a person it is you, and without a length it is one day.</p></details>
+  <details data-fold="opts" ${folds.opts?'open':''}><summary>Weekends and order</summary><div class="f2" style="padding-bottom:10px">${adding?'':`<label>Do weekends count?<select data-opt="week"><option value="7">Yes, every day counts</option><option value="5" ${W.week===7?'':'selected'}>No, Monday to Friday</option></select></label>`}<label>The tasks in a goal<select data-opt="any"><option value="">Decide from my list</option><option value="false" ${D.any===false?'selected':''}>One after another</option><option value="true" ${D.any===true?'selected':''}>In any order</option></select></label></div>${adding?`<label class="tick"><input type="checkbox" data-opt="replace" ${D.replace?'checked':''}> Replace my whole plan instead of adding to it</label>`:''}</details>
+  </div><div id="readout" class="card pad" aria-live="polite">${readHtml()}</div>${adding?'':byHand()}</div>`;
+}
+const isTab=()=>/\t.*\t|^([^,\n]*,){3,}/m.test(W.draft?.text||'')&&draftRead().r.table;
+function readHtml(){
+  const D=W.draft??={};if(!(D.text||'').trim())return`<h3>Your plan shows up here</h3><p class="soft">${NAME} finds the dates by itself: who is free, what has to end first, and what is due soonest.</p>`;
+  const{r,m,o}=draftRead(),groups=new Map(),notes=[...r.notes,...m.notes];for(const t of m.tasks.slice(0,80)){if(!groups.has(t.goal))groups.set(t.goal,[]);groups.get(t.goal).push(t)}
+  const adding=W.things.job.length>0&&!D.replace,late=new Set(m.tasks.filter(t=>t.late).map(t=>t.goal)).size,when=t=>t.start===t.end?day(t.start):`${day(t.start)} to ${day(t.end)}`;
+  const pick=r.table?`<details data-fold="cols" ${folds.cols!==false?'open':''}><summary>What each column is</summary><div class="cols">${book&&book.length>1?`<label>Sheet<select id="sheet">${book.map((s,i)=>`<option value="${i}" ${i===D.sheet?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>`:''}${r.columns.map(c=>`<label>${esc(c.name)}<select data-col="${c.i}">${Object.entries(PLAN_KINDS).map(([k,v])=>`<option value="${k}" ${k===c.role?'selected':''}>${v}</option>`).join('')}</select><span class="small soft">${esc(c.sample.slice(0,40))}</span></label>`).join('')}</div><label class="tick"><input type="checkbox" data-opt="heading" ${r.heading?'checked':''}> The first line holds the headings</label></details>`:'';
+  const dates=r.either?`<label>Dates like 1/9 are<select data-opt="dates"><option value="mdy">Month first: 1/9 is Jan 9</option><option value="dmy" ${o.dates==='dmy'?'selected':''}>Day first: 1/9 is Sep 1</option></select></label>`:'';
+  return`<h3>${m.things?`I read ${pl(m.tasks.length,lw('step'))}${m.grouped?` in ${pl(groups.size,lw('job'))}`:''}`:'No tasks to plan yet'}</h3>${m.things?`<p class="${late?'bad':'good'}">${late?`${pl(late,m.grouped?lw('job'):lw('step'))} can’t make the date.`:'Everything fits.'}</p><div class="qgo"><button class="b go mid" data-do="makeplan">${adding?'Add this to my plan':'Make this plan'}</button></div>`:''}
+  ${pick}${dates}${notes.length?`<div class="look"><b>Worth a look</b><ul>${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></div>`:''}
+  <div class="qlist">${[...groups].map(([g,l])=>{const row=(t,n)=>`<li><div><b>${esc(n)}</b><br><span class="small soft">${esc(t.who)}, ${when(t)}${t.due?`, due ${day(t.due)}`:''}</span></div>${t.late?'<span class="bad small">late</span>':''}</li>`;return l.length===1&&l[0].name.toLowerCase()===g.toLowerCase().replace(/ \(\d+\)$/,'')?`<ul class="list">${row(l[0],g)}</ul>`:`<h4>${esc(g)}</h4><ul class="list">${l.map(t=>row(t,t.name)).join('')}</ul>`}).join('')}</div>${m.tasks.length>80?`<p class="soft">And ${m.tasks.length-80} more.</p>`:''}`;
+}
+function readout(){if(!$('readout'))return;$('readout').innerHTML=readHtml();$('plan').className=isTab()?'tab':'';save()}
+function makeIt(){
+  const{m}=draftRead();if(!m.things)return;const n=m.tasks.length,add=W.things.job.length>0&&!W.draft.replace;W.ev=null;W.fixes=[];run=null;done=null;
+  // Dates far apart were in the list itself, so they are not asked about again.
+  for(const q of issues(m.things).questions)W.ok[q.key]='yes';
+  change(`${add?'Added':'Made a plan with'} ${pl(n,lw('step'))}`,m.things,m.notes);W.draft={};book=null;view='map';flat=false;open=false;sel='';tab='what';draw();scrollTo(0,0);toast(add?'Added to your plan.':'Here is your plan.',true);
+}
+async function takeFile(f){
+  if(!f)return;const say=t=>{if($('plansaid'))$('plansaid').textContent=t};say('');if(f.size>8e6)return say('This file is too big. Up to 8 MB works.');
+  try{
+    if(/\.xlsx$/i.test(f.name)||/\.xlsm$/i.test(f.name)){book=await readXlsx(await f.arrayBuffer());if(!book.length)return say('This file has no cells with text.');
+      // The sheet with the most tasks in it opens first.
+      const score=book.map(s=>{const r=readPlan(toText(s.rows),{today:today(),week:W.week});return r.table?r.columns.filter(c=>c.role).length*50+Math.min(200,r.items.length):0}),i=score.indexOf(Math.max(...score));W.draft={...W.draft,text:toText(book[i].rows),columns:{},heading:undefined,sheet:i};return draw()}
+    if(/\.(xls|numbers|ods|pdf|docx?)$/i.test(f.name))return say('I can’t read this kind of file. Save it as .xlsx or .csv, or copy the cells and paste them here.');
+    const t=decode(await f.arrayBuffer());book=null;if(/^\s*\{/.test(t)){const v=sane(JSON.parse(t));if(!v)return say('This is not a copy that '+NAME+' saved.');return openPlan(v)}
+    if(['orders','suppliers','crews','jobs'].includes(kindOf(t)))return say(`This is one of ${NAME}’s own tables. Load it under Files and sharing, together with the others.`);
+    W.draft={...W.draft,text:t,columns:{},heading:undefined};draw();
+  }catch{say('I could not open this file. Try to copy the cells and paste them here.')}
+}
+// One plan as one piece of text: for a saved copy, and for a link. Whatever comes back in is checked piece by piece.
+const packed=()=>({argus:1,week:W.week,words:W.words,names:W.names,things:W.things,ok:W.ok});
+function sane(v){
+  try{
+    const S=(x,n=200)=>typeof x==='string'?x.slice(0,n):'',D=x=>/^\d{4}-\d\d-\d\d$/.test(x)&&!isNaN(Date.parse(x))?x:null,N=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b?x:undefined,t=v.things,out=none();if(v.argus!==1||!Object.keys(out).every(k=>Array.isArray(t[k])))return null;
+    out.crew=t.crew.slice(0,600).map(x=>({id:S(x.id),name:S(x.name),standin:N(x.standin,0,1e9),many:x.many===true||undefined}));out.supplier=t.supplier.slice(0,600).map(x=>({id:S(x.id),name:S(x.name),sells:S(x.sells),lead:N(x.lead,0,400),price:N(x.price,.01,100)}));
+    out.job=t.job.slice(0,600).map(x=>({id:S(x.id),name:S(x.name),promised:D(x.promised),fee:N(x.fee,0,1e9)||0,address:S(x.address),customer:S(x.customer),any:x.any===true||undefined}));
+    out.step=t.step.slice(0,1200).map(x=>({id:S(x.id),no:N(x.no,0,1e6),name:S(x.name),job:S(x.job),crew:S(x.crew),start:D(x.start),days:N(x.days,1,1000),after:Array.isArray(x.after)?x.after.map(y=>S(y)):undefined,done:x.done===true||undefined}));
+    out.order=t.order.slice(0,1000).map(x=>({id:S(x.id),name:S(x.name),supplier:S(x.supplier),step:S(x.step),due:D(x.due),cost:N(x.cost,0,1e9),arrived:x.arrived===true||undefined}));
+    const ids=k=>new Set(out[k].map(x=>x.id)),J=ids('job'),C=ids('crew'),P=ids('supplier'),A=ids('step'),every=Object.values(out).flat();if(every.some(x=>!x.id||!x.name)||new Set(every.map(x=>x.id)).size!==every.length)return null;
+    if(out.job.some(x=>!x.promised)||out.step.some(x=>!x.start||!x.days||x.days%1||!J.has(x.job)||!C.has(x.crew))||out.order.some(x=>!x.due||!P.has(x.supplier)||!A.has(x.step)))return null;for(const s of out.step)if(s.after)s.after=s.after.filter(w=>A.has(w)&&w!==s.id);
+    if(out.job.some(j=>!out.step.some(s=>s.job===j.id))||out.step.length&&!createMap({today:localDay(),week:v.week===5?5:7,things:out}).play())return null;
+    return{week:v.week===5?5:7,words:SETS[v.words]?v.words:'any',names:Object.fromEntries(Object.keys(KIND).map(k=>[k,S(v.names?.[k],24)])),things:clone(out),ok:Object.fromEntries(Object.entries(v.ok||{}).slice(0,500).filter(([,x])=>x==='yes'))};
+  }catch{return null}
+}
+function openPlan(v){const m=all.spaces.mine??=fresh('mine');all.cur='mine';W=m;m.ev=null;m.fixes=[];m.week=v.week;m.words=v.words;m.names=v.names;m.ok=v.ok;m.draft={};word=wordsOf(m);change('Opened a saved plan',v.things);view='map';open=false;sel='';done=null;run=null;draw();toast('Here is your plan.',true)}
+const b64=u=>{let s='';for(const c of u)s+=String.fromCharCode(c);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')},pipe=async(u,z)=>{const r=new Blob([u]).stream().pipeThrough(z).getReader(),l=[];let n=0;for(;;){const{done:end,value}=await r.read();if(end)break;n+=value.length;if(n>5e6)throw Error('too big');l.push(value)}return new Uint8Array(await new Blob(l).arrayBuffer())};
+async function shareLink(){
+  try{const u=await pipe(new TextEncoder().encode(JSON.stringify(packed())),new CompressionStream('deflate-raw')),link=(/^https?:$/.test(location.protocol)&&!window.claude?location.origin+location.pathname:HOME)+'#plan='+b64(u);
+    if(link.length>30000)return toast('This plan is too long for a link. Use Save a copy instead.');await copy(link)}catch{toast('This browser can’t make a link. Use Save a copy instead.')}
+}
+async function readLink(){
+  const m=location.hash.match(/^#plan=([\w-]+)$/);if(!m)return false;try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+  try{arrived=sane(JSON.parse(new TextDecoder().decode(await pipe(Uint8Array.from(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt()),new DecompressionStream('deflate-raw')))))}catch{arrived=null}
+  if($('dlg').open)$('dlg').close();const t=arrived?.things,mine=all.spaces.mine?.things.job.length;
+  $('dlg').innerHTML=t?`<form method="dialog" class="ask"><h2>Open this plan?</h2><p>The link holds a plan with ${pl(t.step.length,'task')}, up to ${day(t.job.map(j=>j.promised).sort().at(-1))}.${mine?' It takes the place of My own work. Undo brings yours back.':''}</p><div class="row"><button type="button" class="b go grow mid" data-do="openshared">Open it</button><button class="b">No</button></div></form>`:`<form method="dialog" class="ask"><h2>This link does not work</h2><p>A part of it is missing. Ask for it again, or use a saved copy.</p><div class="row"><button class="b go">Close</button></div></form>`;$('dlg').showModal();return true;
+}
+// All-day events for a calendar app: the tasks still to do, what has to arrive, and the dates promised.
+function ics(){
+  const D=M.data.things,E=s=>String(s).replace(/([\\;,])/g,'\\$1').replace(/\n/g,'\\n'),c=s=>s.replace(/-/g,''),next=s=>new Date(Date.parse(s)+864e5).toISOString().slice(0,10),now=new Date().toISOString().replace(/[-:]|\.\d+/g,''),l=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//'+NAME+'//EN'],ev=(id,a,b,t)=>l.push('BEGIN:VEVENT','UID:'+encodeURIComponent(id)+'@argus','DTSTAMP:'+now,'DTSTART;VALUE=DATE:'+c(a),'DTEND;VALUE=DATE:'+c(next(b)),'SUMMARY:'+E(t),'END:VEVENT');
+  for(const s of D.step)ev(s.id,s.start,iso(M.planned[s.id]+s.days-1),`${stepName(s.id)} (${T[s.crew].name})`);for(const o of D.order)ev('order '+o.id,o.due,o.due,`Arrives: ${o.name}`);for(const j of D.job)ev('due '+j.id,j.promised,j.promised,`Due: ${j.name}`);l.push('END:VCALENDAR');
+  // Lines longer than 75 bytes are folded.
+  const enc=new TextEncoder();return l.map(x=>{let o='',n=0;for(const ch of x){const k=enc.encode(ch).length;if(n+k>73){o+='\r\n ';n=1}o+=ch;n+=k}return o}).join('\r\n')+'\r\n';
+}
+
 function prep(){
   W=all.spaces[all.cur]??=fresh(all.cur);word=wordsOf(W);
   const th=active(W.things),ids=new Set(Object.values(th).flat().map(x=>x.id)),ev=W.ev;
   if(ev&&!(ev.orders||[ev.crew||ev.step]).every(id=>ids.has(id))){W.ev=null;W.fixes=[]}
   W.fixes=(W.fixes||[]).filter(f=>[f.order,f.supplier,f.step,f.before].every(x=>!x||ids.has(x)));
-  if(!th.job.length){M=null;T=Object.fromEntries(Object.values(W.things).flat().map(x=>[x.id,x]));return}
+  if(!th.job.length){M=M0=null;T=Object.fromEntries(Object.values(W.things).flat().map(x=>[x.id,x]));return}
   M0=createMap({today:today(),week:W.week,things:th});base=M0.play();
   // An order that has not come holds its step, even if the plan says the step has begun.
   const wait=new Set((W.ev?.orders||[]).map(o=>th.order.find(x=>x.id===o)?.step).filter(s=>M0.locked[s]));
+  // The same goes for what comes after it, and after a task that should be finished and is not: the same goal, the same person, or a task that waits for it.
+  const seeds=[...wait];if(W.ev?.step&&M0.planned[W.ev.step]+th.step.find(s=>s.id===W.ev.step).days<=M0.now)seeds.push(W.ev.step);
+  const many=new Set(th.crew.filter(c=>c.many).map(c=>c.id)),loose=new Set(th.job.filter(j=>j.any).map(j=>j.id));
+  for(const id of seeds){const a=th.step.find(s=>s.id===id);for(const s of th.step)if(M0.locked[s.id]&&!wait.has(s.id)&&s.id!==id&&(s.after?.includes(id)||M0.planned[s.id]>=M0.planned[id]+a.days&&(s.job===a.job&&!loose.has(s.job)||s.crew===a.crew&&!many.has(s.crew)))){wait.add(s.id);seeds.push(s.id)}}
   M=wait.size?createMap({today:today(),week:W.week,things:{...th,step:th.step.map(s=>wait.has(s.id)?{...s,held:true}:s)}}):M0;
   T=Object.fromEntries(Object.values(W.things).flat().map(x=>[x.id,x]));
   R=M.play(W.ev||{},W.fixes);if(!R){W.fixes=[];R=M.play(W.ev||{})}
@@ -56,17 +150,20 @@ const lastMoved=j=>{const l=M.stepsOf[j]||[],m=l.filter(moved);return R.jobs[j].
 const whyOf=j=>{const s=lastMoved(j);return s?M.why(R,s):[]};
 const evDays=()=>pl(W.ev.days,unit());
 function evText(e=W.ev){
-  if(e.crew)return`${T[e.crew].name} is ${word.away} for ${pl(e.days,unit())}`;
-  if(e.step)return`${stepName(e.step)} takes ${pl(e.days,unit())} longer`;
+  if(e.crew)return`${isAre(T[e.crew].name)} ${word.away} for ${pl(e.days,unit())}${e.from&&e.from>today()?` from ${day(e.from)}`:''}`;
+  if(e.step)return M0.planned[e.step]+T[e.step].days<=M0.now?`${stepName(e.step)} still needs ${pl(e.days,unit())}`:`${stepName(e.step)} takes ${pl(e.days,unit())} longer`;
   return e.orders.length>1?`All ${pl(e.orders.length,'open '+lw('order'))} from ${T[T[e.orders[0]].supplier].name} are ${pl(e.days,unit())} late`:`${orderName(T[e.orders[0]])} is ${pl(e.days,unit())} late`;
 }
+// The person who made the plan is called Me in it.
+const isAre=n=>n==='Me'?'You are':`${n} is`;
+const gone=()=>W.ev?.from?Math.max(M.now,M.toDay(W.ev.from)):M.now;
 function because(c){
   const me=stepName(c.step),x=W.fixes.find(f=>f.order===c.cause);
   if(c.kind==='order')return`${me}: waits for ${orderName(T[c.cause])} from ${T[x?x.supplier:T[c.cause].supplier].name}. It lands ${d(R.lands[c.cause])}, not ${d(M.due[c.cause])}.`;
   if(c.kind==='step')return`${me}: waits for ${T[c.cause].name} before it, done ${d(R.end[c.cause]-1)}.`;
   if(c.kind==='wait')return`${me}: waits for ${stepName(c.cause)}, done ${d(R.end[c.cause]-1)}.`;
   if(c.kind==='crew')return`${me}: ${T[T[c.step].crew].name} is busy with ${stepName(c.cause)} until ${d(R.end[c.cause]-1)}.`;
-  if(c.kind==='out')return M.locked[c.step]?`${me}: was under way when ${T[c.cause].name} went ${word.away}. It ends ${d(R.end[c.step]-1)}.`:`${me}: ${T[c.cause].name} is ${word.away} until ${d(M.now+W.ev.days-1)}.`;
+  if(c.kind==='out')return M.locked[c.step]||R.start[c.step]<gone()?`${me}: is under way when ${isAre(T[c.cause].name)} ${word.away}. It ends ${d(R.end[c.step]-1)}.`:`${me}: ${isAre(T[c.cause].name)} ${word.away} until ${d(gone()+W.ev.days-1)}.`;
   if(c.kind==='slow')return`${me}: takes ${evDays()} longer and ends ${d(R.end[c.step]-1)}.`;
   return`${me}: starts as planned.`;
 }
@@ -75,31 +172,33 @@ const effect=(a,b)=>{const p=[],f=a.total.lateDays-b.total.lateDays,m=a.total.fe
 const money=n=>n?(n<0?'Saves '+usd(-n):'Costs '+usd(n)):'Free';
 
 const ICON={map:'M10 2l7 4v8l-7 4-7-4V6zM3 6l7 4 7-4M10 10v8',board:'M3 5h9M7 10h10M4 15h8',more:'M4 10h.1M10 10h.1M16 10h.1',records:'M3 4h14v12H3zM3 8h14M8 8v8',ideas:'M10 3v4M10 7l-5 4v5M10 7l5 4v5',data:'M10 3v9M6 8l4 4 4-4M4 16h12',log:'M10 5v5l3 2M10 3a7 7 0 1 0 .1 0',help:'M7.5 8a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M10 14.8v.1',own:'M10 4v12M4 10h12',order:'M2 6h10v8H2zM12 9h4l2 3v2h-6M5 14v2M15 14v2',crew:'M10 3l8 14H2zM10 8v4M10 14.5v.1',step:'M10 5v5l3 2M10 3a7 7 0 1 0 .1 0'};
-const VIEWS={map:'Map',board:'Schedule',records:'Lists',ideas:'Compare plans',data:'Files',log:'History',more:'More'};
+const VIEWS={quick:'Add a list',map:'Map',board:'Schedule',records:'Lists',ideas:'Compare plans',data:'Files and sharing',log:'History',more:'More'};
 const INMORE=['ideas','data','log'],icon=k=>`<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ICON[k]}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 function dueNow(){if(!M)return[];return active(W.things).order.filter(o=>o.due<=today()).sort((a,b)=>a.due<b.due?-1:1)}
 function draw(){
   prep();save();
   document.body.dataset.page=view;document.body.classList.toggle('touring',tour!==null);
-  $('rail').innerHTML=['map','board','records','more'].map(k=>`<button data-view="${k}" ${k===view||k==='more'&&INMORE.includes(view)?'aria-current="page"':''}>${icon(k)}<span>${VIEWS[k]}</span></button>`).join('');
+  $('rail').innerHTML=['map','board','records','more'].map(k=>`<button data-view="${k}" ${k===view||k==='more'&&(INMORE.includes(view)||view==='quick'&&M)?'aria-current="page"':''}>${icon(k)}<span>${VIEWS[k]}</span></button>`).join('');
   $('space').innerHTML=Object.entries(NAMES).map(([k,v])=>`<option value="${k}" ${k===all.cur?'selected':''}>${v}</option>`).join('');
   $('today').textContent=(W.today?'Example day: ':'')+wday(today());$('undo').hidden=!W.log.some(l=>l.was);
   const box=$('board'),x=box?.scrollLeft,y=box?.scrollTop;
-  $('main').innerHTML=!M&&!['data','log','more'].includes(view)?empty():({map:vMap,board:vBoard,more:vMore,records:vRecords,ideas:vIdeas,data:vData,log:vLog})[view]();
+  $('main').innerHTML=!M&&!['data','log','more','quick'].includes(view)?empty():({map:vMap,board:vBoard,more:vMore,records:vRecords,ideas:vIdeas,data:vData,log:vLog,quick:vQuick})[view]();
   if($('board')&&x!==undefined){$('board').scrollLeft=x;$('board').scrollTop=y}if(view==='map'&&flat)lines();
   drawSide();if(view==='map'&&!flat)mount();drawTour();
 }
 const own=()=>`<details data-fold="own2" ${folds.own2?'open':''}><summary>Use your own words</summary><p class="small soft" style="padding-bottom:8px">What do you call each kind of thing? Type one word each, or leave it.</p><div class="f2" style="padding-bottom:12px">${[['job','What has to be ready'],['step','What someone does for it'],['crew','Who or what does it'],['supplier','Where things come from'],['order','Something on its way']].map(([k,t])=>`<label>${t}<input data-name="${k}" maxlength="24" placeholder="${(SETS[W.words]||SETS.any)[k]}" value="${esc(W.names?.[k]||'')}"></label>`).join('')}</div></details>`;
-const empty=()=>`<div class="card pad" style="display:grid;gap:14px;max-width:620px"><h1>Put in your own work</h1><p>You need to know three things: what has to be ready and when, the ${lws('step')} to get there, and who does each one.</p><label>What are you planning?<select id="words">${Object.entries(SETNAMES).map(([k,v])=>`<option value="${k}" ${W.words===k?'selected':''}>${v}</option>`).join('')}</select></label><label>Do weekends count?<select id="week"><option value="7">Yes, every day counts</option><option value="5" ${W.week===7?'':'selected'}>No, Monday to Friday</option></select></label>${own()}<div class="row"><button class="b go" data-new="job">Add ${an(lw('job'))}</button><button class="b" data-view="data">Load files</button></div></div>`;
+const empty=()=>W.things.job.length?`<div class="card pad" style="display:grid;gap:14px;max-width:620px"><h1>Everything is done</h1><p>All ${pl(W.things.step.length,lw('step'))} in this plan ${W.things.step.length===1?'is':'are'} finished.</p><div class="row"><button class="b go" data-view="quick">Add more to do</button><button class="b" data-view="log">See the history</button></div></div>`:vQuick();
+const byHand=()=>`<div class="card pad" style="display:grid;gap:14px"><h3>Or put it in by hand</h3><p>You need to know three things: what has to be ready and when, the ${lws('step')} to get there, and who does each one.</p><label>What are you planning?<select id="words">${Object.entries(SETNAMES).map(([k,v])=>`<option value="${k}" ${W.words===k?'selected':''}>${v}</option>`).join('')}</select></label><label>Do weekends count?<select id="week"><option value="7">Yes, every day counts</option><option value="5" ${W.week===7?'':'selected'}>No, Monday to Friday</option></select></label>${own()}<div class="row"><button class="b" data-new="job">Add ${an(lw('job'))}</button><button class="b" data-view="data">Load Argus tables</button></div></div>`;
 // The whole situation in one sentence and one line below it. Every page says it the same way.
 const plain=t=>t.replace(/ \([A-Z]+-?\d+\)/g,'');
 function say(){
   const t=R.total,b=base.total,n=M.data.things.job.length,J=lw('job'),e=W.ev;
   if(run&&!run.done)return['Looking for a way to catch up','Each line is a real check on this schedule.',''];
   if(!e&&done)return['Saved',done.todo.length?`The schedule is updated. ${pl(done.todo.length,'thing')} to do now.`:'The schedule is updated.','good'];
-  if(!e)return[b.late?`${pl(b.late,J)} already planned late`:n===1?`Your ${J} is on time`:'Everything is on time',`${pl(n,J)}, ${pl(active(W.things).order.length,lw('order'))} on the way.`,b.late?'bad':'good'];
+  if(!e&&overdue().length+missing().length){const n=overdue().length,m=missing().length;return[[n&&pl(n,lw('step')),m&&pl(m,lw('order'))].filter(Boolean).join(' and ')+' to check',`${n+m===1?'It':'They'} should be ${m?n?'finished':'here':'done'} by now. Say if ${n+m===1?'it is':'they are'}, and the plan stays true.`,'warn']}
+  if(!e)return[b.late?`${pl(b.late,J)} already planned late`:n===1?`Your ${J} is on time`:'Everything is on time',`${pl(n,J)}, ${pl(active(W.things).order.length,lw('order'))} on the way.${W.things.step.some(s=>s.done)?` ${W.things.step.filter(s=>s.done).length} of ${pl(W.things.step.length,lw('step'))} done.`:''}`,b.late?'bad':'good'];
   if(W.fixes.length){const o=M.play(e,[]).total,save=o.fees-t.fees-R.cost;return[t.late?`${pl(t.late,J)} late, not ${o.late}`:`Every ${J} is on time again`,`${pl(W.fixes.length,'change')}. ${R.cost>0?`Costs ${usd(R.cost)}`:R.cost<0?`Saves ${usd(-R.cost)}`:'Costs nothing'}${save>0&&o.fees>t.fees?`, and you end up ${usd(save)} better off`:''}.`,t.late?'warn':'good']}
-  return[t.late?`${pl(t.late,J)} will be late`:t.moved?(t.moved===1?`1 ${J} moves, but stays on time`:`${t.moved} ${plu(J)} move, but stay on time`):'Nothing moves. You have time.',`${plain(evText())}.${t.fees?` That is ${usd(t.fees)} in ${word.costs}.`:''}`,t.late?'bad':'good'];
+  return[t.late?`${pl(t.late,J)} will be late`:t.moved?(t.moved===1?`1 ${J} moves, but stays on time`:`${t.moved} ${plu(J)} move, but stay on time`):'Nothing moves. You have time.',`${plain(evText())}.${t.fees?` That is ${usd(t.fees)} in ${word.costs}.`:''}${run?.done&&t.late?` I found no way around it. Save it, then change who does ${an(lw('step'))} or move the date.`:''}`,t.late?'bad':'good'];
 }
 function banner(){const[h,p,c]=say();return`<div id="banner"><i class="dot ${c}"></i><div class="grow"><h1>${esc(h)}</h1><p class="soft">${esc(p)}</p></div>${acts()}</div>`}
 // One main button at a time. The rest is quiet.
@@ -107,8 +206,9 @@ function acts(panel){
   const go=(d,t)=>`<button class="b go" ${d}>${t}</button>`,b=(d,t)=>`<button class="b" ${d}>${t}</button>`;let l=[];
   if(run&&!run.done)l=[b('data-do="skip"','Skip to the answer')];
   else if(!W.ev&&done)l=[go('data-open="what"','Show me what to do'),b('data-do="finished"','Done')];
+  else if(!W.ev&&overdue().length+missing().length)l=[go('data-open="what"','Check them'),b('data-do="wrong"','Something went wrong?')];
   else if(!W.ev)l=[go('data-do="wrong"','Something went wrong?'),dueNow().length?b('data-open="what"',`${pl(dueNow().length,lw('order'))} to check`):b('data-open="what"','Today')];
-  else{const ready=W.fixes.length||run?.done||R.total.lateDays<=base.total.lateDays;l=[ready?go('data-do="commit"',W.fixes.length?'Save this plan':'Save it as it is'):go('data-do="plan"','Find a way to catch up'),panel?'':b('data-open="what"',W.fixes.length?'See the plan':'Details'),b('data-do="drop"','Close')]}
+  else{const ready=W.fixes.length||run?.done||R.total.lateDays<=base.total.lateDays;l=[ready?go('data-do="commit"',W.fixes.length?'Save this plan':'Save it as it is'):go('data-do="plan"','Find a way to catch up'),W.today||ready?'':b('data-do="commit"','Just save it'),panel?'':b('data-open="what"',W.fixes.length?'See the plan':'Details'),b('data-do="drop"','Close')]}
   return`<div class="acts">${l.join('')}</div>`;
 }
 const seg=(name,opts,cur)=>`<div class="seg" role="group">${Object.entries(opts).map(([k,v])=>`<button data-${name}="${k}" aria-pressed="${k===String(cur)}">${v}</button>`).join('')}</div>`;
@@ -118,7 +218,7 @@ function vBoard(){
   const WK=W.week===7?7:5;let head='';for(let n=lo;n<hi;n++){const t=iso(n);head+=`<i style="left:${X(n)}">${+t.slice(8)}</i>`;if(((n%WK)+WK)%WK===0)head+=`<em style="left:${X(n)}">${fmt(t,{month:'short'})}</em>`}
   const now=`<div class="now" style="left:${X(M.now)}"></div>`;
   const blk=s=>{if(R.end[s.id]<=lo)return'';const mv=moved(s.id),l=R.jobs[s.job].late&&R.jobs[s.job].slip>0,t=by==='job'?s.name:T[s.job].name;
-    return(mv&&M.planned[s.id]+s.days>lo?`<div class="ghost" style="${span(M.planned[s.id],M.planned[s.id]+s.days)}"></div>`:'')+`<button class="blk ${mv?(l?'late':'mv'):''} ${R.end[s.id]<=M.now?'done':''} ${sel===s.id?'on':''} ${chain.has(s.id)?'chain':''}" data-sel="${esc(s.id)}" style="${span(R.start[s.id],R.end[s.id])}" title="${esc(`${s.name}, ${T[s.job].name}. ${T[s.crew].name}. ${d(R.start[s.id])} to ${d(R.end[s.id]-1)}`)}">${esc(t)}</button>`};
+    return(mv&&M.planned[s.id]+s.days>lo?`<div class="ghost" style="${span(M.planned[s.id],M.planned[s.id]+s.days)}"></div>`:'')+`<button class="blk ${mv?(l?'late':'mv'):''} ${R.end[s.id]<=M.now&&W.today?'done':''} ${sel===s.id?'on':''} ${chain.has(s.id)?'chain':''}" data-sel="${esc(s.id)}" style="${span(R.start[s.id],R.end[s.id])}" title="${esc(`${s.name}, ${T[s.job].name}. ${T[s.crew].name}. ${d(R.start[s.id])} to ${d(R.end[s.id]-1)}`)}">${esc(t)}</button>`};
   const at={};for(const o of D.order){const n=R.lands[o.id];if(n>=lo)(at[n]??=[]).push(o)}
   const high=Math.max(1,...Object.values(at).map(l=>l.length));
   const drops=Object.entries(at).map(([n,l])=>l.map((o,i)=>`<button class="drop ${W.ev?.orders?.includes(o.id)||W.fixes.some(f=>f.order===o.id)?'mv':''} ${sel===o.id?'on':''}" data-sel="${esc(o.id)}" style="left:calc(var(--dw)*${n-lo} + 2px);top:${4+i*23}px" title="${esc(orderName(o)+' from '+T[o.supplier].name+', '+d(+n))}">${esc(T[o.supplier].name.split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase())}</button>`).join('')).join('');
@@ -129,7 +229,7 @@ function vBoard(){
   <div id="board" class="card" style="--dw:${zoom}px;--wk:${WK};--lab:${lab}px"><div class="grid"><div class="line head"><b></b><div class="lane" style="width:calc(var(--dw)*${w})">${zoom<24?head.replace(/<i.*?<\/i>/g,''):head}</div></div>${D.order.length?`<div class="line"><b>${plu(word.order)}<br><span class="soft small" style="font-weight:400">by ${lw('supplier')}</span></b><div class="lane" style="width:calc(var(--dw)*${w});min-height:${high*23+6}px">${now}${drops}</div></div>`:''}${rows}</div></div>
   <p class="key"><span><i style="background:var(--step)"></i>On plan</span><span><i style="background:var(--warn)"></i>Moved, still on time</span><span><i style="background:var(--bad)"></i>Moved, misses its date</span><span><i style="border:1px dashed var(--soft)"></i>Where it was</span>${by==='job'?'<span>Flag: promised date</span>':''}</p>`;
 }
-function vMore(){const row=(d,i,t,p)=>`<button ${d}>${icon(i)}<span><b>${t}</b><br><span class="soft">${p}</span></span></button>`;return`<div class="more"><h1>More</h1>${row('data-do="help"','help','How it works','A one minute tour, and what the colours mean')}${all.cur==='mine'?'':row('data-do="mine"','own','Use my own work','Type it in, or paste it from a spreadsheet')}${INMORE.map(k=>row(`data-view="${k}"`,k,VIEWS[k],{ideas:'Keep several plans and pick the best one',data:'Load your files, or take your data out',log:'See every change and go back'}[k])).join('')}<p class="soft small">${keep?'Saved in this browser. Nothing is sent anywhere.':'This browser does not let the page save. Download your files before you close it.'}</p></div>`}
+function vMore(){const row=(d,i,t,p)=>`<button ${d}>${icon(i)}<span><b>${t}</b><br><span class="soft">${p}</span></span></button>`;return`<div class="more"><h1>More</h1>${row('data-do="help"','help','How it works','A one minute tour, and what the colours mean')}${all.cur==='mine'?M?row('data-view="quick"','own','Add a list','Type or paste more to do, or open a file'):'':row('data-do="mine"','own','Use my own work','Type it, paste it, or open an Excel file')}${INMORE.map(k=>row(`data-view="${k}"`,k,VIEWS[k],{ideas:'Keep several plans and pick the best one',data:'Send your plan to another device, save a copy, or load tables',log:'See every change and go back'}[k])).join('')}<p class="soft small">${keep?'Saved in this browser. Nothing is sent anywhere.':'This browser does not let the page save. Download your files before you close it.'}</p></div>`}
 const stage=createStage(id=>{if(tour!==null)return;sel=id;tab='item';open=true;draw()});
 function vMap(){
   const bar=`<div class="mapbar">${flat?'':'<button class="b" data-cam="in" aria-label="Closer">+</button><button class="b" data-cam="out" aria-label="Farther">−</button><button class="b" data-cam="reset">Reset</button>'}<button class="b" data-flat="${!flat}">${flat?'Back to 3D':'Flat'}</button></div>`;
@@ -170,12 +270,12 @@ function lines(){
   box.querySelector('svg').innerHTML=[...E].sort((a,c)=>rank[a[1]]-rank[c[1]]).map(([k,c])=>{const[p,q]=JSON.parse(k);if(!at[p]||!at[q])return'';if(Math.abs(at[p].l-at[q].l)<4){const x=at[p].l,m=x-26;return`<path class="${c}" d="M${x} ${at[p].y}C${m} ${at[p].y} ${m} ${at[q].y} ${x} ${at[q].y}"/>`}const x=at[p].r,z=at[q].l,m=(x+z)/2;return`<path class="${c}" d="M${x} ${at[p].y}C${m} ${at[p].y} ${m} ${at[q].y} ${z} ${at[q].y}"/>`}).join('');
 }
 const COLS={
-  job:()=>[[word.job,word.who,'Finishes','Promised','Spare','Cost per late day'],j=>{const r=R.jobs[j.id];return[j.name,j.customer,d(r.finish),day(j.promised),r.late?`!${pl(r.late,'day')} late`:pl(r.promised-r.finish,'day'),j.fee?usd(j.fee):'']}],
-  step:()=>[[word.step,word.job,word.crew,'Starts','Ends','Days','Waits for'],s=>[s.name,T[s.job].name,T[s.crew].name,d(R.start[s.id]),d(R.end[s.id]-1),R.end[s.id]-R.start[s.id],(s.after||[]).filter(w=>T[w]).map(stepName).join('; ')]],
-  order:()=>[[word.order,'What it is',word.supplier,'Needed for','Due','Cost','Status'],o=>[o.id,o.name.startsWith('Order ')?'':o.name,T[o.supplier].name,T[o.step]?stepName(o.step):'',o.arrived?day(o.due):d(R.lands[o.id]),Number.isFinite(o.cost)?usd(o.cost):'',o.arrived?'Arrived':W.ev?.orders?.includes(o.id)?'!Late in this problem':o.due<today()?'!Overdue':o.due===today()?'Due today':'On the way']],
+  job:()=>[[word.job,word.who,'Finishes','Promised','Spare','Cost per late day'],j=>{const r=R.jobs[j.id];if(!r)return[j.name,j.customer,'Done',day(j.promised),'',''];return[j.name,j.customer,d(r.finish),day(j.promised),r.late?`!${pl(r.late,'day')} late`:pl(r.promised-r.finish,'day'),j.fee?usd(j.fee):'']}],
+  step:()=>[[word.step,word.job,word.crew,'Starts','Ends','Days','Waits for'],s=>s.done?[s.name,T[s.job].name,T[s.crew].name,'Done','','','']:[s.name,T[s.job].name,T[s.crew].name,d(R.start[s.id]),d(R.end[s.id]-1),R.end[s.id]-R.start[s.id],(s.after||[]).filter(w=>T[w]).map(stepName).join('; ')]],
+  order:()=>[[word.order,'What it is',word.supplier,'Needed for','Due','Cost','Status'],o=>[o.id,o.name.startsWith('Order ')?'':o.name,T[o.supplier].name,T[o.step]?stepName(o.step):'',o.arrived||T[o.step]?.done?day(o.due):d(R.lands[o.id]),Number.isFinite(o.cost)?usd(o.cost):'',o.arrived?'Arrived':W.ev?.orders?.includes(o.id)?'!Late in this problem':o.due<today()?'!Overdue':o.due===today()?'Due today':'On the way']],
   supplier:()=>[[word.supplier,'Sells','Lead time','Price against usual',plu(word.order)+' on the way'],s=>[s.name,s.sells,Number.isFinite(s.lead)?pl(s.lead,unit()):'',Number.isFinite(s.price)?s.price+'x':'',(M.ships[s.id]||[]).length]],
   crew:()=>[[word.crew,word.step+'s to go',cap(plu(unit()))+' to go',cap(word.extra)+' cost a day'],c=>{const l=(M.lineUp[c.id]||[]).filter(s=>R.end[s]>M.now);return[c.name,l.length,l.reduce((n,s)=>n+R.end[s]-Math.max(R.start[s],M.now),0),Number.isFinite(c.standin)?usd(c.standin):'']}]};
-function rowsOf(k){const[h,f]=COLS[k](),l=W.things[k].map(x=>[x.id,f(x)]);if(k==='step')l.sort((a,b)=>R.start[a[0]]-R.start[b[0]]);if(k==='order')l.sort((a,b)=>!!T[a[0]].arrived-!!T[b[0]].arrived||(T[a[0]].due<T[b[0]].due?-1:1));return[h,filter?l.filter(([,c])=>c.join(' ').toLowerCase().includes(filter.toLowerCase())):l]}
+function rowsOf(k){const[h,f]=COLS[k](),l=W.things[k].map(x=>[x.id,f(x)]);if(k==='step')l.sort((a,b)=>(R.start[a[0]]??1e9)-(R.start[b[0]]??1e9));if(k==='order')l.sort((a,b)=>!!T[a[0]].arrived-!!T[b[0]].arrived||(T[a[0]].due<T[b[0]].due?-1:1));return[h,filter?l.filter(([,c])=>c.join(' ').toLowerCase().includes(filter.toLowerCase())):l]}
 const tbody=l=>l.map(([id,c])=>`<tr data-sel="${esc(id)}" aria-selected="${sel===id}">${c.map((x,i)=>{x=String(x??'');const bad=x[0]==='!';return`<td>${i?bad?`<span class="bad">${esc(x.slice(1))}</span>`:esc(x):`<button class="lnk" data-sel="${esc(id)}">${esc(x)}</button>`}</td>`}).join('')}</tr>`).join('');
 function vRecords(){
   const[h,l]=rowsOf(kind);
@@ -196,8 +296,9 @@ function vData(){
   const notes=M?loadTables({today:today(),week:W.week,dates:'',tables:toTables(active(W.things)),answers:W.ok}):null;
   const probs=notes?[...notes.errors.map(e=>e.text),...notes.questions.map(q=>q.text)]:[];
   return`${M?`<div class="card pad"><h3>Health of this schedule</h3>${probs.length?`<ul class="list">${probs.map(p=>`<li><span class="bad">${esc(term(p))}</span></li>`).join('')}</ul>`:`<p class="good">Every link holds. No ${lw('crew')} is booked twice, and everything lands before it is needed.</p>`}</div>
-  <div class="card pad"><h3>Take your data with you</h3><p class="small soft" style="margin-bottom:8px">CSV files that open in Excel. You can load them back here.</p><div class="row">${Object.keys(TABLES).map(k=>`<button class="b" data-out="${k}">${plu(kindWord(LABEL[k]))}</button>`).join('')}</div></div>`:''}
-  <div class="card pad" style="display:grid;gap:12px"><div><h3>Load files into My own work</h3><p class="small soft">Paste cells from Excel or Google Sheets with the headings, or choose CSV files. It replaces what is in My own work. Undo brings it back.</p></div>
+  <div class="card pad"><h3>Keep it safe, and use it elsewhere</h3><p class="small soft" style="margin-bottom:8px">Your plan is only in this browser, and a browser can clear it. The link holds the whole plan, so anyone you send it to can read it. It is a copy: later changes are not sent along.</p><div class="row"><button class="b go" data-do="link">Copy a link to this plan</button><button class="b" data-do="copyfile">Save a copy</button><button class="b" data-do="calendar">Calendar file</button></div></div>
+  <div class="card pad"><h3>Tables for Excel</h3><p class="small soft" style="margin-bottom:8px">CSV files that open in Excel. You can load them back here.</p><div class="row">${Object.keys(TABLES).map(k=>`<button class="b" data-out="${k}">${plu(kindWord(LABEL[k]))}</button>`).join('')}</div></div>`:''}
+  <div class="card pad" style="display:grid;gap:12px"><div><h3>Load Argus tables into My own work</h3><p class="small soft">For the five tables above, with deliveries and prices. A plain list or your own spreadsheet is easier under <button class="lnk" data-do="addlist">Add a list</button>. This replaces what is in My own work. Undo brings it back.</p></div>
   <div class="f2"><label>CSV files<input type="file" id="files" accept=".csv,.tsv,.txt,text/csv" multiple></label><label>Dates like 1/12/2027 are<select id="dates"><option value="">Choose if you use them</option><option value="mdy">Month first</option><option value="dmy">Day first</option></select></label><label>What are you planning?<select id="rawwords">${Object.entries(SETNAMES).map(([k,v])=>`<option value="${k}" ${(all.spaces.mine?.words||'any')===k?'selected':''}>${v}</option>`).join('')}</select></label><label>Do weekends count?<select id="rawweek"><option value="7">Yes, every day counts</option><option value="5" ${all.spaces.mine&&all.spaces.mine.week!==7?'selected':''}>No, Monday to Friday</option></select></label></div><p id="filesaid" class="small" role="status"></p>
   <div class="f2">${Object.keys(TABLES).map(k=>`<label>${plu(kindWord(LABEL[k]))} <span class="soft" style="font-weight:400">${HINT[k]}</span><textarea id="t-${k}" data-raw="${k}" spellcheck="false" placeholder="${esc(TABLES[k].need.join(', '))}">${esc((all.spaces.mine?.raw||{})[k]||'')}</textarea></label>`).join('')}</div>
   <div class="row"><button class="b go" data-do="load">Check and load</button><button class="b" data-do="heads">Put in the headings</button><button class="b" data-do="clearraw">Clear these boxes</button></div><div id="result" role="status">${result}</div></div>
@@ -215,24 +316,24 @@ function drawSide(){
   $('foot').hidden=!(tab==='what'&&W.ev);if(!$('foot').hidden)$('foot').innerHTML=acts(true);
 }
 // Telling it what went wrong: what kind, which one, how long.
-let bad={k:'',id:'',days:5};
+let bad={k:'',id:'',days:5,from:''};
 function wrong(){
-  const D=M.data.things,L={order:()=>D.order.filter(o=>!M.locked[o.step]).sort((a,b)=>a.due<b.due?-1:1).map(o=>[o.id,`${plain(orderName(o))}, from ${T[o.supplier].name}, due ${day(o.due)}`]),crew:()=>D.crew.filter(c=>(M.lineUp[c.id]||[]).some(s=>base.end[s]>M.now)).map(c=>[c.id,c.name]),step:()=>D.step.filter(s=>base.end[s.id]>M.now).sort((a,b)=>M.planned[a.id]-M.planned[b.id]).map(s=>[s.id,`${s.name}, for ${T[s.job].name}`])},A=[['order',`${cap(an(lw('order')))} is late`],['crew',`${cap(an(lw('crew')))} is ${word.away}`],['step',`${cap(an(lw('step')))} takes longer`]],l=bad.k?L[bad.k]():[];
+  const D=M.data.things,L={order:()=>D.order.filter(o=>!M.locked[o.step]).sort((a,b)=>a.due<b.due?-1:1).map(o=>[o.id,`${plain(orderName(o))}, from ${T[o.supplier].name}, due ${day(o.due)}`]),crew:()=>D.crew.filter(c=>(M.lineUp[c.id]||[]).some(s=>base.end[s]>M.now)).map(c=>[c.id,c.name]),step:()=>D.step.filter(s=>!W.today||base.end[s.id]>M.now).sort((a,b)=>M.planned[a.id]-M.planned[b.id]).map(s=>[s.id,`${s.name}, for ${T[s.job].name}`])},A=[['order',`${cap(an(lw('order')))} is late`],['crew',`${cap(an(lw('crew')))} is ${word.away}`],['step',`${cap(an(lw('step')))} takes longer`]],l=bad.k?L[bad.k]():[];
   if(!l.some(x=>x[0]===bad.id))bad.id=l[0]?.[0]||'';
-  $('dlg').innerHTML=`<form method="dialog" class="ask"><h2>What went wrong?</h2><div class="asks">${A.map(([k,t])=>`<button type="button" data-ask="${k}" aria-pressed="${bad.k===k}">${icon(k)}${t}</button>`).join('')}</div>${bad.k?l.length?`<label>Which one?<select id="askwhat">${l.map(([id,n])=>`<option value="${esc(id)}" ${id===bad.id?'selected':''}>${esc(n)}</option>`).join('')}</select></label><div><p class="lab" id="hl">How many ${plu(unit())}?</p><div class="days" role="group" aria-labelledby="hl">${[1,2,3,5,10,15].map(n=>`<button type="button" data-days="${n}" aria-pressed="${bad.days===n}">${n}</button>`).join('')}</div></div>`:'<p class="soft">Nothing here to choose from.</p>':''}<div class="row"><button type="button" class="b go grow mid" data-do="ask" ${bad.id&&bad.k?'':'disabled'}>Show me what happens</button><button class="b">Cancel</button></div></form>`;
+  $('dlg').innerHTML=`<form method="dialog" class="ask"><h2>What went wrong?</h2><div class="asks">${A.map(([k,t])=>`<button type="button" data-ask="${k}" aria-pressed="${bad.k===k}">${icon(k)}${t}</button>`).join('')}</div>${bad.k?l.length?`<label>Which one?<select id="askwhat">${l.map(([id,n])=>`<option value="${esc(id)}" ${id===bad.id?'selected':''}>${esc(n)}</option>`).join('')}</select></label><div><p class="lab" id="hl">How many ${plu(unit())}?</p><div class="days" role="group" aria-labelledby="hl">${[1,2,3,5,10,15].map(n=>`<button type="button" data-days="${n}" aria-pressed="${bad.days===n}">${n}</button>`).join('')}</div></div>${bad.k==='crew'?`<label>From<input type="date" id="askfrom" min="${today()}" value="${bad.from||today()}"></label>`:''}`:'<p class="soft">Nothing here to choose from.</p>':''}<div class="row"><button type="button" class="b go grow mid" data-do="ask" ${bad.id&&bad.k?'':'disabled'}>Show me what happens</button><button class="b">Cancel</button></div></form>`;
   if(!$('dlg').open)$('dlg').showModal();
 }
 // The overview. It opens by itself the first time, and from the question mark after that.
 let tour=null,tourBack=null,first=false,wipe=false;
 function help(){
-  $('dlg').innerHTML=`<form method="dialog" class="help"><p class="eye">${MARK}</p><h2>One thing goes wrong.<br>See everything it touches.</h2><p>The fabric comes late, so the dress is late. The seamstress is busy, so the suits are late too. ${NAME} follows that chain for you and looks for a cheap way out.</p><p>Use it for anything with a date: a wedding, a move, a launch, a building job, a factory.</p><ol class="three"><li><b>Say what went wrong</b><span>Something comes late, someone is away, or a task takes longer.</span></li><li><b>See what it hits</b><span>The map shows everything that will be late.</span></li><li><b>Get a plan</b><span>It tries the possible fixes and shows the best it found.</span></li></ol><p class="key"><span><i class="k0"></i>On time</span><span><i class="k1"></i>Moved, still on time</span><span><i class="k2"></i>Late</span></p><div class="row"><button type="button" class="b go grow mid" data-do="tour">Show me, in 4 steps</button><button class="b">${first?'Skip':'Close'}</button></div><p class="small soft">The schedule follows fixed rules. A small model${MODEL&&` named ${MODEL}`} helps read your notes. Both run in your browser, and your own work stays there. The examples are made up.</p></form>`;
+  $('dlg').innerHTML=`<form method="dialog" class="help"><p class="eye">${MARK}</p><h2>One thing goes wrong.<br>See everything it touches.</h2><p>The fabric comes late, so the dress is late. The seamstress is busy, so the suits are late too. ${NAME} follows that chain for you and looks for a cheap way out.</p><p>Use it for anything with a date: a wedding, a move, a launch, a building job, a factory.</p><ol class="three"><li><b>Say what went wrong</b><span>Something comes late, someone is away, or a task takes longer.</span></li><li><b>See what it hits</b><span>The map shows everything that will be late.</span></li><li><b>Get a plan</b><span>It tries the possible fixes and shows the best it found.</span></li></ol><p class="key"><span><i class="k0"></i>On time</span><span><i class="k1"></i>Moved, still on time</span><span><i class="k2"></i>Late</span></p><div class="row"><button type="button" class="b go grow mid" data-do="tour">Show me, in 4 steps</button><button class="b">${first?'Skip':'Close'}</button></div><div><button type="button" class="b mid" style="width:100%" data-do="mine">Make my own plan</button></div><p class="small soft">The schedule follows fixed rules. A small model${MODEL&&` named ${MODEL}`} helps read your notes. Both run in your browser, and your own work stays there. The examples are made up.</p></form>`;
   $('dlg').showModal();
 }
 const LEGS=[
   ['This is a wedding, four weeks before the day','Shops send things. People do the tasks. Every part must be ready in time. A line means one waits for the other.','Next'],
   ['The fabric comes 5 days late','It is only fabric. Watch where the delay goes: the seamstress first, then Mom, then everything they still have to do.','Find a way out'],
   ['Now it looks for a way to catch up','It tries moves on the real plan: do things in another order, buy from another shop, hire help.','Next'],
-  ['That is all there is to it','Drag the map to turn it. Tap anything to see what it is. When something breaks, press “Something went wrong?”.','Try it myself']];
+  ['That is all there is to it','Drag the map to turn it. Tap anything to see what it is. When something breaks, press “Something went wrong?”. Your own plan starts with a plain list.','Make my own plan']];
 function leg(n){
   if(tour===null){tourBack={cur:all.cur,view};all.spaces.tour=fresh('wedding');all.cur='tour';view='map';flat=false;sel='';done=null}
   if(n===3&&run&&!run.done)W.fixes=run.fixes;
@@ -244,14 +345,17 @@ function leg(n){
 }
 function endTour(){all.cur=tourBack.cur;view=tourBack.view;delete all.spaces.tour;tour=null;run=null;W=all.spaces[all.cur];if(wipe&&W){W.ev=null;W.fixes=[]}draw()}
 function drawTour(){const t=$('tour');t.hidden=tour===null;if(tour===null)return;const[h,p,b]=LEGS[tour],k=tour+(run?.done?'d':'');if(t.dataset.at===k)return;t.dataset.at=k;const found=tour===2&&run?.done;t.innerHTML=`<div class="dots" aria-hidden="true">${LEGS.map((_,i)=>`<i class="${i<=tour?'on':''}"></i>`).join('')}</div><h2>${found?'It found a plan':h}</h2><p>${found?esc(run.line)+' You would press Save, and get a list of what to do and who to tell.':p}</p><div class="row"><button class="b go grow mid" data-leg="${tour+1}">${b}</button><button class="b" data-leg="end">${tour===3?'Close':'Skip'}</button></div>`}
+// Deliveries that should have come before today, though nobody ticked them off.
+const missing=()=>W.today?[]:dueNow().filter(o=>o.due<today());
 function sToday(){
-  const due=dueNow(),next=M.data.things.step.filter(s=>M.planned[s.id]>=M.now&&M.planned[s.id]<M.now+2).sort((a,b)=>M.planned[a.id]-M.planned[b.id]);
-  return`${due.length?`<section><h2>Did these arrive?</h2><ul class="list">${due.map(o=>`<li><div><button class="lnk" data-sel="${esc(o.id)}">${esc(orderName(o))}</button><br><span class="small soft">${esc(T[o.supplier].name)}, due ${day(o.due)}</span></div><button class="b tiny" data-got="${esc(o.id)}">Arrived</button><button class="b tiny" data-try="${esc(JSON.stringify({orders:[o.id],days:3}))}">Not yet</button></li>`).join('')}</ul></section>`:''}
-  <section><h2>Calls worth making</h2><p class="small soft">These would do the most damage if they were five ${plu(unit())} late. Tap one to see it.</p><ul class="list">${weakList().filter(w=>w.problem.orders).slice(0,5).map(w=>`<li><div><button class="lnk" data-try="${esc(JSON.stringify(w.problem))}">${esc(T[T[w.id].supplier].name)}: ${esc(orderName(T[w.id]))}</button><br><span class="small soft">due ${day(T[w.id].due)}, would add ${pl(w.added.lateDays,'late day')}</span></div></li>`).join('')||'<li class="soft">Nothing is on its way.</li>'}</ul></section>
-  <section><h2>Starting now</h2><ul class="list">${next.map(s=>`<li><div><button class="lnk" data-sel="${esc(s.id)}">${esc(stepName(s.id))}</button><br><span class="small soft">${esc(T[s.crew].name)}, ${d(M.planned[s.id])}</span></div></li>`).join('')||'<li class="soft">Nothing starts in the next two ${plu(unit())}.</li>'}</ul></section>
+  const due=dueNow(),over=overdue(),now=M.data.things.step.filter(s=>M.planned[s.id]<=M.now&&M.planned[s.id]+s.days>M.now).sort((a,b)=>M.planned[a.id]-M.planned[b.id]),next=M.data.things.step.filter(s=>M.planned[s.id]>M.now&&M.planned[s.id]<M.now+4).sort((a,b)=>M.planned[a.id]-M.planned[b.id]);
+  return`${over.length?`<section><h2>Are these done?</h2><ul class="list">${over.map(s=>`<li><div><button class="lnk" data-sel="${esc(s.id)}">${esc(stepName(s.id))}</button><br><span class="small soft">${esc(T[s.crew].name)}, planned to end ${d(M.planned[s.id]+s.days-1)}</span></div><button class="b tiny" data-done="${esc(s.id)}">Done</button><button class="b tiny" data-try="${esc(JSON.stringify({step:s.id,days:1}))}">Not yet</button></li>`).join('')}</ul>${over.length>2?`<div><button class="b" data-do="alldone">All of these are done</button></div>`:''}</section>`:''}${due.length?`<section><h2>Did these arrive?</h2><ul class="list">${due.map(o=>`<li><div><button class="lnk" data-sel="${esc(o.id)}">${esc(orderName(o))}</button><br><span class="small soft">${esc(T[o.supplier].name)}, due ${day(o.due)}</span></div><button class="b tiny" data-got="${esc(o.id)}">Arrived</button><button class="b tiny" data-try="${esc(JSON.stringify({orders:[o.id],days:3}))}">Not yet</button></li>`).join('')}</ul></section>`:''}
+  <section><h2>Today</h2><ul class="list">${now.map(s=>`<li><div><button class="lnk" data-sel="${esc(s.id)}">${esc(stepName(s.id))}</button><br><span class="small soft">${esc(T[s.crew].name)}, until ${d(M.planned[s.id]+s.days-1)}</span></div><button class="b tiny" data-done="${esc(s.id)}">Done</button></li>`).join('')||'<li class="soft">Nothing is planned for today.</li>'}</ul></section>
+  ${weakList().some(w=>w.problem.orders)?`<section><h2>Calls worth making</h2><p class="small soft">These would do the most damage if they were five ${plu(unit())} late. Tap one to see it.</p><ul class="list">${weakList().filter(w=>w.problem.orders).slice(0,5).map(w=>`<li><div><button class="lnk" data-try="${esc(JSON.stringify(w.problem))}">${esc(T[T[w.id].supplier].name)}: ${esc(orderName(T[w.id]))}</button><br><span class="small soft">due ${day(T[w.id].due)}, would add ${pl(w.added.lateDays,'late day')}</span></div></li>`).join('')}</ul></section>`:''}
+  <section><h2>Coming up</h2><ul class="list">${next.map(s=>`<li><div><button class="lnk" data-sel="${esc(s.id)}">${esc(stepName(s.id))}</button><br><span class="small soft">${esc(T[s.crew].name)}, ${d(M.planned[s.id])}</span></div></li>`).join('')||'<li class="soft">Nothing starts in the next few days.</li>'}</ul></section>
 `;
 }
-function until(){const e=W.ev;if(e.crew)return`${T[e.crew].name} ${word.back} ${wday(iso(M.now+e.days))}`;if(e.step)return`Now ends ${wday(iso(R.end[e.step]-1))}`;const l=e.orders.map(o=>Math.max(M.due[o],M.now)+e.days);return e.orders.length>1?`They land from ${day(iso(Math.min(...l)))} to ${day(iso(Math.max(...l)))}`:`Lands ${wday(iso(l[0]))}`}
+function until(){const e=W.ev;if(e.crew)return`${T[e.crew].name==='Me'?'You are back':`${T[e.crew].name} ${word.back}`} ${wday(iso(gone()+e.days))}`;if(e.step)return`Now ends ${wday(iso(R.end[e.step]-1))}`;const l=e.orders.map(o=>Math.max(M.due[o],M.now)+e.days);return e.orders.length>1?`They land from ${day(iso(Math.min(...l)))} to ${day(iso(Math.max(...l)))}`:`Lands ${wday(iso(l[0]))}`}
 function sWhat(){
   const e=W.ev,t=R.total,js=M.data.things.job.filter(j=>R.jobs[j.id].moved).sort((a,b)=>R.jobs[b.id].late-R.jobs[a.id].late||R.jobs[b.id].slip-R.jobs[a.id].slip);
   offers=M.fixes(e,W.fixes,R).slice(0,5);const same=e.orders&&(M.ships[T[e.orders[0]].supplier]||[]);
@@ -261,7 +365,7 @@ function sWhat(){
   <details data-fold="own" ${folds.own?'open':''}><summary>Pick a fix yourself${offers.length?` (${offers.length})`:''}</summary>${W.fixes.length?'':'<div class="row" style="padding-bottom:8px"><button class="b tiny" data-do="keep">Keep to compare</button></div>'}${offers.length?`<ul class="list">${offers.map((o,i)=>`<li><div>${esc(fixText(o.fix))}<br><span class="small soft">${effect(R,o.result)}. ${money(M.fixCost(o.fix))}</span></div><button class="b tiny" data-fix="${i}">Use</button></li>`).join('')}</ul>`:`<p class="soft">${t.moved?'No single move helps from here.':'Nothing moves, so there is nothing to fix.'}</p>`}</details>
   <details data-fold="why" ${folds.why||js.some(j=>j.id===sel)?'open':''}><summary>${js.length?`${pl(js.length,lw('job'))} moved, and why`:`No ${lw('job')} moves`}</summary><div class="in">${js.map(j=>{const r=R.jobs[j.id];return`<details data-job="${esc(j.id)}" ${sel===j.id?'open':''}><summary>${esc(j.name)}: ${d(r.finish)}, ${r.late?`<span class="bad">${pl(r.late,'day')} late</span>`:'<span class="good">on time</span>'}</summary><ol>${whyOf(j.id).map(c=>`<li>${esc(because(c))}</li>`).join('')}</ol></details>`}).join('')}</div></details>`}`;
 }
-const folds={own:false,why:false,own2:false};
+const folds={own:false,why:false,own2:false,how:false,opts:false};
 // The search, shown one step at a time. Every line is something the engine really did, with its own numbers.
 function sRun(){
   return`<section class="win pad run" aria-live="polite"><h3>${run.done?'How it got there':'Working through it'}</h3><ol>${run.steps.slice(0,run.n).map((s,i)=>`<li class="${!run.done&&i===run.n-1?'at':'ok'}"><b>${esc(s.t)}</b><span class="small soft">${esc(s.more)}</span></li>`).join('')}</ol>${run.done?`<p class="win-line ${run.good?'':'meh'}">${esc(run.line)}</p><p class="small soft">Fixed rules. The same problem always gets the same answer.</p>`:''}</section>`;
@@ -286,12 +390,14 @@ function sItem(){
   if(!sel)return'<p class="soft">Tap anything on the map, the schedule or a list.</p>';
   const x=T[sel],k=kindOfId(sel),go=(id,t)=>`<button class="lnk" data-sel="${esc(id)}">${esc(t??T[id].name)}</button>`,props=l=>`<dl>${l.filter(p=>p[1]!==''&&p[1]!==undefined&&p[1]!==null).map(p=>`<dt>${p[0]}</dt><dd>${p[1]}</dd>`).join('')}</dl>`,li=l=>`<ul class="list">${l.map(([a,b])=>`<li><div>${a}<br><span class="small soft">${esc(b)}</span></div></li>`).join('')}</ul>`;
   const acts=l=>`<div class="row">${l.filter(Boolean).join('')}<button class="b" data-edit="${esc(sel)}">Edit</button></div>`,tryB=(p,t)=>`<button class="b go" data-try="${esc(JSON.stringify(p))}">${t}</button>`,head=`<section><h2>${esc(k==='order'?orderName(x):x.name)}</h2>`;
-  const ords=l=>l.map(o=>[go(o.id,orderName(o)),`${T[o.supplier].name}, ${o.arrived?'arrived':'due '+d(R.lands[o.id])}`]);
+  const ords=l=>l.map(o=>[go(o.id,orderName(o)),`${T[o.supplier].name}, ${o.arrived?'arrived':'due '+(o.id in R.lands?d(R.lands[o.id]):day(o.due))}`]);
+  if(k==='step'&&x.done)return head+acts([`<button class="b" data-done="${esc(x.id)}">Not done after all</button>`])+`</section>${props([[word.job,go(x.job)],[word.crew,go(x.crew)],['Status','Done']])}`;
   if(k==='step'){const over=R.end[x.id]<=M.now,o=W.things.order.filter(o=>o.step===x.id),l=M.stepsOf[x.job],i=l.indexOf(x.id),q=M.lineUp[x.crew],n=q.indexOf(x.id);
-    return head+acts([!over&&tryB({step:x.id,days:2},'It takes longer')])+`</section>${props([[word.job,go(x.job)],[word.crew,go(x.crew)],['Starts',d(R.start[x.id])],['Ends',d(R.end[x.id]-1)],[cap(plu(unit())),R.end[x.id]-R.start[x.id]],['Before it',l[i-1]&&go(l[i-1])],['After it',l[i+1]&&go(l[i+1])],['Waits for',(x.after||[]).filter(w=>T[w]).map(w=>go(w,stepName(w))).join('<br>')],['Waiting for it',W.things.step.filter(s=>s.after?.includes(x.id)).map(s=>go(s.id,stepName(s.id))).join('<br>')],[`Next on ${esc(T[x.crew].name)}`,q[n+1]&&go(q[n+1],stepName(q[n+1]))]])}${o.length?`<section><h3>Needs these ${lws('order')}</h3>${li(ords(o))}</section>`:''}`}
-  if(k==='order')return head+acts(x.arrived?[`<button class="b" data-got="${esc(x.id)}">Not arrived after all</button>`]:[tryB({orders:[x.id],days:5},'It is late'),`<button class="b" data-got="${esc(x.id)}">Arrived</button>`])+`</section>${props([[word.supplier,go(x.supplier)],['Needed for',T[x.step]&&go(x.step,stepName(x.step))],['Due',x.arrived?day(x.due):d(R.lands[x.id])],[`${word.step} starts`,T[x.step]&&d(R.start[x.step])],['Cost',Number.isFinite(x.cost)?usd(x.cost):''],['Status',x.arrived?'Arrived':'On the way']])}`;
-  if(k==='crew'){const l=(M.lineUp[x.id]||[]).filter(s=>R.end[s]>M.now);return head+acts([l.length&&tryB({crew:x.id,days:3},`It is ${word.away} from today`)])+`</section>${props([[cap(word.extra)+' cost a day',Number.isFinite(x.standin)?usd(x.standin):'not set']])}<section><h3>${pl(l.length,lw('step'))} to go</h3>${li(l.map(s=>[go(s,stepName(s)),`${d(R.start[s])} to ${d(R.end[s]-1)}`]))}</section>`}
+    return head+acts([W.today&&over?'':tryB({step:x.id,days:over?1:2},over?'It is not done yet':'It takes longer'),`<button class="b" data-done="${esc(x.id)}">Done</button>`])+`</section>${props([[word.job,go(x.job)],[word.crew,go(x.crew)],['Starts',d(R.start[x.id])],['Ends',d(R.end[x.id]-1)],[cap(plu(unit())),R.end[x.id]-R.start[x.id]],['Before it',l[i-1]&&go(l[i-1])],['After it',l[i+1]&&go(l[i+1])],['Waits for',(x.after||[]).filter(w=>T[w]).map(w=>go(w,stepName(w))).join('<br>')],['Waiting for it',W.things.step.filter(s=>s.after?.includes(x.id)).map(s=>go(s.id,stepName(s.id))).join('<br>')],[`Next on ${esc(T[x.crew].name)}`,q[n+1]&&go(q[n+1],stepName(q[n+1]))]])}${o.length?`<section><h3>Needs these ${lws('order')}</h3>${li(ords(o))}</section>`:''}`}
+  if(k==='order')return head+acts(x.arrived?[`<button class="b" data-got="${esc(x.id)}">Not arrived after all</button>`]:[tryB({orders:[x.id],days:5},'It is late'),`<button class="b" data-got="${esc(x.id)}">Arrived</button>`])+`</section>${props([[word.supplier,go(x.supplier)],['Needed for',T[x.step]&&go(x.step,stepName(x.step))],['Due',x.id in R.lands?d(R.lands[x.id]):day(x.due)],[`${word.step} starts`,T[x.step]&&x.step in R.start&&d(R.start[x.step])],['Cost',Number.isFinite(x.cost)?usd(x.cost):''],['Status',x.arrived?'Arrived':'On the way']])}`;
+  if(k==='crew'){const l=(M.lineUp[x.id]||[]).filter(s=>R.end[s]>M.now);return head+acts([l.length&&tryB({crew:x.id,days:3},x.name==='Me'?`I am ${word.away}`:`${esc(x.name)} is ${word.away}`),l.length&&`<button class="b" data-list="${esc(x.id)}">Copy this list</button>`])+`</section>${props([[cap(word.extra)+' cost a day',Number.isFinite(x.standin)?usd(x.standin):'not set']])}<section><h3>${pl(l.length,lw('step'))} to go</h3>${li(l.map(s=>[go(s,stepName(s)),`${d(R.start[s])} to ${d(R.end[s]-1)}`]))}</section>`}
   if(k==='supplier'){const l=W.things.order.filter(o=>o.supplier===x.id),open=l.filter(o=>!o.arrived);return head+acts([open.length&&tryB({orders:open.map(o=>o.id),days:5},'Everything is late')])+`</section>${props([['Sells',esc(x.sells)],['Lead time',Number.isFinite(x.lead)?pl(x.lead,unit()):'not set'],['Price against usual',Number.isFinite(x.price)?x.price+'x':'not set']])}<section><h3>${pl(open.length,lw('order'))} on the way</h3>${li(ords(open))}</section>`}
+  if(!R.jobs[x.id])return head+acts([])+`</section>${props([['Status','Done'],['Promised',long(x.promised)]])}<section><h3>${plu(word.step)}</h3>${li(W.things.step.filter(s=>s.job===x.id).map(s=>[go(s.id),`${T[s.crew].name}, done`]))}</section>`;
   const r=R.jobs[x.id],l=M.stepsOf[x.id],o=W.things.order.filter(o=>T[o.step]?.job===x.id),c=W.ev&&r.moved?whyOf(x.id):[];
   return head+acts([])+`</section>${props([[word.who,esc(x.customer)],['Address',esc(x.address)],['Promised',long(x.promised)],['Finishes',`${d(r.finish)}${r.late?`, <span class="bad">${pl(r.late,'day')} late</span>`:''}`],['Cost per late day',x.fee?usd(x.fee):'']])}${c.length?`<section><h3>Why it moved</h3><ol style="list-style:decimal;padding-left:20px;display:grid;gap:4px">${c.map(c=>`<li>${esc(because(c))}</li>`).join('')}</ol></section>`:''}<section><h3>${plu(word.step)}</h3>${li(l.map(s=>[go(s),`${T[T[s].crew].name}, ${d(R.start[s])} to ${d(R.end[s]-1)}`]))}</section>${o.length?`<section><h3>${plu(word.order)}</h3>${li(ords(o))}</section>`:''}`;
 }
@@ -336,7 +442,7 @@ function noteExample(){
 function todo(){
   const w=[],say=[];
   for(const f of W.fixes){if(f.kind==='swap')w.push(`Cancel ${orderName(T[f.order])} with ${T[T[f.order].supplier].name}. Order ${T[f.order].name} from ${T[f.supplier].name}, about ${usd(T[f.order].cost+M.fixCost(f))}, to land ${d(R.lands[f.order])}.`);if(f.kind==='standin')w.push(`Book ${word.extra==='hired help'?word.extra:an(word.extra)} for ${stepName(f.step)}, ${d(R.start[f.step])} to ${d(R.end[f.step]-1)}, about ${usd(M.fixCost(f))}.`)}
-  for(const c of M.data.things.crew){const l=(M.lineUp[c.id]||[]).filter(s=>R.start[s]!==M.planned[s]&&!W.fixes.some(f=>f.kind==='standin'&&f.step===s));if(l.length)w.push(`Tell ${c.name}: ${l.sort((a,b)=>R.start[a]-R.start[b]).map(s=>`${stepName(s)} starts ${d(R.start[s])}`).join('; ')}.`)}
+  for(const c of M.data.things.crew){const l=(M.lineUp[c.id]||[]).filter(s=>R.start[s]!==M.planned[s]&&!W.fixes.some(f=>f.kind==='standin'&&f.step===s));if(l.length)w.push(`${c.name==='Me'?'You':`Tell ${c.name}`}: ${l.sort((a,b)=>R.start[a]-R.start[b]).map(s=>`${stepName(s)} starts ${d(R.start[s])}`).join('; ')}.`)}
   for(const j of M.data.things.job){const r=R.jobs[j.id];if(r.late&&r.slip>0)say.push([`To ${j.customer||(word.who==='Customer'?'the customer':'anyone waiting')} about ${j.name}`,word.who==='Customer'?`Hello, a delay on our side moves ${j.name}. We promised ${long(j.promised)}. It will now be finished on ${long(iso(r.finish))}. I am sorry about this, and I will tell you if anything changes.`:`Hello. ${j.name}: this was planned for ${long(j.promised)}. It will now be ready on ${long(iso(r.finish))}. I will tell you if anything changes.`])}
   return{todo:w,say};
 }
@@ -350,33 +456,45 @@ function attempt(p){run=null;const l=p.orders;W.ev={...p,...(l?.length===1?{main
 // Editing. Each change is checked against the whole schedule before it is kept, and only new problems stop it.
 const issues=th=>{const r=th.job.length?loadTables({today:today(),week:W.week,dates:'',tables:toTables(active(th)),answers:W.ok}):{errors:[],questions:[]};return r};
 let form=null;
+// Moves only what clashes: work that starts before a person is free, before the task it waits for, or before what it needs has landed.
+function repair(th){try{const a=active(th),m=createMap({today:today(),week:W.week,things:a}),l=a.order.filter(o=>!m.locked[o.step]&&m.due[o.id]>=m.planned[o.step]).map(o=>o.id),r=m.play({orders:l,days:0});return r?rest(th,m.apply({orders:l,days:0}).things):null}catch{return null}}
+// Fills in the dates of the form: the first days on which each person is free, in the order of the rows.
+function autoDate(){
+  const rows=[...document.querySelectorAll('#ops .op[data-id]')],th=active(W.things),cal=createMap({today:today(),week:W.week,things:none()}),mine=new Set(rows.map(r=>r.dataset.id).filter(Boolean)),busy={},any=$('form').elements.any?.checked;let last=cal.now,end=cal.now;
+  for(const s of th.step)if(!mine.has(s.id)&&s.job!==form.id&&!T[s.crew]?.many)(busy[s.crew]??=[]).push([cal.toDay(s.start),cal.toDay(s.start)+s.days]);
+  for(const r of rows){const get=f=>r.querySelector(`[data-f=${f}]`),old=W.things.step.find(s=>s.id===r.dataset.id),c=get('crew').value,n=Math.max(1,+get('days').value||1);let a=any?cal.now:last;if(old?.done)continue;
+    if(old&&M0&&M0.locked[old.id])a=M0.planned[old.id];else{for(const i of r.querySelectorAll('[data-after]'))if(i.value&&T[i.value]&&!T[i.value].done)a=Math.max(a,M0.planned[i.value]+T[i.value].days);for(const o of th.order)if(o.step===r.dataset.id)a=Math.max(a,cal.toDay(o.due)+1);while((busy[c]||[]).some(([p,q])=>a<q&&a+n>p))a++}
+    get('start').value=cal.toDate(a);last=a+n;end=Math.max(end,last);if(c&&!T[c]?.many)(busy[c]??=[]).push([a,a+n])}
+  const p=$('form').elements.promised;if(!p.value)p.value=cal.toDate(end-1);$('formerr').innerHTML='<p class="small soft" role="status">These are the first days on which everyone is free.</p>';
+}
 const opt=(l,v,t)=>l.map(x=>`<option value="${esc(x.id)}" ${x.id===v?'selected':''}>${esc(t?t(x):x.name)}</option>`).join(''),inp=(n,l,v,more='')=>`<label>${l}<input name="${n}" value="${esc(v??'')}" ${more}></label>`;
 // What a task can also wait for: any task of another goal. A new empty choice appears after each one that is filled in.
 const waitSel=(l,v)=>`<select data-after aria-label="Also waits for"><option value="">${v?'Nothing':'Also waits for...'}</option>${l.map(s=>`<option value="${esc(s.id)}" ${s.id===v?'selected':''}>Waits for ${esc(s.name)} (${esc(T[s.job].name)}, ends ${d(M0.planned[s.id]+s.days-1)})</option>`).join('')}</select>`;
-const waitList=()=>W.things.step.filter(s=>s.job!==form.id&&M0).sort((a,b)=>a.start<b.start?-1:a.start>b.start?1:0);
-const opRow=s=>`<div class="op" data-id="${esc(s.id||'')}"><input data-f="name" aria-label="${word.step}" placeholder="${word.step}" value="${esc(s.name||'')}"><select data-f="crew" aria-label="${word.crew}"><option value="">${word.crew}</option>${opt(W.things.crew,s.crew)}<option value="+">New ${lw('crew')}...</option></select><input type="date" data-f="start" aria-label="Start" value="${esc(s.start||'')}"><input type="number" min="1" max="400" data-f="days" aria-label="${cap(plu(unit()))}" value="${esc(s.days||1)}"><button type="button" class="b" data-delop aria-label="Remove this ${lw('step')}">✕</button>${waitList().length?`<div class="waits">${[...(s.after||[]).filter(w=>T[w]),''].map(w=>waitSel(waitList(),w)).join('')}</div>`:''}</div>`;
+const waitList=()=>W.things.step.filter(s=>s.job!==form.id&&!s.done&&M0).sort((a,b)=>a.start<b.start?-1:a.start>b.start?1:0);
+const opRow=s=>`<div class="op" data-id="${esc(s.id||'')}"><input data-f="name" aria-label="${word.step}" placeholder="${word.step}" value="${esc(s.name||'')}"><select data-f="crew" aria-label="${word.crew}"><option value="">${word.crew}</option>${opt(W.things.crew,s.crew)}<option value="+">New ${lw('crew')}...</option></select><input type="date" data-f="start" aria-label="Start" value="${esc(s.start||'')}"><span class="dn" data-u="${plu(unit())}"><input type="number" min="1" max="400" data-f="days" aria-label="${cap(plu(unit()))}" value="${esc(s.days||1)}"></span><button type="button" class="b" data-delop aria-label="Remove this ${lw('step')}">✕</button>${waitList().length?`<div class="waits">${[...(s.after||[]).filter(w=>T[w]&&!T[w].done),''].map(w=>waitSel(waitList(),w)).join('')}</div>`:''}</div>`;
 function edit(k,id){
   const x=id?W.things[k].find(o=>o.id===id):{},th=W.things;form={k,id,sure:null};let h='';
   if(k==='order'&&(!th.step.length))return toast(`Add a ${lw('job')} first.`);
-  if(k==='job'){const l=id?th.step.filter(s=>s.job===id).sort((a,b)=>a.start<b.start?-1:1):[{start:today()}];h=`<div class="f2">${inp('name','Name',x.name,'required')}${inp('customer',word.who,x.customer)}${inp('promised','Promised finish',x.promised,'type="date" required')}${inp('fee','Cost per late day (optional)',x.fee||'','inputmode="decimal"')}${inp('address','Address (optional)',x.address)}</div><div class="ops" id="ops"><h3>${plu(word.step)}, one after another</h3><div class="op h"><span>Name</span><span>${word.crew}</span><span>Start</span><span>${cap(plu(unit()))}</span></div>${l.map(opRow).join('')}</div><div><button type="button" class="b" data-do="addop">Add ${lw('step')}</button></div>`}
-  if(k==='order')h=`<div class="f2">${inp('id','Short number, such as D-1',x.id,'required')}${inp('name','What it is',x.name?.startsWith('Order ')?'':x.name)}<label>${word.supplier}<select name="supplier"><option value="">Choose</option>${opt(th.supplier,x.supplier)}<option value="+">New ${lw('supplier')}...</option></select></label><label>Needed for<select name="step">${opt(th.step.filter(s=>s.id===x.step||M0.planned[s.id]+s.days>M0.now).sort((a,b)=>T[a.job].name<T[b.job].name?-1:T[a.job].name>T[b.job].name?1:a.start<b.start?-1:1),x.step,s=>`${T[s.job].name}: ${s.name}, starts ${day(s.start)}`)}</select></label>${inp('due','Due',x.due,'type="date" required')}${inp('cost','Cost (optional)',x.cost,'inputmode="decimal"')}</div>`;
+  if(k==='job'){const l=id?th.step.filter(s=>s.job===id).sort((a,b)=>a.start<b.start?-1:1):[{start:today()}];h=`<div class="f2">${inp('name','Name',x.name,'required')}${inp('customer',word.who,x.customer)}${inp('promised','Promised finish',x.promised,'type="date" required')}${inp('fee','Cost per late day (optional)',x.fee||'','inputmode="decimal"')}${inp('address','Address (optional)',x.address)}</div><div class="ops" id="ops"><h3>${plu(word.step)}, one after another</h3><div class="op h"><span>Name</span><span>${word.crew}</span><span>Start</span><span>${cap(plu(unit()))}</span></div>${l.map(opRow).join('')}</div><div><button type="button" class="b" data-do="addop">Add ${lw('step')}</button> <button type="button" class="b" data-do="autodate">Find the dates for me</button></div>${id&&T[id]&&l.length>1||!id?`<label class="tick"><input type="checkbox" name="any" ${x.any?'checked':''}> These can be done in any order</label>`:''}`}
+  if(k==='order')h=`<div class="f2">${inp('id','Short number, such as D-1',x.id,'required')}${inp('name','What it is',x.name?.startsWith('Order ')?'':x.name)}<label>${word.supplier}<select name="supplier"><option value="">Choose</option>${opt(th.supplier,x.supplier)}<option value="+">New ${lw('supplier')}...</option></select></label><label>Needed for<select name="step">${opt(th.step.filter(s=>s.id===x.step||!s.done&&M0.planned[s.id]+s.days>M0.now).sort((a,b)=>T[a.job].name<T[b.job].name?-1:T[a.job].name>T[b.job].name?1:a.start<b.start?-1:1),x.step,s=>`${T[s.job].name}: ${s.name}, starts ${day(s.start)}`)}</select></label>${inp('due','Due',x.due,'type="date" required')}${inp('cost','Cost (optional)',x.cost,'inputmode="decimal"')}</div>`;
   if(k==='supplier')h=`<div class="f2">${inp('name','Name',x.name,'required')}${inp('sells','Sells, one word, such as steel',x.sells)}${inp('lead',`Lead time in ${plu(unit())}`,x.lead,'inputmode="numeric"')}${inp('price','Price against usual, 1.18 is 18% dearer',x.price,'inputmode="decimal"')}</div><p class="small soft">Two ${lws('supplier')} that sell the same thing can stand in for each other. For that, fill in all of it.</p>`;
-  if(k==='crew')h=`<div class="f2">${inp('name','Name',x.name,'required')}${inp('standin',cap(word.extra)+' cost a day (optional)',x.standin,'inputmode="decimal"')}</div>`;
+  if(k==='crew')h=`<div class="f2">${inp('name','Name',x.name,'required')}${inp('standin',cap(word.extra)+' cost a day (optional)',x.standin,'inputmode="decimal"')}</div><label class="tick"><input type="checkbox" name="many" ${x.many?'checked':''}> Can do several things at once</label>`;
   $('dlg').innerHTML=`<form method="dialog" id="form" novalidate><h2>${id?'Edit':'Add'} ${kindWord(k).toLowerCase()}</h2>${h}<div id="formerr"></div><div class="row"><button class="b go" id="ok">Save</button><button type="button" class="b" data-do="closedlg">Cancel</button><span class="grow"></span>${id?`<button type="button" class="b bad" data-do="delete">Delete</button>`:''}</div></form>`;$('dlg').showModal();
 }
-const complain=(l,sure)=>{$('formerr').innerHTML=`<div class="err"><b>${sure?'Please check':'Not saved yet'}</b><ul style="display:grid;gap:4px">${l.slice(0,6).map(x=>`<li>${esc(term(x))}</li>`).join('')}</ul></div>`;$('ok').textContent=sure?'It is right, save':'Save';$('formerr').scrollIntoView({block:'nearest'});return false};
+const complain=(l,sure)=>{$('formerr').innerHTML=`<div class="err"><b>${sure?'Please check':'Not saved yet'}</b><ul style="display:grid;gap:4px">${l.slice(0,6).map(x=>`<li>${esc(term(x))}</li>`).join('')}</ul>${form.fix?`<p style="margin:8px 0">I can move the dates so that everything fits.</p><button type="button" class="b" data-do="repair">Move the dates and save</button>`:''}</div>`;$('ok').textContent=sure?'It is right, save':'Save';$('formerr').scrollIntoView({block:'nearest'});return false};
 function newId(k,name,old){const p={job:'job:',supplier:'sup:',crew:'crew:'}[k]+name.toLowerCase();return old||p}
-function submit(){
-  const f=Object.fromEntries(new FormData($('form'))),th=clone(W.things),{k,id}=form,bad=[],num=(v,l)=>{v=(v||'').trim().replace(/^\$ ?/,'').replace(/,/g,'');if(!v)return undefined;if(!/^\d+(\.\d+)?$/.test(v)){bad.push(`${l} should be a number.`);return undefined}return+v};
+function submit(fix){
+  form.fix=false;
+  const f=Object.fromEntries(new FormData($('form')));let th=clone(W.things);const {k,id}=form,bad=[],num=(v,l)=>{v=(v||'').trim().replace(/^\$ ?/,'').replace(/,/g,'');if(!v)return undefined;if(!/^\d+(\.\d+)?$/.test(v)){bad.push(`${l} should be a number.`);return undefined}return+v};
   for(const n in f)f[n]=f[n].trim();
   const taken=n=>th[k].some(o=>o.id!==id&&(k==='order'?o.id:o.name).toLowerCase()===n.toLowerCase());
   const nm=k==='order'?f.id:f.name;if(!nm)bad.push('It needs a '+(k==='order'?'number.':'name.'));else if(taken(nm))bad.push(`"${nm}" is already there.`);
   let x=id&&th[k].find(o=>o.id===id);const put=v=>{if(x)Object.assign(x,v);else th[k].push(x=v)};
-  if(k==='crew')put({id:newId(k,f.name,id),name:f.name,standin:num(f.standin,'The cost')});
+  if(k==='crew')put({id:newId(k,f.name,id),name:f.name,standin:num(f.standin,'The cost'),many:f.many?true:undefined});
   if(k==='supplier')put({id:newId(k,f.name,id),name:f.name,sells:f.sells.toLowerCase(),lead:num(f.lead,'Lead time'),price:num(f.price,'Price')});
   if(k==='order'){const was=id;if(!f.due)bad.push('Due is blank.');if(!f.supplier)bad.push(`Choose ${an(lw('supplier'))}.`);if(!f.step)bad.push(`Choose what it is needed for.`);put({id:f.id,name:f.name||'Order '+f.id,supplier:f.supplier,step:f.step,due:f.due,cost:num(f.cost,'Cost')});if(was&&was!==f.id)sel=f.id}
   if(k==='job'){
-    if(!f.promised)bad.push('Promised finish is blank.');const jid=newId(k,f.name,id);put({id:jid,name:f.name,customer:f.customer,address:f.address,promised:f.promised,fee:num(f.fee,'The late fee')||0});
+    if(!f.promised)bad.push('Promised finish is blank.');const jid=newId(k,f.name,id);put({id:jid,name:f.name,customer:f.customer,address:f.address,promised:f.promised,fee:num(f.fee,'The late fee')||0,any:f.any?true:undefined});
     const rows=[...document.querySelectorAll('#ops .op[data-id]')].map(r=>({id:r.dataset.id,...Object.fromEntries([...r.querySelectorAll('[data-f]')].map(i=>[i.dataset.f,i.value.trim()])),after:[...new Set([...r.querySelectorAll('[data-after]')].map(i=>i.value).filter(Boolean))]}));if(!rows.length)bad.push(`It needs at least one step.`);
     let no=Math.max(0,...th.step.filter(s=>s.job===jid).map(s=>+s.id.split('/').pop()||0));const old=th.step.filter(s=>s.job===jid),kept=new Set(rows.map(r=>r.id));
     rows.forEach((r,i)=>{if(!r.name||!r.crew||r.crew==='+'||!r.start||!/^\d+$/.test(r.days)||+r.days<1)bad.push(`Step ${i+1} needs a name, a crew, a start date and whole ${plu(unit())}.`)});
@@ -386,7 +504,9 @@ function submit(){
     const cut=th.step.filter(s=>s.after?.some(w=>old.some(o=>o.id===w&&!kept.has(o.id))));if(cut.length)bad.push(`${cut.map(s=>s.name).join(', ')} waits for a step you removed. Change that first.`);
   }
   if(bad.length)return complain(bad);
-  const was=new Set(issues(W.things).errors.map(e=>e.text)),r=issues(th),err=r.errors.filter(e=>!was.has(e.text));if(err.length){form.sure=null;return complain([...new Set(err.map(e=>e.text))])}
+  const was=new Set(issues(W.things).errors.map(e=>e.text));let r=issues(th),err=r.errors.filter(e=>!was.has(e.text));
+  if(err.length){const m=repair(th),r2=m&&issues(m);if(r2&&!r2.errors.some(e=>!was.has(e.text))){if(fix){th=m;r=r2;err=[];x=th[k].find(o=>o.id===x.id)}else form.fix=true}}
+  if(err.length){form.sure=null;return complain([...new Set(err.map(e=>e.text))])}
   const ask=r.questions.filter(q=>/^sure/.test(q.key)&&!issues(W.things).questions.some(o=>o.text===q.text));
   if(ask.length&&form.sure!==JSON.stringify(ask.map(q=>q.text))){form.sure=JSON.stringify(ask.map(q=>q.text));return complain(ask.map(q=>q.text),true)}
   for(const q of ask)W.ok[q.key]='yes';
@@ -406,35 +526,41 @@ function addNamed(k,el){
   box.addEventListener('blur',finish);box.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();finish()}});
 }
 
-function doLoad(){
+function doLoad(fix){
   const m=all.spaces.mine??=fresh('mine');m.raw={};for(const k in TABLES)m.raw[k]=$('t-'+k).value;m.rawDates=$('dates').value;m.answers??={};const words=$('rawwords').value,week=+$('rawweek').value;
   const r=loadTables({today:localDay(),week,dates:m.rawDates,tables:m.raw,answers:m.answers});
+  if(!r.data&&r.draft&&!r.questions.length){const was=[W,word];W={...m,week};const f=repair(r.draft.things);[W,word]=was;if(f){const again=loadTables({today:localDay(),week,dates:'',tables:toTables(f),answers:{}});if(!again.errors.length){if(fix===true){r.data={things:f};r.notes.push('Dates that clashed were moved.')}else r.fix=true}}}
   if(r.data){all.cur='mine';W=m;m.words=words;m.week=week;m.ev=null;m.fixes=[];for(const l of Object.values(r.data.things))for(const x of l)delete x.row;
     // Questions already answered about dates stay answered, though the tables are now numbered by the page.
     change('Loaded files',r.data.things,r.notes);for(const q of loadTables({today:localDay(),week,dates:'',tables:toTables(m.things),answers:{}}).questions)m.ok[q.key]='yes';
     m.raw={};m.answers={};result='';view='map';sel='';tab='what';open=false;done=null;draw();toast(`Loaded ${pl(r.data.things.job.length,lw('job'))}.${r.notes.length?' See the notes in History.':''}`,true);return}
   asked=r.questions;const n=r.errors.length;
-  result=(n?`<div class="err"><b>${pl(n,'thing')} to fix. Nothing is loaded until the tables hold together.</b><ul>${r.errors.slice(0,40).map(e=>`<li><b>${term(cap(e.table))}${e.row?', row '+e.row:''}:</b> ${esc(e.text)}</li>`).join('')}</ul>${n>40?`<p>And ${n-40} more.</p>`:''}</div>`:'')+(asked.length?`<div class="err" style="border-color:var(--warn);margin-top:10px"><b>${pl(asked.length,'question')} for you</b>${asked.map((q,i)=>`<label>${term(cap(q.table))}, row ${q.row}: ${esc(q.text)}<select id="a${i}"><option value="">Choose</option>${q.fits.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select></label>`).join('')}<div class="row"><button class="b go" data-do="answer">Continue</button><button class="b" data-do="reask">Ask me everything again</button></div></div>`:Object.keys(m.answers).length?'<div class="row" style="margin-top:8px"><button class="b" data-do="reask">Ask me the questions again</button></div>':'');
+  result=(n?`<div class="err"><b>${pl(n,'thing')} to fix. Nothing is loaded until the tables hold together.</b><ul>${r.errors.slice(0,40).map(e=>`<li><b>${term(cap(e.table))}${e.row?', row '+e.row:''}:</b> ${esc(e.text)}</li>`).join('')}</ul>${n>40?`<p>And ${n-40} more.</p>`:''}${r.fix?'<p style="margin:8px 0">Only the dates clash. I can move them so that everything fits.</p><button class="b go" data-do="loadfix">Load it and move the dates</button>':''}</div>`:'')+(asked.length?`<div class="err" style="border-color:var(--warn);margin-top:10px"><b>${pl(asked.length,'question')} for you</b>${asked.map((q,i)=>`<label>${term(cap(q.table))}, row ${q.row}: ${esc(q.text)}<select id="a${i}"><option value="">Choose</option>${q.fits.map(f=>`<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select></label>`).join('')}<div class="row"><button class="b go" data-do="answer">Continue</button><button class="b" data-do="reask">Ask me everything again</button></div></div>`:Object.keys(m.answers).length?'<div class="row" style="margin-top:8px"><button class="b" data-do="reask">Ask me the questions again</button></div>':'');
   $('result').innerHTML=result;save();$('result').scrollIntoView({block:'start'});
 }
 // Excel's plain CSV is not UTF-8. Reading it as UTF-8 would spoil every accent.
 const decode=b=>{const u=new Uint8Array(b);if(u[0]===255&&u[1]===254)return new TextDecoder('utf-16le').decode(b);try{return new TextDecoder('utf-8',{fatal:true}).decode(b)}catch{return new TextDecoder('windows-1252').decode(b)}};
-async function files(l){const say=[],m=all.spaces.mine??=fresh('mine');for(const f of l){if(f.size>2e6){say.push(`${f.name} is too big.`);continue}if(/\.xlsx?$/i.test(f.name)){say.push(`${f.name} is an Excel file. Copy its cells and paste them below.`);continue}const t=decode(await f.arrayBuffer()),k=kindOf(t);if(k){$('t-'+k).value=t;m.raw[k]=t;say.push(`${f.name} is the ${k} table.`)}else say.push(`${f.name} has no headings I know. Compare them with the boxes below.`)}$('filesaid').textContent=say.join(' ')}
+async function files(l){const say=[],m=all.spaces.mine??=fresh('mine');for(const f of l){if(f.size>2e6){say.push(`${f.name} is too big.`);continue}if(/\.xlsx?$/i.test(f.name)){say.push(`${f.name} is an Excel file. Open it under Add a list.`);continue}const t=decode(await f.arrayBuffer()),k=kindOf(t);if(k){$('t-'+k).value=t;m.raw[k]=t;say.push(`${f.name} is the ${k} table.`)}else say.push(`${f.name} has no headings I know. Compare them with the boxes below.`)}$('filesaid').textContent=say.join(' ')}
 // On claude.ai a page may save files only through this. Anywhere else a normal download works.
 let saver;window.claude?.use?.('downloads').then(x=>saver=x,()=>{});
-async function out(k){const t=toTables(active(W.things))[k];if(!t)return toast('That table is empty.');
-  if(window.claude?.use){try{if(saver){await saver.save({filename:k+'.csv',data:'\uFEFF'+t});return}}catch{}
-    $('dlg').innerHTML=`<form method="dialog"><h2>${k}.csv</h2><p>Copy this and paste it into a spreadsheet.</p><textarea readonly id="outtext" style="height:260px">${esc(t)}</textarea><div class="row"><button type="button" class="b go" data-do="copyout">Copy</button><button class="b">Close</button></div></form>`;return $('dlg').showModal()}
-  const u=URL.createObjectURL(new Blob(['\uFEFF'+t],{type:'text/csv'})),a=document.createElement('a');a.href=u;a.download=k+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast(`${k}.csv is on its way to your downloads.`)}
+async function out(k){const t=toTables(active(W.things))[k];if(!t)return toast('That table is empty.');return give(k+'.csv','text/csv','\uFEFF'+t)}
+async function give(name,type,data){const t=data.replace(/^\uFEFF/,'');
+  if(window.claude?.use){try{if(saver){await saver.save({filename:name,data});return}}catch{}
+    $('dlg').innerHTML=`<form method="dialog"><h2>${name}</h2><p>This page can’t save files here. Copy the text and keep it in a file with this name.</p><textarea readonly id="outtext" style="height:260px">${esc(t)}</textarea><div class="row"><button type="button" class="b go" data-do="copyout">Copy</button><button class="b">Close</button></div></form>`;return $('dlg').showModal()}
+  const u=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast(`${name} is on its way to your downloads.`)}
 const DO={
+  alldone:()=>{const ids=new Set(overdue().map(s=>s.id)),th=clone(W.things);for(const s of th.step)if(ids.has(s.id))s.done=true;change(`${pl(ids.size,lw('step'))} done`,th);draw();toast('Good. The plan is up to date.',true)},
+  autodate:autoDate,repair:()=>{if(form?.fix)submit(true)},loadfix:()=>doLoad(true),makeplan:makeIt,
+  sample:()=>{W.draft={...W.draft,text:EXAMPLE,columns:{}};draw();$('plan').focus()},cleardraft:()=>{W.draft={};book=null;draw();$('plan').focus()},
+  addlist:()=>{all.cur='mine';view='quick';sel='';open=false;run=null;draw()},copyfile:()=>give('argus-plan.json','application/json',JSON.stringify(packed())),link:shareLink,calendar:()=>give('argus-calendar.ics','text/calendar',ics()),openshared:()=>{const v=arrived;arrived=null;$('dlg').close();openPlan(v)},
   undo:()=>{const i=W.log.findIndex(l=>l.was);if(i>=0)back(i)},
   plan:()=>solve(),skip:()=>finish(),
-  wrong:()=>{bad.k='';wrong()},help,tour:()=>{wipe=first;$('dlg').close();leg(0)},shut:()=>{open=false;sel='';draw()},mine:()=>{all.cur='mine';view='map';sel='';done=null;open=false;draw()},
-  ask:()=>{const v=bad.id,n=bad.days;$('dlg').close();if(v)attempt(bad.k==='order'?{orders:[v],days:n}:bad.k==='crew'?{crew:v,days:n}:{step:v,days:n})},
+  wrong:()=>{bad.k='';wrong()},help,tour:()=>{wipe=first;$('dlg').close();leg(0)},shut:()=>{open=false;sel='';draw()},mine:()=>{if($('dlg').open)$('dlg').close();all.cur='mine';view='map';run=null;sel='';done=null;open=false;draw()},
+  ask:()=>{const v=bad.id,n=bad.days;$('dlg').close();if(v)attempt(bad.k==='order'?{orders:[v],days:n}:bad.k==='crew'?{crew:v,days:n,...(bad.from>today()&&{from:bad.from})}:{step:v,days:n})},
   nofix:()=>{W.fixes=[];doneMsg='';draw()},
   drop:()=>{open=false;sel='';run=null;W.ev=null;W.fixes=[];doneMsg='';draw()},
   keep:()=>{W.ideas.push({name:cap(evText())+(W.fixes.length?`, with ${W.fixes.length===1?'1 fix':W.fixes.length+' fixes'}`:', no fixes'),ev:W.ev,fixes:W.fixes});draw();toast('Kept. Compare it under More, Compare plans.')},
-  commit:()=>{run=null;const text=evText(),t=todo(),next=M.apply(W.ev,W.fixes,word.extra).things,more=[...W.fixes.map(fixText),`${pl(R.total.moved,lw('job'))} moved, ${R.total.late} late`],shut=W.things.order.filter(o=>o.arrived);for(const s of next.step)delete s.held;next.order.push(...shut);t.before={today:today(),week:W.week,things:W.things};t.after={things:next};change(text,next,more);W.log[0].plan=true;W.ev=null;W.fixes=[];doneMsg='';done=t;tab='what';draw();open=true;draw();toast('The schedule is updated.',true)},
+  commit:()=>{run=null;const text=evText(),t=todo(),next=M.apply(W.ev,W.fixes,word.extra).things,more=[...W.fixes.map(fixText),`${pl(R.total.moved,lw('job'))} moved, ${R.total.late} late`];for(const s of next.step)delete s.held;rest(W.things,next);t.before={today:today(),week:W.week,things:W.things};t.after={things:next};change(text,next,more);W.log[0].plan=true;W.ev=null;W.fixes=[];doneMsg='';done=t;tab='what';draw();open=true;draw();toast('The schedule is updated.',true)},
   finished:()=>{done=null;open=false;draw()},
   notes:()=>notes(done.before,done.after),notecheck:noteCheck,noteex:noteExample,notecopy:()=>copy(nb.said.join('\n')),
   addop:()=>{const l=[...document.querySelectorAll('#ops .op[data-id]')],p=l[l.length-1];let start=today();if(p){const s=p.querySelector('[data-f=start]').value,n=+p.querySelector('[data-f=days]').value||1;if(s){const c=createMap({today:s,week:W.week,things:none()});start=c.toDate(c.toDay(s)+n)}}$('ops').insertAdjacentHTML('beforeend',opRow({start}));$('ops').lastElementChild.firstElementChild.focus()},
@@ -447,14 +573,16 @@ const DO={
 };
 document.addEventListener('click',e=>{
   if(!e.target.closest('#find'))$('found').hidden=true;
-  const b=e.target.closest('[data-do],[data-view],[data-flat],[data-cam],[data-ask],[data-days],[data-leg],[data-open],[data-by],[data-zoom],[data-kind],[data-try],[data-got],[data-fix],[data-unfix],[data-edit],[data-new],[data-say],[data-idea],[data-noidea],[data-back],[data-notes],[data-out],[data-delop],[data-sel]');if(!b||b.disabled)return;const D=b.dataset;
+  const b=e.target.closest('[data-do],[data-view],[data-flat],[data-cam],[data-ask],[data-days],[data-leg],[data-open],[data-by],[data-zoom],[data-kind],[data-try],[data-got],[data-done],[data-list],[data-fix],[data-unfix],[data-edit],[data-new],[data-say],[data-idea],[data-noidea],[data-back],[data-notes],[data-out],[data-delop],[data-sel]');if(!b||b.disabled)return;const D=b.dataset;
   if(D.do)return DO[D.do]();
   if(D.view){view=D.view;open=false;if(tour!==null)return;if(innerWidth<=820)scrollTo(0,0);return draw()}
-  if(D.flat){flat=D.flat==='true';return draw()}if(D.cam)return D.cam==='reset'?stage.reset():stage.zoom(D.cam==='in'?1.2:.83);if(D.ask){bad={k:D.ask,id:'',days:{order:5,crew:3,step:2}[D.ask]};wrong();return $('askwhat')?.focus()}if(D.days){bad.days=+D.days;wrong();return $('dlg').querySelector(`[data-days="${D.days}"]`).focus()}
-  if(D.leg)return D.leg==='end'||+D.leg>3?endTour():leg(+D.leg);if(D.open){tab=D.open;open=true;sel=tab==='what'?'':sel;return draw()}
+  if(D.flat){flat=D.flat==='true';return draw()}if(D.cam)return D.cam==='reset'?stage.reset():stage.zoom(D.cam==='in'?1.2:.83);if(D.ask){bad={k:D.ask,id:'',from:'',days:{order:5,crew:3,step:2}[D.ask]};wrong();return $('askwhat')?.focus()}if(D.days){bad.days=+D.days;wrong();return $('dlg').querySelector(`[data-days="${D.days}"]`).focus()}
+  if(D.leg){if(D.leg==='end')return endTour();if(+D.leg>3){endTour();return DO.mine()}return leg(+D.leg)}if(D.open){tab=D.open;open=true;sel=tab==='what'?'':sel;return draw()}
   if(D.by){by=D.by;return draw()}if(D.zoom){zoom=+D.zoom;return draw()}if(D.kind){kind=D.kind;filter='';return draw()}
   if(D.try)return attempt(JSON.parse(D.try));
   if(D.got){const th=clone(W.things),o=th.order.find(x=>x.id===D.got);o.arrived=!o.arrived;change(`${o.id} ${o.arrived?'arrived':'has not arrived after all'}`,th);draw();return toast(o.arrived?`${o.id} is ticked off.`:'Back on the list.',true)}
+  if(D.done){const th=clone(W.things),s=th.step.find(x=>x.id===D.done);s.done=!s.done||undefined;change(`${stepName(s.id)}: ${s.done?'done':'not done after all'}`,th);if(W.ev?.step===s.id)W.ev=null;draw();return toast(s.done?`${s.name}: done.`:'Back in the plan.',true)}
+  if(D.list){const l=(M.lineUp[D.list]||[]).filter(s=>R.end[s]>M.now);return copy(`${T[D.list].name}\n`+l.map(s=>`- ${stepName(s)}: ${R.end[s]-R.start[s]>1?`${d(R.start[s])} to ${d(R.end[s]-1)}`:d(R.start[s])}`).join('\n'))}
   if(D.fix){W.fixes.push(offers[D.fix].fix);doneMsg='';run=null;return draw()}
   if(D.unfix){const l=W.fixes.filter((_,i)=>i!=D.unfix);if(M.play(W.ev,l)){W.fixes=l;doneMsg='';run=null}else doneMsg='That fix has to stay while a later one depends on it.';return draw()}
   if(D.edit)return edit(kindOfId(D.edit)==='step'?'job':kindOfId(D.edit),kindOfId(D.edit)==='step'?T[D.edit].job:D.edit);
@@ -469,7 +597,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('submit',e=>{if(e.target===$('form')){e.preventDefault();submit()}});
 document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='space'){all.cur=t.value;sel='';done=null;doneMsg='';tab='what';result='';if(view==='log')view='map';run=null;open=false;return draw()}
-  if(t.id==='askwhat'){bad.id=t.value;return}
+  if(t.id==='askwhat'){bad.id=t.value;return}if(t.id==='askfrom'){bad.from=t.value;return}
   if('after'in t.dataset){
     // It can't start before that is done, so an earlier start date moves up by itself.
     const w=t.value&&W.things.step.find(s=>s.id===t.value),at=t.closest('.op').querySelector('[data-f=start]'),box=t.parentElement;
@@ -480,11 +608,16 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='week'){W.week=+t.value;return draw()}
   if(t.dataset.name){folds.own2=true;W.names={...W.names,[t.dataset.name]:t.value.trim()};return draw()}
   if(t.id==='which'){const e=W.ev,m=e.main||e.orders[0];W.ev={orders:t.value==='all'?M.ships[T[m].supplier].slice():[m],main:m,days:e.days};W.fixes=[];doneMsg='';return draw()}
+  if(t.id==='planfile')return takeFile(t.files[0]);
+  if(t.dataset.col){W.draft.columns={...W.draft.columns,[t.dataset.col]:t.value};if(t.value)for(const c in W.draft.columns)if(c!==t.dataset.col&&W.draft.columns[c]===t.value)W.draft.columns[c]='';return readout()}
+  if(t.id==='sheet'){W.draft.text=toText(book[t.value].rows);W.draft.columns={};W.draft.sheet=+t.value;return draw()}
+  if(t.dataset.opt){const k=t.dataset.opt,v=t.type==='checkbox'?t.checked:t.value;if(k==='week')W.week=+v;else W.draft[k]=v===''?undefined:v==='true'?true:v==='false'?false:v;return readout()}
   if(t.id==='files')return files(t.files);if(t.value==='+')return addNamed(t.name==='supplier'?'supplier':'crew',t);
 });
 $('dlg').addEventListener('close',()=>{first=false});
 let raf;document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='days'){W.ev.days=+t.value;W.fixes=[];run=null;doneMsg='';cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{draw();$('days')?.focus()})}
+  if(t.id==='plan'){W.draft={...W.draft,text:t.value};if(!t.value)W.draft.columns={};clearTimeout(readT);readT=setTimeout(readout,200);return}
   if(t.id==='filter'){filter=t.value;$('rows').innerHTML=tbody(rowsOf(kind)[1])}
   if(t.id==='q'){const q=t.value.trim().toLowerCase(),l=[];if(q)for(const k in KIND)for(const x of W.things[k]){const s=k==='order'?orderName(x)+' '+T[x.supplier].name:k==='step'?stepName(x.id):x.name+' '+(x.customer||'');if(s.toLowerCase().includes(q))l.push([x.id,k,k==='order'?orderName(x):k==='step'?stepName(x.id):x.name])}
     $('found').hidden=!q;$('found').innerHTML=l.slice(0,12).map(([id,k,n])=>`<button data-sel="${esc(id)}"><span class="grow">${esc(n)}</span><span class="soft small">${kindWord(k)}</span></button>`).join('')||'<p class="pad soft">Nothing found.</p>'}
@@ -494,4 +627,7 @@ document.addEventListener('toggle',e=>{const f=e.target.dataset?.fold;if(f)folds
 const ro=new ResizeObserver(lines);ro.observe($('main'));let wide=innerWidth>820;addEventListener('resize',()=>{if(wide!==innerWidth>820){wide=!wide;draw()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!W.today&&!$('dlg').open&&view!=='data')draw()});
 $('brand').innerHTML=MARK+`<span>${NAME}</span>`;draw();document.fonts?.ready.then(lines);
-if(fresh1){first=true;help();try{localStorage.setItem('tour-1','1')}catch{}}
+for(const k of['dragover','drop'])document.addEventListener(k,e=>{if(!$('plan'))return;e.preventDefault();if(k==='drop'&&e.dataTransfer.files[0])takeFile(e.dataTransfer.files[0])});
+addEventListener('hashchange',readLink);
+if(/^#plan=/.test(location.hash))readLink();
+else if(fresh1){first=true;help();try{localStorage.setItem('tour-1','1')}catch{}}

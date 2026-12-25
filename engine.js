@@ -27,11 +27,13 @@
     const stepsOf = group(steps, 'job'), line0 = group(steps, 'crew'), needs = group(orders, 'step'), ships = group(orders, 'supplier');
     for (const l of [...Object.values(stepsOf), ...Object.values(line0)]) l.sort(byStart);
     const before = {};
-    for (const l of Object.values(stepsOf)) l.forEach((s, i) => { if (i) before[s] = l[i - 1]; });
+    // The steps of a job run one after another, unless the job says any: true.
+    for (const [j, l] of Object.entries(stepsOf)) if (!thing[j]?.any) l.forEach((s, i) => { if (i) before[s] = l[i - 1]; });
     const open = orders.filter(o => !locked[o.step]).map(o => o.id);
 
     // problem: {orders: [...], days}, {crew, days} or {step, days} for a step that takes longer. A late order lands that many workdays after its due date,
-    // or after today if the due date has already passed. fixes: list of
+    // or after today if the due date has already passed. The same goes for a step that should be finished by now: it needs that many days from today.
+    // A crew is away from today, or from problem.from if that date is later. fixes: list of
     //   {kind:'swap', order, supplier}   buy it elsewhere today
     //   {kind:'first', step, before}     let a ready step go ahead of the one that is waiting
     //   {kind:'standin', step}           hire a stand-in crew for one step
@@ -50,8 +52,10 @@
       for (const o of orders) lands[o.id] = bought[o.id] ? now + thing[bought[o.id]].lead
         : late.has(o.id) ? Math.max(due[o.id], now) + problem.days : due[o.id];
       const ahead = {};
-      for (const l of Object.values(line)) for (let i = 1; i < l.length; i++) ahead[l[i]] = l[i - 1];
+      // A crew with many: true can do several things at once, so nothing waits for it.
+      for (const [c, l] of Object.entries(line)) if (!thing[c]?.many) for (let i = 1; i < l.length; i++) ahead[l[i]] = l[i - 1];
 
+      const gone = problem.crew && problem.from ? Math.max(now, toDay(problem.from)) : now, backAt = gone + problem.days;
       const start = {}, end = {}, because = {}, busy = new Set();
       const place = id => {
         if (id in end) return true;
@@ -61,17 +65,18 @@
         if (!locked[id]) {
           busy.add(id);
           for (const o of needs[id] || []) if (lands[o] + 1 > at && (late.has(o) || bought[o])) { at = lands[o] + 1; why = { kind: 'order', id: o }; }
-          if (s.crew === problem.crew && !standin.has(id) && now + problem.days > at) { at = now + problem.days; why = { kind: 'out', id: s.crew }; }
-          const p = before[id], q = ahead[id];
-          if (p) { if (!place(p)) return false; if (end[p] > at) { at = end[p]; why = { kind: 'step', id: p }; } }
-          if (q) { if (!place(q)) return false; if (end[q] > at) { at = end[q]; why = { kind: 'crew', id: q }; } }
+          if (s.crew === problem.crew && !standin.has(id) && gone === now && backAt > at) { at = backAt; why = { kind: 'out', id: s.crew }; }
+          // A step that started stays where it is, so one before it can still be running. That is why this looks back past every started step.
+          for (let p = before[id]; p; p = locked[p] ? before[p] : null) { if (!place(p)) return false; if (end[p] > at) { at = end[p]; why = { kind: 'step', id: p }; } }
+          for (let q = ahead[id]; q; q = locked[q] ? ahead[q] : null) { if (!place(q)) return false; if (end[q] > at) { at = end[q]; why = { kind: 'crew', id: q }; } }
           for (const w of thing[id].after || []) if (thing[w]) { if (!place(w)) return false; if (end[w] > at) { at = end[w]; why = { kind: 'wait', id: w }; } }
+          if (s.crew === problem.crew && !standin.has(id) && at >= gone && at < backAt) { at = backAt; why = { kind: 'out', id: s.crew }; }
           busy.delete(id);
         }
         start[id] = at; end[id] = at + s.days;
         // A crew that goes away in the middle of a step finishes it after it comes back.
-        if (locked[id] && s.crew === problem.crew && end[id] > now) { end[id] += problem.days; if (problem.days) why = { kind: 'out', id: s.crew }; }
-        if (id === problem.step && problem.days && end[id] > now) { end[id] += problem.days; if (why.kind === 'plan') why = { kind: 'slow', id }; }
+        if ((locked[id] || at < gone) && s.crew === problem.crew && !standin.has(id) && end[id] > gone) { end[id] += problem.days; if (problem.days) why = { kind: 'out', id: s.crew }; }
+        if (id === problem.step && problem.days) { end[id] = Math.max(end[id], now) + problem.days; if (why.kind === 'plan') why = { kind: 'slow', id }; }
         because[id] = why;
         return true;
       };
@@ -79,8 +84,8 @@
 
       const out = {}, total = { moved: 0, late: 0, lateDays: 0, fees: 0, slip: 0 };
       for (const j of jobs) {
-        const mine = stepsOf[j.id], last = mine[mine.length - 1];
-        const finish = end[last] - 1, plan = planned[last] + thing[last].days - 1, promised = toDay(j.promised), over = Math.max(0, finish - promised);
+        const mine = stepsOf[j.id];
+        const finish = Math.max(...mine.map(s => end[s])) - 1, plan = Math.max(...mine.map(s => planned[s] + thing[s].days)) - 1, promised = toDay(j.promised), over = Math.max(0, finish - promised);
         // The fee runs per calendar day, weekends included.
         const fee = over ? Math.round((utc(toDate(finish)) - utc(j.promised)) / DAY) * j.fee : 0;
         const moved = mine.some(s => end[s] > planned[s] + thing[s].days);

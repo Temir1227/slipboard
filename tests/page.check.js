@@ -49,7 +49,7 @@ const flows = {
     await p.click('#body [data-try]'); assert.match(await t('#banner'), /1 job will be late/); await p.click('#foot [data-do=plan]'); await p.click('#foot [data-do=skip]'); await p.click('#foot [data-do=commit]'); assert.match(await t('#body'), /Hello, a delay/);
     await p.reload(); assert.match(await t('#say'), /1 job already planned late/);
     await go(p, 'records'); await p.click('[data-kind=crew]'); await p.click('#rows [data-sel]'); await p.click('#body [data-edit]'); await p.click('[data-do=delete]'); assert.match(await t('#formerr'), /still has steps/); await p.click('[data-do=closedlg]');
-    await p.click('[data-kind=job]'); await p.click('#rows [data-sel]'); await p.click('#body [data-edit]'); await p.click('[data-do=delete]'); await go(p, 'board'); assert.match(await t('#main'), /Put in your own work/); await p.click('#undo'); assert.match(await t('#banner'), /1 job already|Your job/);
+    await p.click('[data-kind=job]'); await p.click('#rows [data-sel]'); await p.click('#body [data-edit]'); await p.click('[data-do=delete]'); await go(p, 'board'); assert.match(await t('#main'), /What do you have to get done/); await p.click('#undo'); assert.match(await t('#banner'), /1 job already|Your job/);
   },
   // Load files: a broken one is refused, unclear names are asked about, and what comes out can go back in.
   async load(p, t) {
@@ -65,7 +65,7 @@ const flows = {
     // Two days later an order is still not here, though its step should have begun.
     await p.clock.setFixedTime(new Date('2027-01-14T17:00:00')); await p.reload(); await p.click('#hero [data-open=what]'); assert.match(await t('#body'), /Did these arrive/);
     await p.locator('[data-try*="PO-2202"]').first().click(); assert.match(await t('#say'), /(jobs? will be late|moves?,).*Zellige.*3 workdays late/); if (await p.locator('#hero [data-do=plan]').count()) { await p.click('#hero [data-do=plan]'); await p.click('#hero [data-do=skip]'); } await p.click('#hero [data-do=commit]'); assert.match(await t('#say'), /Saved/);
-    await go(p, 'data'); await p.click('[data-do=reset]'); await go(p, 'board'); assert.match(await t('#main'), /Put in your own work/);
+    await go(p, 'data'); await p.click('[data-do=reset]'); await go(p, 'board'); assert.match(await t('#main'), /What do you have to get done/);
   },
   // The 3D map: it draws, turns, and a tap finds the thing under it. The three questions lead to an answer.
   async stage(p, t) {
@@ -93,10 +93,10 @@ const flows = {
     const kept = () => p.evaluate(() => { const v = JSON.parse(localStorage.getItem('slipboard-1')); return [v.cur, Object.keys(v.spaces).join(), JSON.stringify(v.spaces.wedding.ev)]; });
     const was = await kept(); await p.click('[data-do=help]'); await p.click('[data-do=tour]'); assert.match(await t('#tour'), /This is a wedding/);
     await p.click('[data-leg="1"]'); await p.click('[data-leg="2"]'); assert.deepEqual(await kept(), was); await p.waitForFunction(() => /Every promise is kept, for \$85/.test(document.getElementById('tour').innerText));
-    await p.click('[data-leg="3"]'); await p.click('.go[data-leg="4"]'); assert.deepEqual(await kept(), was); assert.match(await t('#say'), /7 parts will be late/);
+    await p.click('[data-leg="3"]'); await p.click('.go[data-leg="4"]'); assert.match(await t('#main'), /What do you have to get done/); await p.selectOption('#space', 'wedding'); assert.equal((await kept())[2], was[2]); assert.match(await t('#say'), /7 parts will be late/);
     await p.click('[data-do=help]'); await p.click('[data-do=tour]'); await p.click('[data-leg="1"]'); await p.reload(); assert.match(await t('#say'), /7 parts will be late/); assert.equal(await p.locator('#dlg').isVisible(), false);
     // The very first visit ends on a calm schedule, ready to try.
-    await p.evaluate(() => localStorage.clear()); await p.goto(url + '?new'); await p.click('[data-do=tour]'); await p.click('[data-leg="1"]'); await p.click('[data-leg="2"]'); await p.click('[data-leg="3"]'); assert.match(await p.evaluate(() => document.getElementById('say').textContent), /Every part is on time again/); await p.click('.go[data-leg="4"]'); assert.match(await t('#say'), /Everything is on time/);
+    await p.evaluate(() => localStorage.clear()); await p.goto(url + '?new'); await p.click('[data-do=tour]'); await p.click('[data-leg="1"]'); await p.click('[data-leg="2"]'); await p.click('[data-leg="3"]'); assert.match(await p.evaluate(() => document.getElementById('say').textContent), /Every part is on time again/); await p.click('.go[data-leg="4"]'); assert.match(await t('#main'), /What do you have to get done/); await p.selectOption('#space', 'wedding'); assert.match(await t('#say'), /Everything is on time/);
   },
   // The wedding: weekends count, people instead of machines, and a loosely worded note.
   async wedding(p, t) {
@@ -130,6 +130,57 @@ const flows = {
     await go(p, 'map'); await wrong(p, 'crew'); assert.match(await t('#say'), /late|time/); await p.click('#hero [data-open=what]'); if (pics) await p.screenshot({ path: `${pics}/wait-map-${p.viewportSize().width}.jpg`, type: 'jpeg', quality: 80 });
     if (await p.locator('[data-do=shut]').isVisible()) await p.click('[data-do=shut]'); await go(p, 'data'); assert.match(await t('#main'), /Every link holds/);
   },
+  // A plan from a plain list, more added to it later, and undo.
+  async quick(p, t) {
+    await p.selectOption('#space', 'mine'); await p.click('[data-do=sample]'); assert.match(await t('#readout'), /I read 5 tasks in 2 goals Everything fits/);
+    await p.fill('#plan', '<img src=x onerror=alert(1)> cake, Ana, 2 days\nIce the cake, Ana, after bake'); await p.waitForFunction(() => /I read 2 tasks/.test(document.getElementById('readout').innerText)); assert.equal(await p.locator('#readout img').count(), 0);
+    await p.fill('#plan', 'Party, by Friday:\n- Bake the cake, Ana, 2 days\n- Ice the cake, Ana\n- Call the guests, me'); await p.waitForFunction(() => /I read 3 tasks/.test(document.getElementById('readout').innerText)); assert.equal(await p.evaluate(() => document.activeElement.id), 'plan');
+    await p.click('[data-do=makeplan]'); assert.match(await t('#say'), /1 goal|Your goal/); await go(p, 'records'); assert.match(await t('#rows'), /Party/);
+    if (await p.locator('#side').isVisible()) await p.click('[data-do=shut]'); await p.click('#rail [data-view=more]'); await p.click('#main [data-view=quick]'); await p.fill('#plan', 'Clean up, Ana'); await p.waitForFunction(() => /I read 1 task/.test(document.getElementById('readout').innerText)); await p.click('[data-do=makeplan]');
+    await go(p, 'records'); await p.click('[data-kind=step]'); assert.match(await t('#rows'), /Clean up/); assert.match(await t('#rows'), /Bake the cake/); await p.click('#undo'); await go(p, 'records'); await p.click('[data-kind=step]'); assert.doesNotMatch(await t('#rows'), /Clean up/); assert.match(await t('#rows'), /Bake the cake/);
+  },
+  // Days go by. Nothing counts as done until somebody says so.
+  async days(p, t) {
+    const at = async d => { await p.clock.setFixedTime(new Date(`2027-02-${d}T17:00:00`)); await p.reload(); if (await p.locator('.help').isVisible()) await p.click('.help .b:not(.go)'); }; await at('01');
+    await p.selectOption('#space', 'mine'); await p.fill('#plan', 'Shed, by Feb 10:\n- Clear the ground, me, 2 days\n- Pour the base, Lee, 2 days, needs cement from Hardware Hut on Feb 2\n- Build the walls, Lee, 3 days'); await p.waitForFunction(() => /I read 3 tasks/.test(document.getElementById('readout').innerText)); await p.click('[data-do=makeplan]'); assert.match(await t('#say'), /on time/);
+    await at('03'); assert.match(await t('#say'), /1 task and 1 delivery to check/); await p.click('#hero [data-open=what]'); assert.match(await t('#body'), /Are these done\? Clear the ground/); await p.locator('#body [data-done]').first().click(); await p.locator('#body [data-got]').first().click();
+    assert.match(await t('#say'), /on time.*1 of 3 tasks done/); await p.reload(); assert.match(await t('#say'), /1 of 3 tasks done/);
+    // The base takes longer than planned: it is not done two days after it should have been.
+    await at('06'); assert.match(await t('#say'), /1 task to check/); await p.click('#hero [data-open=what]'); await p.click('#body [data-try]:text-is("Not yet")'); assert.match(await t('#say'), /still needs 1 day/); if (!await p.locator('#days').isVisible()) await p.click('#hero [data-open=what]'); await p.fill('#days', '3'); await p.waitForFunction(() => /still needs 3/.test(document.getElementById('say').innerText)); assert.match(await t('#say'), /1 goal will be late/);
+    await p.click('#foot [data-do=plan]'); await p.waitForFunction(() => /no way around it/.test(document.getElementById('say').innerText)); await p.locator('[data-do=commit]:visible').last().click();
+    // Everything saved, finished things included. Then all of it gets done.
+    await p.click('#body [data-do=finished]'); await go(p, 'records'); await p.click('[data-kind=step]'); assert.match(await t('#rows'), /Clear the ground.*Done|Done.*Clear the ground/); assert.equal(await p.locator('#rows button[data-sel]').count(), 3); await p.click('[data-kind=job]'); await p.locator('#rows [data-sel]').first().click(); await p.click('#body [data-edit]'); assert.equal(await p.locator('#ops .op[data-id]').count(), 3); await p.click('#ok');
+    await at('25'); assert.match(await t('#say'), /2 tasks to check/); await p.click('#hero [data-open=what]'); await p.locator('#body [data-done]').first().click(); await p.locator('#body [data-done]').first().click(); assert.match(await t('#main'), /Everything is done All 3 tasks/); await p.reload(); assert.match(await t('#main'), /Everything is done/);
+    await p.click('#main [data-view=quick]'); await p.fill('#plan', 'Paint it, me, 1 day'); await p.waitForFunction(() => /I read 1 task/.test(document.getElementById('readout').innerText)); await p.click('[data-do=makeplan]'); assert.match(await t('#say'), /3 of 4 tasks done/);
+  },
+  // An Excel file with its own headings, columns changed by hand, and files that can't be read.
+  async sheet(p, t) {
+    await p.clock.setFixedTime(new Date('2027-02-01T17:00:00')); await p.reload(); await p.selectOption('#space', 'mine'); await p.setInputFiles('#planfile', path.join(__dirname, 'files/opening.xlsx')); await p.waitForFunction(() => /I read \d+ task/.test(document.getElementById('readout').innerText)); const n = +(await t('#readout')).match(/I read (\d+) task/)[1]; assert.ok(n > 3, n);
+    if (pics) await p.screenshot({ path: `${pics}/sheet-${p.viewportSize().width}.jpg`, type: 'jpeg', quality: 80, fullPage: true });
+    const who = p.locator('[data-col]').filter({ has: p.locator('option[value=who]:checked') }); if (await who.count()) { await who.first().selectOption('no'); assert.match(await t('#readout'), /I read/); }
+    await p.setInputFiles('#planfile', { name: 'old.xls', mimeType: 'x/y', buffer: Buffer.from('x') }); assert.match(await t('#plansaid'), /Save it as \.xlsx/); await p.setInputFiles('#planfile', { name: 'bad.xlsx', mimeType: 'x/y', buffer: Buffer.from('not a zip') }); await p.waitForFunction(() => /could not open/.test(document.getElementById('plansaid').innerText));
+    await p.click('[data-do=makeplan]'); assert.match(await t('#say'), /goal/); await go(p, 'data'); assert.match(await t('#main'), /Every link holds/);
+  },
+  // The plan goes to another browser by link and by file, and comes out the same.
+  async keepsafe(p, t) {
+    await p.selectOption('#space', 'mine'); await p.click('[data-do=sample]'); await p.click('[data-do=makeplan]'); const things = q => q.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('slipboard-1')).spaces.mine.things)), was = await things(p); await go(p, 'data');
+    await p.evaluate(() => { window.copied = ''; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async x => { window.copied = x; } } }); }); await p.click('[data-do=link]'); await p.waitForFunction(() => window.copied); const link = await p.evaluate(() => window.copied); assert.ok(link.startsWith(url + '#plan='), link.slice(0, 80));
+    const save = async k => { const [f] = await Promise.all([p.waitForEvent('download'), p.click(`[data-do=${k}]`)]); return fs.readFileSync(await f.path()); }, file = await save('copyfile'), cal = String(await save('calendar')); assert.match(cal, /^BEGIN:VCALENDAR\r\n/); assert.equal(cal.match(/BEGIN:VEVENT/g).length, 8); assert.ok(cal.split('\r\n').every(l => Buffer.byteLength(l) <= 75));
+    const other = await (await p.context().browser().newContext({ viewport: p.viewportSize() })).newPage(); await other.goto(link); await other.click('[data-do=openshared]'); assert.equal(await things(other), was); assert.equal(await other.evaluate(() => location.hash), ''); await other.reload(); assert.equal(await things(other), was);
+    // A broken link says so, and changes nothing.
+    await other.goto(link.slice(0, -30)); await other.waitForSelector('#dlg[open]'); assert.match(await other.innerText('#dlg'), /does not work/); await other.click('#dlg .b'); assert.equal(await things(other), was);
+    await go(p, 'data'); await p.click('#main [data-do=addlist]'); await p.setInputFiles('#planfile', { name: 'argus-plan.json', mimeType: 'application/json', buffer: Buffer.from(String(file).replace('"name":"Me"', '"name":"<img src=x>"')) }); await p.waitForFunction(() => /<img/.test(localStorage.getItem('slipboard-1'))); await go(p, 'records'); await p.click('[data-kind=crew]'); assert.equal(await p.locator('#rows img').count(), 0);
+    await go(p, 'data'); await p.click('#main [data-do=addlist]'); await p.setInputFiles('#planfile', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"argus":1,"things":{"job":[{}],"step":[],"crew":[],"supplier":[],"order":[]}}') }); await p.waitForFunction(() => /not a copy/.test(document.getElementById('plansaid').innerText));
+  },
+  // Two tasks at once for one person: the form offers to move them. Also a trip that starts next week, and any order.
+  async clash(p, t) {
+    await p.clock.setFixedTime(new Date('2027-02-01T17:00:00')); await p.reload(); await p.selectOption('#space', 'mine'); await p.fill('#plan', 'Garden, by Feb 20:\n- Dig, Lee, 4 days\n- Plant, Lee, 3 days'); await p.waitForFunction(() => /I read 2 tasks/.test(document.getElementById('readout').innerText)); await p.click('[data-do=makeplan]');
+    await go(p, 'records'); await p.click('[data-new=job]'); await p.fill('[name=name]', 'Fence'); await p.fill('[data-f=name]', 'Posts'); await p.fill('[data-f=days]', '2'); await p.selectOption('[data-f=crew]', { label: 'Lee' }); await p.fill('[data-f=start]', '2027-02-02'); await p.fill('[name=promised]', '2027-02-20'); await p.click('#ok'); assert.match(await t('#formerr'), /I can move the dates/);
+    await p.click('[data-do=autodate]'); assert.equal(await p.locator('[data-f=start]').first().inputValue(), '2027-02-08'); await p.fill('[data-f=start]', '2027-02-02'); await p.click('#ok'); await p.click('[data-do=repair]'); assert.equal(await p.locator('#dlg').isVisible(), false, await t('#dlg')); const plan = () => p.evaluate(() => JSON.parse(localStorage.getItem('slipboard-1')).spaces.mine.things); { const l = (await plan()).step.sort((a, b) => a.start < b.start ? -1 : 1), end = s => new Date(Date.parse(s.start) + s.days * 864e5).toISOString().slice(0, 10); assert.equal(l.length, 3); for (let i = 1; i < 3; i++) assert.ok(end(l[i - 1]) <= l[i].start, JSON.stringify(l)); }
+    // Lee can do several things at once: the same dates are fine then.
+    if (await p.locator('#side').isVisible()) await p.click('[data-do=shut]'); await p.click('[data-kind=crew]'); await p.locator('#rows [data-sel]').first().click(); await p.click('#body [data-edit]'); await p.check('[name=many]'); await p.click('#ok'); assert.equal((await plan()).crew[0].many, true);
+    if (await p.locator('#side').isVisible()) await p.click('[data-do=shut]'); await go(p, 'map'); await p.click('[data-do=wrong]'); await p.click('[data-ask=crew]'); await p.fill('#askfrom', '2027-02-05'); await p.click('[data-do=ask]'); assert.match(await t('#say'), /Lee is away for \d+ days from Feb 5/);
+  },
   // Every order, crew and step, short and long, in every view: no broken text and no sideways scroll.
   async sweep(p) {
     for (const space of ['wedding', 'factory', 'remodeler']) { await p.selectOption('#space', space);
@@ -148,7 +199,7 @@ const flows = {
   const run = async (name, width, height, colorScheme) => {
     const p = await (await b.newContext({ viewport: { width, height }, colorScheme, acceptDownloads: true })).newPage(), wrong = [];
     p.setDefaultTimeout(8000); p.on('pageerror', e => wrong.push(e.message)); p.on('console', m => m.type() === 'error' && !/ERR_FAILED/.test(m.text()) && wrong.push(m.text())); p.on('request', r => { const u = r.url(); if (/^(http|ws)/.test(u) && u.split('?')[0] !== url && !(u === url + 'model.js' && asked.has(p))) wrong.push(u); });
-    await p.goto(url); await p.click('.help .b:not(.go)'); if (!['tour', 'wedding', 'own', 'move'].includes(name)) await p.selectOption('#space', 'factory'); if (pics) await p.screenshot({ path: `${pics}/app-${name}-${width}.jpg`, type: 'jpeg', quality: 80 });
+    await p.goto(url); await p.click('.help .b:not(.go)'); if (!['tour', 'wedding', 'own', 'move', 'quick', 'days', 'sheet', 'keepsafe', 'clash'].includes(name)) await p.selectOption('#space', 'factory'); if (pics) await p.screenshot({ path: `${pics}/app-${name}-${width}.jpg`, type: 'jpeg', quality: 80 });
     try { await flows[name](p, s => p.locator(s).innerText().then(x => x.replace(/\s+/g, ' '))); assert.deepEqual(wrong, []); console.log(name, width, 'fine'); }
     catch (e) { console.log(name, width, 'FAILED', wrong, String(e.stack).slice(0, 900)); if (pics) await p.screenshot({ path: `${pics}/fail-${name}-${width}.jpg`, type: 'jpeg', quality: 80 }); process.exitCode = 1; }
   };
