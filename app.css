@@ -103,3 +103,5 @@ main{overflow:visible;padding:10px 12px;flex:none}body.open:not([data-page=map])
 @media(prefers-reduced-motion:no-preference){.b,.more button,.asks button,.days button,.x,.back{transition:transform .25s cubic-bezier(.22,1,.36,1),background .2s,border-color .2s,color .2s}:is(.b,.more button,.asks button,.days button,.x,.back):active:not(:disabled){transform:scale(.965);transition-duration:.08s}summary::before{transition:transform .25s cubic-bezier(.22,1,.36,1)}#toast{animation:rise .36s cubic-bezier(.22,1,.36,1)}
 details::details-content{opacity:0;transition:opacity .3s}details[open]::details-content{opacity:1}}
 @media(max-width:820px){.b{padding-left:14px;padding-right:14px}#foot .acts .b:not(.go){padding-left:12px;padding-right:12px}#foot .acts .go{flex:1 1 120px;white-space:normal;line-height:1.2}}
+#brand{border-radius:14px;touch-action:manipulation}#gate.return,#gate.return::backdrop{background:none}
+@media(prefers-reduced-motion:no-preference){#gate.return form{animation:show .6s .75s backwards}#brand{transition:transform .25s cubic-bezier(.22,1,.36,1)}#brand:active{transform:scale(.95)}}
